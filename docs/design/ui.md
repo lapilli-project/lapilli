@@ -3068,6 +3068,15 @@ is translated when it is shown, through the catalog (`stepReason`).
 `TestKoreanTerms` fails on 발화, 놓친, 놓침, 놓쳤, 합니다, a 출처 that isn't
 a provenance, and a space before a particle.
 
+On 2026-12-21 every Korean text was read again for words that read as a
+translation or as no one on call says them, and 219 changed. What is
+counted is 집계해요, not 세요, which reads as a request ("따로 세요"); a whole
+week is 완료된 주, not 온전한 주; For whom is 대상, not 누구 몫; set beside is
+비교하다, not 맞춰 보다, 나란히 놓다 or 견주다; a silence is 사일런스, as
+Alertmanager's users say it, not 침묵, and a firing it muted 발송 안 됨, not
+안 부름; a data source that went quiet is 수신 없음, not 조용함; a label is
+라벨 everywhere, not 레이블. `TestKoreanTerms` fails on the ones it replaced.
+
 After 0.60.0 on the same deployment, Korean says 규칙 for a rule
 everywhere, not 룰 (the digests and the reports said both); 룰러 stays, the
 ruler's name. 자는 시간 오탐 for what woke people for nothing, in the

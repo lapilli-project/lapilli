@@ -95,6 +95,10 @@
 - net/http's own errors from `lapilli serve`'s ports, such as `http: panic
   serving`, are lines of its log at WARN, in its format, and no longer plain
   text on stderr beside it.
+- The Korean web UI was read through again and 216 of its texts changed: what
+  is counted is 집계해요 and no longer 세요, which reads as a request; a whole
+  week is 완료된 주, a silence 사일런스, a label 라벨 everywhere, "for whom" 대상.
+  Nothing else on a page changes, nor any text in another language.
 
 ### Fixed
 
