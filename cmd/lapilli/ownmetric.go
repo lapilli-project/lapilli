@@ -1,8 +1,6 @@
 package main
 
 import (
-	"slices"
-
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
 )
@@ -33,32 +31,9 @@ func (f *verdictFlags) ownMetric(versions []replay.Version) func(rule, signal st
 		return nil
 	}
 	reads := rules.NewReads(f.recordings)
-	byName := map[string][]rules.Rule{}
-	for _, v := range versions {
-		for _, r := range v.Rules {
-			byName[r.Name] = append(byName[r.Name], r)
-		}
+	sets := make([]rules.OwnSet, len(versions))
+	for i, v := range versions {
+		sets[i] = rules.OwnSet{Reads: reads, Rules: v.Rules}
 	}
-	read := map[string][]rules.Metric{}
-	return func(rule, signal string) []string {
-		expr, ok := exprs[signal]
-		if !ok {
-			return nil
-		}
-		sig, ok := read[signal]
-		if !ok {
-			sig = reads.Expr(expr)
-			read[signal] = sig
-		}
-		var shared []string
-		for i, r := range byName[rule] {
-			s := rules.Shared(reads.Rule(r), sig)
-			if i == 0 {
-				shared = s
-			} else {
-				shared = slices.DeleteFunc(shared, func(n string) bool { return !slices.Contains(s, n) })
-			}
-		}
-		return shared
-	}
+	return rules.OwnMetricFunc(sets, exprs)
 }

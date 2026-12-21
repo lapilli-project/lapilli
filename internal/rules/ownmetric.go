@@ -397,3 +397,63 @@ func promString(s string) (string, string, bool) {
 	}
 	return "", "", false
 }
+
+// An OwnSet is the rules of one version, with the recording rules its
+// documents hold read as Reads has them.
+type OwnSet struct {
+	Reads *Reads
+	Rules []Rule
+}
+
+// OwnMetricFunc is verdict.Options.OwnMetric for the sets of rules given
+// (one for each version of the rules in effect) and the impact signals,
+// their expressions by name ("" for the one with no name): the metrics a
+// rule's condition and a signal's expression both read. Of a rule in several
+// sets, the names every set that has it shares: the version in effect at a
+// firing isn't known to what asks, so a catch judged so by one version alone
+// is missed. Nil when there is no signal or no rule. Not safe for several
+// goroutines: it keeps what it works out.
+func OwnMetricFunc(sets []OwnSet, signals map[string]string) func(rule, signal string) []string {
+	if len(signals) == 0 || len(sets) == 0 {
+		return nil
+	}
+	type of struct {
+		by     map[string][]Rule
+		signal map[string][]Metric
+	}
+	kept := make([]of, len(sets))
+	for i, set := range sets {
+		kept[i] = of{by: map[string][]Rule{}, signal: map[string][]Metric{}}
+		for _, r := range set.Rules {
+			kept[i].by[r.Name] = append(kept[i].by[r.Name], r)
+		}
+	}
+	return func(rule, signal string) []string {
+		expr, ok := signals[signal]
+		if !ok {
+			return nil
+		}
+		var shared []string
+		first := true
+		for i, set := range sets {
+			rs := kept[i].by[rule]
+			if len(rs) == 0 {
+				continue
+			}
+			sig, ok := kept[i].signal[signal]
+			if !ok {
+				sig = set.Reads.Expr(expr)
+				kept[i].signal[signal] = sig
+			}
+			for _, r := range rs {
+				s := Shared(set.Reads.Rule(r), sig)
+				if first {
+					shared, first = s, false
+				} else {
+					shared = slices.DeleteFunc(shared, func(n string) bool { return !slices.Contains(s, n) })
+				}
+			}
+		}
+		return shared
+	}
+}

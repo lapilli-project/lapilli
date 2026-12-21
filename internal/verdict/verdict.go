@@ -761,6 +761,10 @@ type Report struct {
 	// after one (ledger.LateOf): the rest aren't said to have, so a rule's
 	// Late may be fewer, and an incident's FiredAfter none, than they are.
 	LateCut bool `json:"late_cut,omitempty"`
+	// OwnMetricCut says, in lapilli serve, that more firings were near the
+	// windows of impact signals than one read looks at: WhiteOwnMetric is
+	// then 0 for the span, not a part of it. Not in the JSON.
+	OwnMetricCut bool `json:"-"`
 	// Responses are what was read of what people did, with responses
 	// (Options.Responder).
 	Responses *ResponseTotals `json:"responses,omitempty"`
@@ -1025,10 +1029,10 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			notJudged[f.Rule] = nj
 		}
 		j.NotJudged, j.JudgedByNothing = nj, nj
-		anyDirect := false // a catch that wasn't by the service graph
-		anyVia := false    // a catch that was
-		var directIn []int // the incidents it caught directly
-		lapilli := false   // white as Lapilli judged it: caught an incident "This was real" didn't write
+		anyDirect := false               // a catch that wasn't by the service graph
+		anyVia := false                  // a catch that was
+		var directIn []incident.Incident // the incidents it caught directly
+		lapilli := false                 // white as Lapilli judged it: caught an incident "This was real" didn't write
 		for i, in := range inPeriod {
 			if nj {
 				continue
@@ -1055,7 +1059,7 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 			if by.Dependency == nil {
 				direct[i][f.Rule] = true
 				anyDirect = true
-				directIn = append(directIn, i)
+				directIn = append(directIn, in)
 				if len(lacked) == 0 {
 					dproper[i][f.Rule] = true
 				} else {
@@ -1081,8 +1085,8 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 		// Judged only by windows of signals that read a metric the rule
 		// reads too. One that caught by the service graph too is judged by
 		// more than that, and isn't said.
-		if j.White && o.OwnMetric != nil && !anyVia && len(directIn) > 0 {
-			j.OwnMetric = ownMetricOf(f.Rule, directIn, inPeriod, ownOf)
+		if j.White && o.OwnMetric != nil {
+			j.OwnMetric = OwnMetricOf(f.Rule, directIn, anyVia, ownOf)
 		}
 		j.Held = HeldFrom(f, held)
 		if !j.White && !nj {
@@ -1216,15 +1220,21 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 	return rep
 }
 
-// ownMetricOf are the metrics a firing of rule was judged on, when every
-// incident it caught directly (those of inPeriod at in) is a window an
-// impact signal found that nobody confirmed, and the signal of each shares a
-// metric with the rule (ownOf): the names of them all, sorted. Nil when
-// any isn't.
-func ownMetricOf(rule string, in []int, inPeriod []incident.Incident, ownOf func(rule, signal string) []string) []string {
+// OwnMetricOf are the metrics a white firing of rule was judged on, when it
+// was judged only by an impact signal that reads a metric the rule reads
+// too (docs/design/ownmetric.md): every incident it caught directly (direct)
+// is a window an impact signal found that nobody confirmed or wrote "This
+// was real" for, none of its catches was by the service graph (viaGraph),
+// and the signal of each window shares a metric with the rule (ownOf): the
+// names of them all, sorted. Nil when any of it isn't so. Judge and the
+// ledger's own reading (ledger.OwnMetricOf) both decide it here, so that
+// they can't drift apart.
+func OwnMetricOf(rule string, direct []incident.Incident, viaGraph bool, ownOf func(rule, signal string) []string) []string {
+	if viaGraph || len(direct) == 0 {
+		return nil
+	}
 	var names []string
-	for _, i := range in {
-		w := inPeriod[i]
+	for _, w := range direct {
 		if !w.Candidate || w.Real {
 			return nil
 		}

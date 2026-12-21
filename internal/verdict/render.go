@@ -1587,6 +1587,10 @@ const (
 // table; "" when none was.
 func OwnMetricNote(r *Report) string { return ownMetricNoteIn(english, r) }
 
+// OwnMetricNoteIn is OwnMetricNote said by say: in the language of lapilli
+// serve's digest.
+func OwnMetricNoteIn(say Say, r *Report) string { return ownMetricNoteIn(say, r) }
+
 // ownMetricNoteIn is OwnMetricNote said by say.
 func ownMetricNoteIn(say Say, r *Report) string {
 	if r.WhiteOwnMetric == 0 {
