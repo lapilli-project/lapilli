@@ -424,6 +424,8 @@ type ruleOut struct {
 	JudgedByNothing            bool              `json:"judged_by_nothing,omitempty" jsonschema:"a rule entry says it is judged by nothing (judged: false): its firings are counted, never white nor black"`
 	Late                       int               `json:"late,omitempty" jsonschema:"of its firings that caught nothing, those that came after an incident they agree with was over, its condition having held in it, but its for and how late its metrics arrive ran past its end: an alert too late, black all the same"`
 	LateCut                    bool              `json:"late_cut,omitempty" jsonschema:"more firings came near the ends of incidents than one read looks at: late may be fewer than they are"`
+	WhiteOwnMetric             int               `json:"white_own_metric,omitempty" jsonschema:"of its white firings, those judged only by an impact signal that reads a metric the rule reads too, a part of white: were that metric wrong, rule and signal could both be, and the catch still count as right. Nothing is changed by it, no precision and no noisy rule. Given by the rule tool alone, over the weeks shown, when there are any"`
+	OwnMetric                  []string          `json:"own_metric,omitempty" jsonschema:"the metrics those catches were judged on, sorted: the names the rule and an impact signal both read"`
 	// What was done about its firings (docs/design/responses.md).
 	Responses *verdict.RuleResponses `json:"responses,omitempty" jsonschema:"its firings counted by what was done about them: changed (a change on its target followed, not a routine one), routine (only routine changes, which are chance), acknowledged (its page was acknowledged by a person or resolved by one), unanswered (its page was not acknowledged and its alert manager resolved it), none; useful and not_useful, and actionable, useful over both (null when none is known). Not given until pages, changes or deploys are kept"`
 	// Its alerts on for days, judged or not (docs/design/longfirings.md).
@@ -534,7 +536,7 @@ func ruleOutOf(l ruleLine) ruleOut {
 		Asleep: l.AsleepBlack, OffHours: l.OffHoursBlack, Notifications: notifiedOutOf(l.pagedLine), Pages: pagesOutOf(l.pagesLine), ReplayDiffers: l.Differs,
 		ContentProblems: l.Content.Facts + l.Content.Measured, ContentGuesses: l.Content.Guesses, Episodes: ruleEpisodesOutOf(l), NoisyEpisodes: noisyEpisodesOf(l),
 		Unrelated: l.Unrelated, PrecisionByLapilli: pctShare(l.PrecisionByLapilli), ActionYes: l.ActionYes, ActionNo: l.ActionNo, NotJudged: l.NotJudged, JudgedByNothing: l.NotJudged,
-		Late: l.Late, LateCut: l.LateCut, Responses: l.Responses, StillFiring: stillFiringOutOf(l.StillFiring)}
+		Late: l.Late, LateCut: l.LateCut, WhiteOwnMetric: l.WhiteOwnMetric, OwnMetric: l.OwnMetric, Responses: l.Responses, StillFiring: stillFiringOutOf(l.StillFiring)}
 }
 
 // pctShare is a share a page shows in percent as a share from 0 to 1, nil

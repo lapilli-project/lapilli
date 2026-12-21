@@ -57,6 +57,7 @@ func init() {
 		{"%s, 1 firing in %d episodes, %d caught: noisy by firings, not by episodes", 1, "%s, 1 firing in 1 episode, %d caught: noisy by firings, not by episodes"},
 		{"%s, %d firings in %d episodes, %d caught: noisy by firings, not by episodes", 2, "%s, %d firings in 1 episode, %d caught: noisy by firings, not by episodes"},
 		{"%s, %d firings in 1 episode, %d caught: noisy by firings, not by episodes", 1, "%s, 1 firing in 1 episode, %d caught: noisy by firings, not by episodes"},
+		{"%d of its %d catches were judged only by an impact signal that reads a metric this rule reads too (%s): were that metric wrong, both could be.", 1, "%d of its 1 catch was judged only by an impact signal that reads a metric this rule reads too (%s): were that metric wrong, both could be."},
 		{"%d reads in a row failed", 0, "1 read failed"},
 		{"lapilli: %s failed %d reads in a row: %s", 1, "lapilli: %s failed its last read: %s"},
 		{"%s: down, its last %d reads failed", 1, "%s: down, its last read failed"},

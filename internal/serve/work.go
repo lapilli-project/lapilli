@@ -2747,6 +2747,12 @@ func (s *Server) digestReportFor(ctx context.Context, from, to time.Time, o verd
 // digestReportHours is digestReportFor, its firings counted asleep or off
 // hours only when hours (ledgerReportHours).
 func (s *Server) digestReportHours(ctx context.Context, from, to time.Time, o verdict.Options, team *ledger.Team, hours bool) (*verdict.Report, error) {
+	if hours {
+		// The digest says which catches were judged only by a signal that
+		// reads a metric the rule reads too; the week before it, read for
+		// its counts alone, doesn't.
+		o = s.withOwn(ctx, o, from, to)
+	}
 	rep, err := s.ledgerReportHours(ctx, from, to, o, false, team, hours)
 	if err != nil {
 		return nil, err
@@ -2836,6 +2842,10 @@ func (s *Server) digestText(ctx context.Context, rep *verdict.Report, spare []st
 // work it out here.
 func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare []string, from, to time.Time, team *ledger.Team, sent *sentLine, look *lookBlock) (string, error) {
 	shown := *rep
+	// What the report says of catches judged by a signal on a metric the
+	// rule reads too goes with the lines about precision below, where a long
+	// table doesn't cut it off.
+	shown.WhiteOwnMetric = 0
 	shown.Rules = slices.Clone(rep.Rules)
 	for i := range shown.Rules {
 		shown.Rules[i].Spare = false // said over twelve weeks, below
@@ -2950,7 +2960,7 @@ func (s *Server) digestTextSent(ctx context.Context, rep *verdict.Report, spare 
 	head, rest, _ := strings.Cut(report.String(), "\n\n")
 	var b strings.Builder
 	b.WriteString(head + "\n")
-	for _, x := range []string{look.Text, s.digestLinks(s.cfg.Lang, from, to, team), goals, ed.text(s.cfg.Lang), onLine, episodesLine(s.cfg.Lang, rep), peopleLine(s.cfg.Lang, rep), responsesLine(s.cfg.Lang, rep), rf.refireLine(s.cfg.Lang), rf.deployLine(s.cfg.Lang), mk.text(), line, sent.text(s.cfg.Lang), copiedLine, checkedLine, outs} {
+	for _, x := range []string{look.Text, s.digestLinks(s.cfg.Lang, from, to, team), goals, ed.text(s.cfg.Lang), onLine, episodesLine(s.cfg.Lang, rep), peopleLine(s.cfg.Lang, rep), ownMetricLine(s.cfg.Lang, rep), responsesLine(s.cfg.Lang, rep), rf.refireLine(s.cfg.Lang), rf.deployLine(s.cfg.Lang), mk.text(), line, sent.text(s.cfg.Lang), copiedLine, checkedLine, outs} {
 		if x != "" {
 			b.WriteString("\n" + x + "\n")
 		}
@@ -3022,6 +3032,24 @@ func peopleLine(l string, rep *verdict.Report) string {
 	return tr(l, "People said %d firings were unrelated, and answered %d of %d firings: %d needed action.", unrelated, yes+no, firings, yes)
 }
 
+// ownMetricMost is how long the digest's line about catches judged by a
+// signal on a metric the rule reads too is, at most, in bytes: it names five
+// rules and three metrics of each, and a rule's name or a metric's can be
+// long.
+const ownMetricMost = 4096
+
+// ownMetricLine is what the digest says of catches judged only by an impact
+// signal that reads a metric the rule reads too (docs/design/ownmetric.md):
+// the line lapilli verdict's report has after its table, in the digest's
+// language. "" when there is none.
+func ownMetricLine(l string, rep *verdict.Report) string {
+	n := verdict.OwnMetricNoteIn(verdictSay(l), rep)
+	if len(n) > ownMetricMost {
+		n = strings.ToValidUTF8(n[:ownMetricMost-3], "") + "…"
+	}
+	return n
+}
+
 // responsesLine is what the digest says of the week's pages
 // (docs/design/responses.md): of those a person acknowledged or nobody did
 // before their alert manager resolved them, how many nobody answered. "" when
@@ -3090,6 +3118,12 @@ func digestAbout(rep *verdict.Report, text, team string, spare []string) map[str
 	if team != "" {
 		about["team"] = team
 	}
+	// Of the catches, those judged only by a signal on a metric the rule
+	// reads too: given when there are any, so that a digest with none is as
+	// it was.
+	if rep.WhiteOwnMetric > 0 {
+		about["white_own_metric"] = rep.WhiteOwnMetric
+	}
 	return about
 }
 
@@ -3107,8 +3141,10 @@ func teamReport(rep *verdict.Report, o *owners, t ledger.Team, server *verdict.H
 	// The firings with no record are its rules' alone, as the report's text
 	// puts them beside the firings it says.
 	out.Unjudged = 0
+	out.WhiteOwnMetric = 0
 	for _, r := range out.Rules {
 		out.Unjudged += r.Unjudged
+		out.WhiteOwnMetric += r.WhiteOwnMetric
 	}
 	// Its rules' firings with no record; and of another's, its alerts on
 	// what the team owns alone, no third team's labels with them.

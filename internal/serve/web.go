@@ -2088,7 +2088,7 @@ func (s *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	rep, err := s.ledgerReport(r.Context(), from, to, o, withFirings)
+	rep, err := s.ledgerReport(r.Context(), from, to, s.withOwn(r.Context(), o, from, to), withFirings)
 	if err != nil {
 		s.oops(w, r, err)
 		return
@@ -2300,6 +2300,7 @@ func (s *Server) apiRules(w http.ResponseWriter, r *http.Request) {
 	// not judged among them: BlackJudged is the judged ones, and PrecisionRatio
 	// the share as a number.
 	v.Lines = slices.Clone(v.Lines)
+	s.ownLines(r.Context(), d, week, v.Lines)
 	for i := range v.Lines {
 		l := &v.Lines[i]
 		n := l.Nothing()
