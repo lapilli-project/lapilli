@@ -77,7 +77,7 @@
     <ul class="legend"><li><span class="key caught"></span>{{t "caught something"}}</li><li><span class="key nothing"></span>{{t "caught nothing"}}</li>{{if .Stones.Unjudged}}<li><span class="key unjudged"></span>{{t (notJudgedKey .ByNothing)}}</li>{{end}}{{template "marklegend" .Stones}}{{template "partiallegend" .Stones}}</ul></figcaption>
   <svg class="chart" viewBox="0 0 560 200" role="img" aria-label="{{t "Firings by week, caught something and caught nothing; the same numbers are in the table below"}}">
     {{range .Stones.Ticks}}<line class="grid" x1="44" x2="550" y1="{{.Y}}" y2="{{.Y}}"/><text class="tick" x="38" y="{{.Y}}" dy="4">{{.Label}}</text>{{end}}
-    {{range .Stones.Columns}}<g>{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
+    {{range .Stones.Columns}}<g>{{template "colhit" .}}{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
       {{if .NotReplayed}}<text class="gap" x="{{.Mid}}" y="{{$.View.Stones.Base}}" dy="-6"><title>{{.Title}}</title>–</text>{{end}}
       <text class="wk{{if .Current}} now{{end}}{{if .Alt}} alt{{end}}" x="{{.Mid}}" y="192">{{if .Current}}{{t "so far"}}{{else}}{{.Label}}{{end}}</text>
       {{template "marks" .}}</g>{{end}}
@@ -107,7 +107,7 @@
     <ul class="legend"><li><span class="key caught"></span>{{t "✓ caught"}}</li><li><span class="key warn"></span>{{t "◐ only noisy rules caught it"}}</li><li><span class="key bad"></span>{{t "✕ missed"}}</li>{{template "marklegend" .Incidents}}{{template "partiallegend" .Incidents}}</ul></figcaption>
   <svg class="chart" viewBox="0 0 560 200" role="img" aria-label="{{t "Incidents by week: caught, caught only by noisy rules, missed; the same numbers are in the table below"}}">
     {{range .Incidents.Ticks}}<line class="grid" x1="44" x2="550" y1="{{.Y}}" y2="{{.Y}}"/><text class="tick" x="38" y="{{.Y}}" dy="4">{{.Label}}</text>{{end}}
-    {{range .Incidents.Columns}}<g>{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
+    {{range .Incidents.Columns}}<g>{{template "colhit" .}}{{range .Segments}}<path class="{{.Class}}" d="{{.Path}}"><title>{{.Title}}</title></path>{{end}}
       {{if .NotReplayed}}<text class="gap" x="{{.Mid}}" y="{{$.View.Incidents.Base}}" dy="-6"><title>{{.Title}}</title>–</text>{{end}}
       <text class="wk{{if .Current}} now{{end}}{{if .Alt}} alt{{end}}" x="{{.Mid}}" y="192">{{if .Current}}{{t "so far"}}{{else}}{{.Label}}{{end}}</text>
       {{template "marks" .}}</g>{{end}}

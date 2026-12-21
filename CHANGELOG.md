@@ -85,6 +85,25 @@
   start for every place notices go to (`webhook`, `slack`, `team`, `report`
   too, not only the routes' places), so that `increase()` sees a first
   success after failures. A series at 0 is there that wasn't before.
+- `lapilli serve`'s pages answer the pointer
+  (`docs/design/pointer.md`). What leads somewhere rises 3 px with its shadow
+  (the overview's tiles and cards that are links; a rule's five numbers lead
+  nowhere and never move). A bar in the accent opens down the left of a list's
+  row. A day on a rule's 84 days, an hour of the alert history, a week's bar
+  in the rules list and a week's column on the weekly charts grow a little in
+  their place and the others of the drawing fade, anywhere in the drawing, the
+  room between marks too; a firing on an incident's timeline swells and its
+  line thickens; a legend's entry keeps the marks of its kind and fades the
+  rest; a heat map's cell swells over its neighbours and keeps its shade; the
+  icon of a page in the menu and of an Administration card leans in, the mark
+  turns, a disclosure's triangle leans the way it opens. Under a pointer that
+  hovers, and a card's or a row's link has the same under the keyboard's
+  focus; the motion only where the reader hasn't asked for less, and without
+  it the fade and the row's bar are there at once. In forced colours the bar is
+  Highlight and the fades are dropped. CSS and SVG shapes alone: a week's, a
+  day's or an hour's mark holds a hit area drawn in nothing, and a day's bar
+  is a group of its own; the text, the titles and the numbers are as they were.
+  The tiles' and the link cards' 1 px lift is the 3 px.
 
 ### Changed
 

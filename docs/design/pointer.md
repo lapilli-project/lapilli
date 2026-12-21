@@ -37,7 +37,8 @@ like something that can be read closer.
 | Administration's cards | the icon gives a small turn |
 | a stone in a table (○, ●) | nothing: it is text |
 | a button | as now: it goes down when pressed |
-| a disclosure | its triangle leans the way it opens |
+| a row's details, the sidebar's folded group | its triangle leans the way it opens; a disclosure whose mark never turns stays as it is |
+| a kind the legend names and the drawing has none of | the whole drawing fades: there are none |
 
 ## Bounds
 

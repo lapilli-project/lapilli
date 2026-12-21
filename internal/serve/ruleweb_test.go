@@ -1042,10 +1042,22 @@ func TestRuleGlance(t *testing.T) {
 			drawn[m[1]] = []string{m[2], m[3], m[4], m[5], marks}
 			// Its cell is drawn as its stones are.
 			var cls []string
+			// The bar and its hole are in a group of their own, that
+			// grows as one under the pointer (docs/design/pointer.md), and
+			// a hit area, drawn in nothing, covers the day.
 			for c := n.NextSibling; c != nil; c = c.NextSibling {
-				if c.Type == html.ElementNode {
-					cls = append(cls, c.Data+"."+nodeAttr(c, "class"))
+				if c.Type != html.ElementNode || nodeAttr(c, "class") == "hit" {
+					continue
 				}
+				if c.Data == "g" && nodeAttr(c, "class") == "in" {
+					for k := c.FirstChild; k != nil; k = k.NextSibling {
+						if k.Type == html.ElementNode {
+							cls = append(cls, k.Data+"."+nodeAttr(k, "class"))
+						}
+					}
+					continue
+				}
+				cls = append(cls, c.Data+"."+nodeAttr(c, "class"))
 			}
 			kind := map[bool]string{true: "caught"}[m[3] != "0"]
 			switch {

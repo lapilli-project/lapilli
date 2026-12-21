@@ -230,6 +230,18 @@ type column struct {
 func (c column) Mark() string {
 	return fmt.Sprintf("M%.1f 1.5H%.1fL%.1f 8.5Z", c.Mid+2.5, c.Mid+11.5, c.Mid+7)
 }
+
+// HitX and HitW are where the column is hit by the pointer: its whole
+// band, the room between the bars too (Band and BandW leave a unit at
+// each side), so that the others fade while the pointer is anywhere in
+// the chart and not only while it is over a bar.
+func (c column) HitX() float64 { return hundredth(c.Band - 1) }
+func (c column) HitW() float64 { return hundredth(c.BandW + 2) }
+
+// hundredth rounds a place on a chart, so that its last digits don't differ
+// from one processor to another.
+func hundredth(x float64) float64 { return math.Round(x*100) / 100 }
+
 func (c column) Dot() float64 {
 	if c.Deploys > 0 {
 		return c.Mid - 7

@@ -25,12 +25,8 @@
 <div class="hours-chart"><div class="hours-scale" aria-hidden="true"><span>{{.Most}}</span><span>0</span></div>
 <svg class="strip" viewBox="0 0 {{.Total}} 46" role="img" aria-label="{{if $.View.Ranged}}{{t "The firings by the hour they started; the same numbers are in the table below"}}{{else}}{{t "The day's firings by the hour they started; the same numbers are in the table below"}}{{end}}">
 <line class="scale" x1="{{.Left}}" x2="{{.Total}}" y1="8" y2="8"/>{{range .Hours}}
-<g><title>{{.Hour}}: {{if .Future}}{{t "not yet"}}{{else if .Before}}{{t "not known: before the ledger began"}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}</title>
-{{- if or .Future .Before}}<rect class="future" x="{{.Cell}}" y="30" width="14" height="14"/>{{else if not .Firings}}<rect class="none" x="{{.Cell}}" y="42" width="14" height="2"/>{{end}}
-{{- if .BlackH}}<rect class="nothing" x="{{.Cell}}" y="{{.BlackY}}" width="14" height="{{.BlackH}}"/>{{end}}
-{{- if .UnjudgedH}}<rect class="unjudged" x="{{.Cell}}" y="{{.UnjudgedY}}" width="14" height="{{.UnjudgedH}}"/>{{end}}
-{{- if .ExcusedH}}<rect class="excused" x="{{.Cell}}" y="{{.ExcusedY}}" width="14" height="{{.ExcusedH}}"/>{{end}}
-{{- if .WhiteH}}<rect class="hollow" x="{{.Cell}}" y="{{.WhiteY}}" width="14" height="{{.WhiteH}}"/>{{end}}</g>{{end}}
+<g class="mk"><title>{{.Hour}}: {{if .Future}}{{t "not yet"}}{{else if .Before}}{{t "not known: before the ledger began"}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}</title>
+<rect class="hit" x="{{.X}}" y="0" width="20" height="46"/><g class="in">{{- if or .Future .Before}}<rect class="future" x="{{.Cell}}" y="30" width="14" height="14"/>{{else if not .Firings}}<rect class="none" x="{{.Cell}}" y="42" width="14" height="2"/>{{end}}{{- if .BlackH}}<rect class="nothing" x="{{.Cell}}" y="{{.BlackY}}" width="14" height="{{.BlackH}}"/>{{end}}{{- if .UnjudgedH}}<rect class="unjudged" x="{{.Cell}}" y="{{.UnjudgedY}}" width="14" height="{{.UnjudgedH}}"/>{{end}}{{- if .ExcusedH}}<rect class="excused" x="{{.Cell}}" y="{{.ExcusedY}}" width="14" height="{{.ExcusedH}}"/>{{end}}{{- if .WhiteH}}<rect class="hollow" x="{{.Cell}}" y="{{.WhiteY}}" width="14" height="{{.WhiteH}}"/>{{end}}</g></g>{{end}}
 </svg>
 <p class="strip-ends{{if .StartLabel}} ranged{{end}}">{{if .StartLabel}}<span>{{.StartLabel}}</span><span>{{.MidLabel}}</span><span>{{.EndLabel}}</span>{{else}}<span>00:00</span> <span>12:00</span> <span>23:00</span>{{end}}</p></div>
 <ul class="legend">
