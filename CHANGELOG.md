@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.76.6] - 2026-12-21
+
+What `lapilli serve` says of its own work: the weekly digest suggests a
+longer `for` again where some rule changed in the week, tokens refused are
+counted by reason, and the log says when a notice is given up, or went
+through after a failed try.
+
+Nothing to do before upgrading: no schema change (the ledger stays at 036),
+and no flag, chart value or API changes. Two lines of the log read otherwise
+than before (under Changed), for who searches it for them.
+
 ### Added
 
 - `lapilli_serve_tokens_refused_total{reason}`: the tokens the sign-in
