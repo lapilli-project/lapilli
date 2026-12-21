@@ -84,7 +84,7 @@
   refused, as the documents have said of an incident's: `2026-10-28 12:01:00`
   and `2026-10-28` were read in UTC, whatever `--tz` said, so an incident
   written down by the clock in Seoul was judged against the firings nine
-  hours after it. The error names the entry and the time, and what to write:
+  hours after it. The error names the entry and says what to write:
   `2026-10-28T12:01:00+09:00`, or `Z` for UTC. A file with such a time, which
   was taken, is an error now: `lapilli verdict` exits, and `lapilli serve`
   keeps what it had read from the file and says why, so give the times their

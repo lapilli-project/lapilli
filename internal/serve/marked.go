@@ -103,10 +103,8 @@ func readMarkedFile(b []byte, path string) ([]markedFileEntry, error) {
 	dec.KnownFields(true)
 	var es []markedFileEntry
 	if err := dec.Decode(&es); err != nil {
-		for i, e := range raw.Marked.Content {
-			if bad := incident.BadTime(e, "start", "end"); bad != nil {
-				return nil, fmt.Errorf("%s: window %d: %w", path, i+1, bad)
-			}
+		if n, bad := incident.BadTimeIn(&raw.Marked, "start", "end"); bad != nil {
+			return nil, fmt.Errorf("%s: window %d: %w", path, n, bad)
 		}
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

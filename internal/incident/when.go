@@ -28,6 +28,21 @@ func (w *When) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+// BadTimeIn finds the first entry of a list with a field named that is no
+// time, or says no zone: its place, from 1, and BadTime's error; 0 and nil
+// for none, or for what is no list, which is another error.
+func BadTimeIn(list *yaml.Node, fields ...string) (int, error) {
+	if list.Kind != yaml.SequenceNode {
+		return 0, nil
+	}
+	for i, e := range list.Content {
+		if err := BadTime(e, fields...); err != nil {
+			return i + 1, err
+		}
+	}
+	return 0, nil
+}
+
 // BadTime says which of an entry's fields named, the first in the file, is
 // no time, or says no zone, and why; nil for none. A file's loader names the
 // entry by it, where YAML's own error has a line for each and no name.
