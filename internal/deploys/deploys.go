@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"lapilli.dev/internal/incident"
 )
 
 // What was deployed, and when (docs/design/noc.md): --deploys names a file
@@ -46,8 +48,8 @@ type File struct {
 type deployEntry struct {
 	Labels   map[string]string `yaml:"labels"`
 	History  string            `yaml:"history"`
-	Start    time.Time         `yaml:"start"`
-	End      time.Time         `yaml:"end"`
+	Start    incident.When     `yaml:"start"`
+	End      incident.When     `yaml:"end"`
 	Revision string            `yaml:"revision"`
 }
 
@@ -131,7 +133,7 @@ func (f *File) Deploys() ([]Deploy, error) {
 	var out []Deploy
 	for i, e := range f.entries {
 		if e.History == "" {
-			out = append(out, Deploy{Start: e.Start, End: e.End, Labels: e.Labels, Revision: e.Revision})
+			out = append(out, Deploy{Start: e.Start.Time, End: e.End.Time, Labels: e.Labels, Revision: e.Revision})
 			continue
 		}
 		// Every line of a history deploys what its entry names: they share

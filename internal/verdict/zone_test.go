@@ -115,3 +115,33 @@ func TestLocalZoneName(t *testing.T) {
 		}
 	}
 }
+
+// The machine's own zone by its name, the same times; any other zone, or
+// one with no name to know, as it is.
+func TestNamed(t *testing.T) {
+	seoul, err := time.LoadLocation("Asia/Seoul")
+	if err != nil {
+		t.Skip("no zone database here")
+	}
+	name := func(s string) func() string { return func() string { return s } }
+	for _, c := range []struct {
+		loc  *time.Location
+		name string
+		want string
+	}{
+		{time.Local, "Asia/Seoul", "Asia/Seoul"},
+		{time.Local, "UTC", "UTC"},
+		{time.Local, "", time.Local.String()},
+		{time.Local, "Nowhere/Land", time.Local.String()},
+		{seoul, "Europe/Berlin", "Asia/Seoul"},
+		{time.UTC, "Europe/Berlin", "UTC"},
+	} {
+		if got := named(c.loc, name(c.name)); got.String() != c.want {
+			t.Errorf("%s, named %q: %s, want %s", c.loc, c.name, got, c.want)
+		}
+	}
+	now := time.Now()
+	if _, a := now.In(Named(time.Local)).Zone(); a != func() int { _, b := now.In(time.Local).Zone(); return b }() {
+		t.Errorf("the machine's zone by its name is another: %s", Named(time.Local))
+	}
+}

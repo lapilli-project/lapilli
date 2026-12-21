@@ -346,16 +346,19 @@ hour when missing), and after `start`; `labels` give each label a value or
 a list of them: `{service: checkout}` or `{service: [checkout, cart]}`.
 `N` counts the incidents from 1.
 
-### `parsing time`
+### `has no time zone`, `want a time such as`
 
 ```
-lapilli verdict: FILE: parsing time "2026-11-10T12:00:00" as "2006-01-02T15:04:05Z07:00": cannot parse "" as "Z07:00"
-lapilli verdict: FILE: parsing time "2026-11-10 12:00" as "2006-01-02T15:04:05Z07:00": cannot parse " 12:00" as "T"
+lapilli verdict: FILE: incident ID: start: 2026-11-10 12:00:00 has no time zone: want a time with Z, for UTC, or its offset, such as 2026-11-24T09:00:00+09:00 (RFC 3339)
+lapilli verdict: FILE: incident ID: start: want a time such as 2026-11-24T09:00:00Z (RFC 3339)
 ```
 
 An incident's times are RFC 3339: a `T` between the date and the time, and
 a zone, `Z` for UTC or an offset (`2026-11-10T12:00:00+09:00`). A time
-without one is refused, not guessed.
+without one is refused, not guessed, and `--tz` isn't taken for it: so are
+the times of the pages (`--responses`), the deploys (`--deploys`) and the
+marked windows (`--marked`) in their files. Up to 0.76.6 a date alone, and a
+date and a time with a space between them, were read in UTC.
 
 ### `yaml: line N`
 

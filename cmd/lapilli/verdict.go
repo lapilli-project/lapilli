@@ -1585,6 +1585,12 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	if err := f.validDepends(); err != nil {
 		return nil, err
 	}
+	// serve's pages and reports, and its ledger, name the zone by itself: the
+	// machine's own by its name, not as Go does, Local. verdict's report
+	// names it as it writes it (verdict.Zone).
+	if serve != nil {
+		f.loc = verdict.Named(f.loc)
+	}
 	// The hours are read once the zone is known, wherever --tz came; and
 	// the days episodes are parted by.
 	f.opts.Hours = verdict.DefaultHours(f.loc)

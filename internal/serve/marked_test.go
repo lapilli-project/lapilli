@@ -79,6 +79,8 @@ func TestMarkedFile(t *testing.T) {
 		"no such team":   "marked:\n  - {kind: sale, title: x, start: 2026-11-01T00:00:00Z, end: 2026-11-01T01:00:00Z, team: nobody}\n",
 		"a kind taken":   "marked:\n  - {kind: deploy, title: x, start: 2026-11-01T00:00:00Z, end: 2026-11-01T01:00:00Z}\n",
 		"a bad until":    "marked:\n  - {kind: sale, title: x, start: 2026-11-01T00:00:00Z, end: 2026-11-01T01:00:00Z, every: day, until: soon}\n",
+		"no zone":        "marked:\n  - {kind: sale, title: x, start: 2026-11-01 00:00:00, end: 2026-11-01T01:00:00Z}\n",
+		"a day alone":    "marked:\n  - {kind: sale, title: x, start: 2026-11-01T00:00:00Z, end: 2026-11-02}\n",
 		"an empty file":  "",
 	} {
 		write(text)

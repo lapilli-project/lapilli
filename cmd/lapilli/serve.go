@@ -217,7 +217,8 @@ The ledger:
                       page or at /api/v1/reports/digest, that is used
                       instead, and the flags only name where it can go
   --tz ZONE           the zone days and weeks are counted, and times shown,
-                      in (default: local)
+                      in, an IANA name such as Asia/Seoul (default: the
+                      machine's own, as TZ or /etc/localtime says)
   --timeout DUR       give up a run after this long (default 50m)
 
 Sharing the history with the alerts, so that Lapilli never takes their

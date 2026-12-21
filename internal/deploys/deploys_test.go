@@ -1,0 +1,35 @@
+package deploys
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A deploy written down says its times' zone, or the file is refused, by
+// the line.
+func TestTimesSayTheirZone(t *testing.T) {
+	load := func(times string) ([]Deploy, error) {
+		p := filepath.Join(t.TempDir(), "deploys.yaml")
+		os.WriteFile(p, []byte("deploys:\n  - labels: {service: checkout}\n    "+times+"\n"), 0o600)
+		ds, _, err := Load(p)
+		return ds, err
+	}
+	ds, err := load("start: 2026-11-10T19:00:00+09:00\n    end: 2026-11-10T10:06:00Z")
+	from := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	if err != nil || len(ds) != 1 || !ds[0].Start.Equal(from) || !ds[0].End.Equal(from.Add(6*time.Minute)) {
+		t.Errorf("%+v %v", ds, err)
+	}
+	for times, want := range map[string]string{
+		"start: 2026-11-10 19:00:00":                          "line 3: 2026-11-10 19:00:00 has no time zone",
+		"start: 2026-11-10T10:00:00Z\n    end: 2026-11-10":    "line 4: 2026-11-10 has no time zone",
+		"start: 2026-11-10T10:00:00Z\n    end: this morning":  "line 4: want a time such as",
+		"start: 2026-11-10T10:00:00Z\n    end: [2026-11-10Z]": "line 4: want a time such as",
+	} {
+		if ds, err := load(times); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %+v %v, want %q", times, ds, err, want)
+		}
+	}
+}
