@@ -1,0 +1,55 @@
+{{- include "lapilli.defaults" . }}
+{{- if and (eq .Values.mode "serve") .Values.serve.prometheusRule.enabled }}
+{{- $r := .Values.serve.prometheusRule }}
+{{- if not (kindIs "string" $r.matchers) }}{{ fail "serve.prometheusRule.matchers: text, such as job=\"lapilli\",cluster=\"a\"" }}{{ end }}
+{{- if not (kindIs "slice" $r.without) }}{{ fail "serve.prometheusRule.without: a list of alert names" }}{{ end }}
+{{- if not (kindIs "map" $r.labels) }}{{ fail "serve.prometheusRule.labels: a map" }}{{ end }}
+{{- if not (kindIs "map" $r.alertLabels) }}{{ fail "serve.prometheusRule.alertLabels: a map" }}{{ end }}
+{{- /* Which series are this lapilli's: the job a ServiceMonitor without jobLabel gives its targets (the Service's name), and the namespace; or what is given; or, with neither, every series there is. files/alerts.yaml writes job="lapilli" first in each selector for this. */ -}}
+{{- $match := $r.matchers }}
+{{- if and (not $match) .Values.serve.serviceMonitor.enabled }}
+{{- $match = printf "job=%q,namespace=%q" (include "lapilli.fullname" .) .Release.Namespace }}
+{{- end }}
+{{- $text := .Files.Get "files/alerts.yaml" }}
+{{- if $match }}
+{{- $text = replace `job="lapilli"` $match $text }}
+{{- else }}
+{{- $text = replace `job="lapilli"` "" (replace `job="lapilli",` "" $text) }}
+{{- end }}
+{{- $file := fromYaml $text }}
+{{- $names := list }}
+{{- range $file.groups }}{{ range .rules }}{{ $names = append $names .alert }}{{ end }}{{ end }}
+{{- range $r.without }}
+{{- if not (has . $names) }}{{ fail (printf "serve.prometheusRule.without: %v isn't one of the alerts, which are %s" . (join ", " $names)) }}{{ end }}
+{{- end }}
+{{- $extra := dict }}
+{{- range $k, $v := $r.alertLabels }}{{ $_ := set $extra $k (toString $v) }}{{ end }}
+{{- $groups := list }}
+{{- range $g := $file.groups }}
+{{- $rules := list }}
+{{- range $a := $g.rules }}
+{{- if not (has $a.alert $r.without) }}
+{{- $_ := set $a "labels" (mergeOverwrite ($a.labels | default dict) $extra) }}
+{{- $rules = append $rules $a }}
+{{- end }}
+{{- end }}
+{{- if $rules }}
+{{- $_ := set $g "rules" $rules }}
+{{- $groups = append $groups $g }}
+{{- end }}
+{{- end }}
+{{- if $groups }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "lapilli.fullname" . }}
+  labels:
+    {{- include "lapilli.labels" . | nindent 4 }}
+    {{- with $r.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- toYaml $groups | nindent 4 }}
+{{- end }}
+{{- end }}

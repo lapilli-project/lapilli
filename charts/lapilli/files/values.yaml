@@ -1448,6 +1448,20 @@ serve:
     interval: 1m
     sampleLimit: 50000
     labels: {}
+  # A Prometheus Operator PrometheusRule of alerts on lapilli itself (the
+  # file files/alerts.yaml, which docs/metrics.md shows): it is down, its
+  # runs are behind, its notices fail, and the four of that page. A
+  # Prometheus whose ruleSelector asks for labels takes them from labels.
+  prometheusRule:
+    enabled: false
+    labels: {}        # on the resource, for Prometheus's ruleSelector
+    alertLabels: {}   # on each alert, over its own: severity, team
+    without: []       # alerts left out, by name
+    # Which series are this lapilli's, in place of job="lapilli" in each
+    # selector, such as job="lapilli",cluster="a". Empty: with
+    # serviceMonitor.enabled, the job and namespace that ServiceMonitor
+    # gives its targets; without it, no matcher on the job.
+    matchers: ""
 
 # A ConfigMap holding a Grafana dashboard of lapilli's metrics (from serve's
 # /metrics, or the CronJob's Pushgateway), labelled for Grafana's dashboard

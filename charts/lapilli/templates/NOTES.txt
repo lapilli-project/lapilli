@@ -62,7 +62,8 @@ Those serve.roles.viewers names may look; no one changes anything until serve.ro
 With no serve.roles, everyone may only look: give roles behind a sign-in
 (serve.signIn or serve.userHeader, and serve.roles), or set serve.everyoneAdmin.
 {{- end }}
-Prometheus can scrape /metrics{{ if not .Values.serve.serviceMonitor.enabled }} (serve.serviceMonitor.enabled makes a ServiceMonitor){{ end }}.
+Prometheus can scrape /metrics{{ if not .Values.serve.serviceMonitor.enabled }} (serve.serviceMonitor.enabled makes a ServiceMonitor){{ end }}.{{ if not .Values.serve.prometheusRule.enabled }}
+serve.prometheusRule.enabled makes a PrometheusRule of alerts that say when it is down or behind.{{ end }}
 {{- if .Values.serve.changes.enabled }}
 
 Changes to the rules are on. To stop them at once, an admin pauses them in

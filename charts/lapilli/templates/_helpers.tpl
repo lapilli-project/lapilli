@@ -195,6 +195,8 @@ values, not the new chart's): every template reads them through this. */}}
 {{- if not (hasKey $s "replicas") }}{{ $_ := set $s "replicas" 1 }}{{ end -}}
 {{- if not (hasKey $s "shutdownDelaySeconds") }}{{ $_ := set $s "shutdownDelaySeconds" 5 }}{{ end -}}
 {{- include "lapilli.fill" (dict "in" $s "key" "podDisruptionBudget" "with" (dict "maxUnavailable" 1)) -}}
+{{- include "lapilli.fill" (dict "in" $s "key" "prometheusRule" "with" (dict "enabled" false "labels" (dict) "alertLabels" (dict) "without" (list) "matchers" "")) -}}
+{{- include "lapilli.bool" (dict "in" $s.prometheusRule "key" "enabled" "name" "serve.prometheusRule.enabled") -}}
 {{- if not (hasKey $s "readinessPath") }}{{ $_ := set $s "readinessPath" "/readyz" }}{{ end -}}
 {{- include "lapilli.fill" (dict "in" $s "key" "backtest" "with" (dict "enabled" false "port" 8084 "tokens" (list) "share" "" "queue" "" "timeout" "" "from" (list))) -}}
 {{- include "lapilli.fill" (dict "in" $s.backtest "key" "trust" "with" (dict)) -}}

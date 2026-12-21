@@ -33,7 +33,9 @@
 # builds (internal/prom, internal/replay, internal/rules, internal/firing,
 # internal/scenario, internal/verdict, internal/routing, internal/content,
 # internal/incident, internal/graph, internal/sse and internal/egress: go
-# list -deps -test ./... in test/replaydiff), and by what reaches every job.
+# list -deps -test ./... in test/replaydiff), by the chart's alerts on lapilli
+# itself (charts/lapilli/files/alerts.yaml, which it runs promtool over), and by
+# what reaches every job.
 # shellcheck disable=SC2086 # a list of jobs, split into its ids
 set -euo pipefail
 
@@ -82,6 +84,8 @@ while IFS= read -r f || [ -n "$f" ]; do
     internal/serve/firinglink.go | internal/ledger/firinglink.go) to $lapilli e2e-routing ;;
     recipes/links/*.tmpl) to e2e-routing e2e-service ;;
     cmd/* | internal/*) to $lapilli ;;
+    # the chart's alerts on lapilli itself, which replaydiff runs promtool over
+    charts/lapilli/files/alerts.yaml) to $chart replaydiff ;;
     charts/*) to $chart ;;
     Dockerfile | .dockerignore) to $image ;;
     test/e2e/stack.yaml) to e2e e2e-replicas e2e-serve-lb ;;
