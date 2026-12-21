@@ -714,6 +714,11 @@ func headers(h http.Handler) http.Handler {
 
 func immutable(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The files only: a directory would be listed.
+		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
 		if r.URL.Query().Get("v") == staticSum {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
