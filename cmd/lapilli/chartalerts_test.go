@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -224,6 +225,9 @@ func TestChartPrometheusRule(t *testing.T) {
 // lacks it, still render, and turn on with the one key.
 func TestChartPrometheusRuleAbsentKeys(t *testing.T) {
 	parallel(t)
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("no helm")
+	}
 	if _, err := os.Stat(alertsFile); err != nil {
 		t.Fatal(err)
 	}
