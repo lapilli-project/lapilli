@@ -858,6 +858,9 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 		return 0, err
 	}
 	r := f.rule
+	if r.NRQL != nil {
+		return 0, bad(notYetPropose)
+	}
 	if q.Kind == kindRetire {
 		q.Kind = ledger.KindDelete
 		if s.offable(f) && !isOff(r) {

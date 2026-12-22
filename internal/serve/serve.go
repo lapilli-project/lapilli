@@ -78,8 +78,13 @@ type Config struct {
 	// history is copied in under. AlarmsEvery is how often they are read.
 	Alarms      []AlarmsAt
 	AlarmsEvery time.Duration
-	Alerts      bool
-	RuleRE      *regexp.Regexp
+	// NewRelic is the New Relic account --newrelic names, with its key and
+	// its pace (--newrelic-requests): the conditions an --alarms of New
+	// Relic's reads are replayed against it, and read with it. nil for
+	// none (docs/design/newrelic.md).
+	NewRelic *source.NerdGraph
+	Alerts   bool
+	RuleRE   *regexp.Regexp
 
 	Incidents string // the incidents file, read again each run
 	Impact    string
@@ -1102,6 +1107,21 @@ func (s *Server) newAlarms(ctx context.Context) error {
 		}
 		a.Transport, a.Now = s.cfg.RulerTransport, func() time.Time { return s.now() }
 		a.Warn = func(what string) { s.log.Warn(what) }
+		if a.Kind == source.AlarmsNewRelic {
+			// New Relic's conditions are read with --newrelic's key, as
+			// they are replayed, not with a cloud's credentials. Only
+			// reads: nothing is written to New Relic.
+			if s.cfg.NewRelic == nil {
+				return fmt.Errorf("--alarms %s: New Relic's conditions are read with --newrelic and --newrelic-key-file", a.Source)
+			}
+			if s.cfg.NewRelic.URL != a.URL {
+				return fmt.Errorf("--alarms %s: New Relic's conditions are read from --newrelic's account: give the same URL", a.Source)
+			}
+			a.NerdGraph = s.cfg.NewRelic
+			s.alarms = append(s.alarms, a)
+			s.alarmWrites[a.Source] = source.Creds{}
+			continue
+		}
 		kind := alarmsCloud[a.Kind]
 		if a.Reads.Sign, err = requestAuth(ctx, kind, a.URL, ""); err != nil {
 			return fmt.Errorf("--alarms %s: %w", a.Source, err)
@@ -1157,6 +1177,26 @@ func (s *Server) alarmsEvery() time.Duration {
 		return s.cfg.AlarmsEvery // below zero in tests: read each time
 	}
 	return 10 * time.Minute
+}
+
+// withNewRelic is ctx under which New Relic's conditions are replayed
+// against --newrelic's account: ctx as it is without one.
+func (s *Server) withNewRelic(ctx context.Context) context.Context {
+	if s.cfg.NewRelic == nil {
+		return ctx
+	}
+	return replay.WithNewRelic(ctx, s.cfg.NewRelic)
+}
+
+// withoutNewRelic are rs but for New Relic's conditions: what the steps that
+// ask the history for a PromQL rule's values, the near misses, the room and
+// a longer "for", look at. They aren't yet for New Relic's conditions
+// (docs/design/newrelic.md, step 2).
+func withoutNewRelic(rs []rules.Rule) []rules.Rule {
+	if !slices.ContainsFunc(rs, func(r rules.Rule) bool { return r.NRQL != nil }) {
+		return rs
+	}
+	return slices.DeleteFunc(slices.Clone(rs), func(r rules.Rule) bool { return r.NRQL != nil })
 }
 
 // Close closes the ledger.

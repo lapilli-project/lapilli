@@ -36,7 +36,8 @@ It needs:
   for Prometheus or Azure's Prometheus rule groups hold, as written); and,
   beside any of them or alone, a cloud's own alarms in `rules.alarms`
   (CloudWatch's, Azure Monitor's, Google Cloud Monitoring's, OCI
-  Monitoring's, each named by the source its history is copied in under)
+  Monitoring's, New Relic's NRQL conditions, each named by the source its
+  history is copied in under)
   and a Loki ruler's rules in `rules.loki` (below);
 - what went wrong: `incidents`, `impact`, or both.
 
@@ -1265,6 +1266,17 @@ by default):
   compartment (`GetAlarm` asks for `METRIC_READ` in the alarm's metric
   compartment), through OKE workload identity, a resource principal or an
   instance principal.
+
+New Relic's NRQL alert conditions are read, and replayed, against one
+account's NerdGraph, with a user key and no cloud's identity: give a
+`rules.alarms` source with the account's URL, `newrelic.url` (the same
+URL: `https://api.newrelic.com/graphql?account=ID`, or the `api.eu.` or
+`api.jp.` host) and `newrelic.tokenSecret`, a Secret holding the user key
+(`newrelic.tokenSecret.key`, `token`; mounted as a file, one line), and, to
+slow it, `newrelic.requests` (a request a minute at most, 600 when empty).
+They need no `prometheus.url`. Only queries are sent: use a user whose role
+only reads. Lapilli doesn't change a New Relic condition: a change is made
+in New Relic.
 
 With changes on, an approved change to an alarm is applied through its
 cloud's API, only where `serve.changes.in` names it as `SOURCE:NAME`

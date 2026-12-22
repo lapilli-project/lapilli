@@ -4,6 +4,17 @@
 
 ### Added
 
+- `lapilli serve` reads New Relic's NRQL conditions with `--alarms
+  SOURCE=URL`, `--newrelic URL` and `--newrelic-key-file FILE`, every
+  `--alarms-every`, and replays the static ones in its runs, paced by
+  `--newrelic-requests`, with no `--prometheus` needed for them alone. The
+  history `newrelic.sh` copies in is tied to its condition by `alarm_id` and
+  `severity`. `lapilli preflight` has New Relic's host in its allowlist and
+  the requests in its estimate, the chart has `newrelic.url`,
+  `newrelic.tokenSecret` and `newrelic.requests`, and the pages say in four
+  languages why a condition isn't replayed. Sweeps, near misses, the room of
+  a catch and changes say "Not yet for New Relic's conditions"
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 2, in part).
 - `lapilli verdict` suggests a `keep_firing_for` for a rule whose firings
   mostly came soon after the last one resolved: the shortest of 5m, 10m, 15m,
   30m and 1h that keeps every catch the rule had and fires at most half as

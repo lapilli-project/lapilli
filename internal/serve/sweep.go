@@ -50,6 +50,9 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 		return nil, rules.Rule{}, err
 	}
 	r := f.rule
+	if r.NRQL != nil {
+		return nil, rules.Rule{}, bad(notYetSweep)
+	}
 	if r.Unsupported != "" {
 		return nil, rules.Rule{}, bad("it isn't backtested (%s): nothing could be swept", r.Unsupported)
 	}

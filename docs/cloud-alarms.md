@@ -73,6 +73,15 @@ any of them fired is judged the same way, from two more scripts in
 | Datadog | `datadog.sh` (the Events API, the events monitors write) | 15 months |
 | New Relic | `newrelic.sh` (`NrAiIncident` events, with NRQL through NerdGraph) | what the account keeps |
 
+`lapilli serve` reads New Relic's conditions itself, with `--alarms
+SOURCE=URL` (the account's NerdGraph URL, the same as `--newrelic`'s) and
+`--newrelic-key-file`, every `--alarms-every`, and replays the static ones
+in its runs. The history `newrelic.sh` writes, copied in under that source,
+is tied to its condition by `alarm_id` and `severity`: a condition that
+isn't replayed and its history are one rule, and one that is replayed is
+judged by its replay, its history kept beside it for `--check-replay`. A
+condition's sweep, near misses and change aren't there yet.
+
 Each firing is one of a monitor's groups (Datadog), or one incident of a
 condition (New Relic), from when it triggered until it recovered or closed,
 labelled with its tags, its priority as `severity` and the monitor's or

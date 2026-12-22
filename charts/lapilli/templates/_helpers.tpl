@@ -166,6 +166,9 @@ values, not the new chart's): every template reads them through this. */}}
 {{- /* A Loki's, its ruler's rules, and Grafana's history: 0.70.0's. */ -}}
 {{- include "lapilli.fill" (dict "in" .Values "key" "loki" "with" (dict "url" "" "tenant" "")) -}}
 {{- include "lapilli.fill" (dict "in" .Values.loki "key" "tokenSecret" "with" (dict "name" "" "key" "token")) -}}
+{{- /* New Relic's, 0.77.0's. */ -}}
+{{- include "lapilli.fill" (dict "in" .Values "key" "newrelic" "with" (dict "url" "" "requests" "")) -}}
+{{- include "lapilli.fill" (dict "in" .Values.newrelic "key" "tokenSecret" "with" (dict "name" "" "key" "token")) -}}
 {{- include "lapilli.fill" (dict "in" .Values "key" "rules" "with" (dict)) -}}
 {{- include "lapilli.fill" (dict "in" .Values.rules "key" "loki" "with" (dict "loaded" false "configMaps" (list))) -}}
 {{- include "lapilli.bool" (dict "in" .Values.rules.loki "key" "loaded" "name" "rules.loki.loaded") -}}
@@ -267,11 +270,17 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- end }}
 {{- /* serve can run on firings copied in alone, with no rules or history. */ -}}
 {{- $copied := and (eq .Values.mode "serve") $s.firings.tokenSecret.name }}
+{{- /* New Relic's conditions are asked of New Relic, not of a history. */ -}}
+{{- $nrAlarms := 0 }}
+{{- $otherAlarms := 0 }}
+{{- range .Values.rules.alarms }}
+{{- if eq (include "lapilli.alarmsKind" (toString .url)) "newrelic" }}{{ $nrAlarms = add1 $nrAlarms }}{{ else }}{{ $otherAlarms = add1 $otherAlarms }}{{ end }}
+{{- end }}
 {{- $history := or $p.url .Values.prometheus.googleProject }}
 {{- if and $p.url .Values.prometheus.googleProject }}
 {{- fail "give one of prometheus.url and prometheus.googleProject, not both" }}
 {{- end }}
-{{- if and (not $history) (not $copied) }}
+{{- if and (not $history) (not $copied) (not $nrAlarms) }}
 {{- fail "give one of prometheus.url and prometheus.googleProject" }}
 {{- end }}
 {{- if and $p.auth (not (has $p.auth (list "aws" "azure" "google"))) }}
@@ -348,9 +357,31 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- fail (printf "rules.alarms: the source %s is named twice" .source) }}
 {{- end }}
 {{- if not (include "lapilli.alarmsKind" (toString .url)) }}
-{{- fail (printf "rules.alarms: %s: want CloudWatch's, Azure Resource Manager's, Google Cloud Monitoring's or OCI Monitoring's API" (toString .url)) }}
+{{- fail (printf "rules.alarms: %s: want CloudWatch's, Azure Resource Manager's, Google Cloud Monitoring's, OCI Monitoring's or New Relic's NerdGraph API" (toString .url)) }}
 {{- end }}
 {{- $_ := set $sources (toString .source) (include "lapilli.alarmsKind" (toString .url)) }}
+{{- end }}
+{{- $nr := .Values.newrelic }}
+{{- if $nrAlarms }}
+{{- if gt (int $nrAlarms) 1 }}
+{{- fail "rules.alarms: one New Relic account is read, with newrelic.url: give one source of it" }}
+{{- end }}
+{{- if not $nr.url }}
+{{- fail "rules.alarms of New Relic's NerdGraph go with newrelic.url, the same URL, and newrelic.tokenSecret.name" }}
+{{- end }}
+{{- range $r.alarms }}
+{{- if and (eq (include "lapilli.alarmsKind" (toString .url)) "newrelic") (ne (toString .url) (toString $nr.url)) }}
+{{- fail (printf "rules.alarms: %s: New Relic's conditions are read from newrelic.url's account: give the same URL" .source) }}
+{{- end }}
+{{- end }}
+{{- if not $nr.tokenSecret.name }}
+{{- fail "newrelic.tokenSecret.name: the Secret holding the user key lapilli asks New Relic with, one line" }}
+{{- end }}
+{{- else if or $nr.url $nr.tokenSecret.name $nr.requests }}
+{{- fail "newrelic.url, newrelic.tokenSecret and newrelic.requests go with a rules.alarms source of New Relic's NerdGraph (the same URL)" }}
+{{- end }}
+{{- if and $nr.requests (or (not (regexMatch "^[1-9][0-9]{0,3}$" (toString $nr.requests))) (gt (int $nr.requests) 3000)) }}
+{{- fail "newrelic.requests: 1 to 3000 requests a minute" }}
 {{- end }}
 {{- if and $r.alarmsEvery (or (ne .Values.mode "serve") (not $r.alarms)) }}
 {{- fail "rules.alarmsEvery is how often serve reads rules.alarms" }}
@@ -422,7 +453,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- fail "alertmanager is read for the content check (serve.checkContent.enabled) and for who a firing reached (notifications.workedOut): with both off there is nothing to read it for" }}
 {{- end }}
 {{- end }}
-{{- if and (not $history) (or (gt (int $from) 0) $r.alarms .Values.impact) }}
+{{- if and (not $history) (or (gt (int $from) 0) $otherAlarms .Values.impact) }}
 {{- fail "rules and impact are replayed against history: give prometheus.url or prometheus.googleProject" }}
 {{- end }}
 {{- include "lapilli.historyChecks" . }}
@@ -878,6 +909,8 @@ aws
 azure
 {{- else if regexMatch "^https://monitoring\\.googleapis\\.com/v3/projects/[^/?]+/alertpolicies/?$" $u -}}
 google
+{{- else if regexMatch "^https://api(\\.eu|\\.jp)?\\.newrelic\\.com/graphql\\?account=[1-9][0-9]{0,17}$" $u -}}
+newrelic
 {{- else if regexMatch "^https://telemetry\\.[a-z0-9-]+\\.(oraclecloud[0-9]*\\.com|oraclegovcloud\\.(com|uk)|oraclecloud\\.eu)/20180401/alarms/?\\?([^#]*&)?compartmentid=ocid1\\." $u -}}
 oci
 {{- end -}}
@@ -947,6 +980,17 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 {{- range $r.alarms }}
 - {{ printf "--alarms=%s=%s" .source .url | quote }}
+{{- end }}
+{{- with .Values.newrelic }}
+{{- if .url }}
+- {{ printf "--newrelic=%s" .url | quote }}
+{{- if .tokenSecret.name }}
+- {{ printf "--newrelic-key-file=/var/run/lapilli/newrelic/%s" (.tokenSecret.key | default "token") | quote }}
+{{- end }}
+{{- with .requests }}
+- {{ printf "--newrelic-requests=%v" . | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- if and $r.grafana.url (not $r.grafana.history) }}
 - --grafana-history=false
@@ -1119,6 +1163,11 @@ the rules and the incidents are, and how to judge. */}}
   mountPath: /var/run/lapilli/ruler
   readOnly: true
 {{- end }}
+{{- if and .Values.newrelic.url .Values.newrelic.tokenSecret.name }}
+- name: newrelic-key
+  mountPath: /var/run/lapilli/newrelic
+  readOnly: true
+{{- end }}
 {{- if and .Values.loki.url .Values.loki.tokenSecret.name }}
 - name: loki-token
   mountPath: /var/run/lapilli/loki
@@ -1204,6 +1253,11 @@ which must not share a name, side by side. */}}
 - name: ruler-token
   secret:
     secretName: {{ $r.ruler.tokenSecret.name }}
+{{- end }}
+{{- if and .Values.newrelic.url .Values.newrelic.tokenSecret.name }}
+- name: newrelic-key
+  secret:
+    secretName: {{ .Values.newrelic.tokenSecret.name }}
 {{- end }}
 {{- if and .Values.loki.url .Values.loki.tokenSecret.name }}
 - name: loki-token

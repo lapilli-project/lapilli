@@ -1637,6 +1637,27 @@ differ, the requests, how long, how it ended; no rule's name), and
 ends, 200 at most. In the chart, `serve.backtest`
 ([its README](../charts/lapilli/README.md)).
 
+## New Relic's conditions
+
+With `--alarms SOURCE=URL` of a New Relic account's NerdGraph (the URL
+`--newrelic` has), `--newrelic URL` and `--newrelic-key-file FILE`, `lapilli
+serve` reads the account's NRQL alert conditions every `--alarms-every` and
+replays the static ones in its runs, as `lapilli verdict` does
+([verdict.md](verdict.md#new-relics-nrql-conditions)). It needs no
+`--prometheus` for them alone. A key file that is missing, or holds no key,
+stops serve at its start; so does a URL that isn't NerdGraph's. Only
+queries are sent, five at a time and at most `--newrelic-requests` a minute
+(600 unless given), within `--timeout`. A condition's anomaly, outlier and
+other kinds Lapilli doesn't replay are listed with why, and judged from
+their history when it is copied in under the source (`newrelic.sh`, tied by
+`alarm_id` and `severity`, as in [cloud-alarms.md](cloud-alarms.md)).
+
+The pages, the board, the digest, `/metrics` and the API take these rules
+as any replayed rule. Sweeps, near misses, the room of a catch, suggestions
+and a change proposal for one say "Not yet for New Relic's conditions" and
+send New Relic nothing; a condition is never written. In the chart:
+`newrelic.url` and `newrelic.tokenSecret`.
+
 ## Firings recorded elsewhere
 
 A cloud's own alarms that aren't written in PromQL can't be replayed, but

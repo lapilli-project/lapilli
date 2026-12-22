@@ -290,9 +290,11 @@
   and judged from their history, written by `recipes/firings/newrelic.sh`.
   A replay reads the data as New Relic keeps it now, by each point's own
   time, so it isn't what New Relic evaluated when points came late. `lapilli
-  serve`, sweeps, near misses, `--room` and pull request backtests don't
-  take these conditions yet. With `--compare`, a pull request's conditions
-  decide how many requests a run makes: they are paced by
+  serve` reads and replays them too (`--alarms SOURCE=URL` with `--newrelic`
+  and `--newrelic-key-file`); sweeps, near misses, the room of a catch,
+  suggestions, change proposals and pull request backtests don't take these
+  conditions yet, and the pages say so. With `--compare`, a pull request's
+  conditions decide how many requests a run makes: they are paced by
   `--newrelic-requests`, by default 600 a minute, a fifth of what an account
   has, and only `--timeout` bounds the total.
 - A condition's signals and incidents are held until its replay ends: at the

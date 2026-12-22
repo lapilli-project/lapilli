@@ -884,7 +884,15 @@ func FromDocsRecorded(ctx context.Context, docs []Doc, rec *[]Recording) ([]Rule
 		if d.API {
 			rs, err = fromAPI(in, d.Data)
 		} else {
-			rs, err = parseContext(in, d.Data, rec)
+			dc := in
+			if _, ok := newRelicOf(in); !ok && d.Namespace != "" {
+				// An alarm's document of New Relic's conditions, kept in the
+				// ledger and read again with no account in hand: the
+				// account's own data is the one a condition names by no
+				// dataAccountId (source.Alarms keeps it so).
+				dc = WithNewRelic(in, NewRelicDocs)
+			}
+			rs, err = parseContext(dc, d.Data, rec)
 		}
 		if rec != nil {
 			for i := had; i < len(*rec); i++ {

@@ -10,6 +10,7 @@ import (
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/serve"
 	"lapilli.dev/internal/source"
 	"lapilli.dev/internal/verdict"
 )
@@ -31,8 +32,22 @@ func newRelicRequests(val string) (int, error) {
 func validNewRelic(f *verdictFlags, serve bool) error {
 	theirs := slices.ContainsFunc(f.alarms, func(a alarmsFlag) bool { k, _ := source.AlarmsKind(a.url); return k == source.AlarmsNewRelic })
 	if serve {
-		if f.newrelic != "" || f.newrelicKey != "" || f.newrelicPerMinute != 0 || theirs {
-			return errors.New("lapilli serve doesn't read New Relic's conditions yet: lapilli verdict replays them with --newrelic")
+		switch {
+		case f.newrelic == "" && (f.newrelicKey != "" || f.newrelicPerMinute != 0):
+			return errors.New("--newrelic-key-file and --newrelic-requests go with --newrelic")
+		case f.newrelic == "" && theirs:
+			return errors.New("--alarms of New Relic's conditions goes with --newrelic, the same URL, and --newrelic-key-file")
+		case f.newrelic == "":
+			return nil
+		case f.newrelicKey == "":
+			return errors.New("--newrelic goes with --newrelic-key-file FILE, a user key of one line")
+		case !theirs:
+			return errors.New("lapilli serve replays New Relic's conditions it reads with --alarms SOURCE=URL, the same URL as --newrelic's: give it, or leave --newrelic out")
+		}
+		for _, a := range f.alarms {
+			if k, _ := source.AlarmsKind(a.url); k == source.AlarmsNewRelic && a.url != f.newrelic {
+				return fmt.Errorf("--alarms %s: New Relic's conditions are read from --newrelic's account: give the same URL", a.source)
+			}
 		}
 		return nil
 	}
@@ -82,6 +97,22 @@ func (f *verdictFlags) withNewRelic(ctx context.Context) (context.Context, error
 	n.PerMinute, n.MaxSamples = f.newrelicPerMinute, f.maxSamples
 	f.nerdGraph = n
 	return replay.WithNewRelic(ctx, n), nil
+}
+
+// newRelicInto gives cfg the client of --newrelic, as lapilli verdict has it
+// (withNewRelic): its key read now, so that a key file missing or not
+// holding a key stops serve at its start.
+func (f *verdictFlags) newRelicInto(cfg *serve.Config) error {
+	if f.newrelic == "" {
+		return nil
+	}
+	n, err := newNerdGraph(f)
+	if err != nil {
+		return err
+	}
+	n.PerMinute, n.MaxSamples = f.newrelicPerMinute, f.maxSamples
+	f.nerdGraph, cfg.NewRelic = n, n
+	return nil
 }
 
 // lateForNewRelic refuses a --late whose pattern matches New Relic

@@ -119,7 +119,8 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                                     20180401/alarms?compartmentId=OCID
                         New Relic   --newrelic's URL (its NRQL conditions,
                                     read with --newrelic-key-file's key;
-                                    not yet in lapilli serve)
+                                    lapilli serve replays them too, each
+                                    hour, without a --prometheus)
                       An alarm and a rule of one name are told apart by the
                       source: "HighCPU [cloudwatch-prod]"
   --loki-rules PATH   also replay Loki ruler rule files, or a directory of
@@ -447,7 +448,8 @@ Where the history is (needed for --rules, --alerts and --impact):
                       replayed against: those of --rules files (NerdGraph's
                       answer, or a Terraform plan's JSON) and of --alarms.
                       Only queries are sent. With it, rules in files need no
-                      --prometheus
+                      --prometheus. lapilli serve takes it with an --alarms
+                      of this URL, and replays those conditions in its runs
   --newrelic-key-file FILE
                       the user key to ask with, one line; give it a user
                       whose role only reads
@@ -1683,6 +1685,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			nrAlarms++
 		}
 	}
+	// Alone, they are asked of New Relic: a serve of them needs no history.
+	otherRules := sources > 0 || lokiToo || len(f.alarms) > nrAlarms
 	needsHistory := f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > nrAlarms || f.alerts || f.anyImpact() || f.depends != "" ||
 		f.newrelic == "" && (len(f.rules) > 0 || following || f.checkReplay && f.checkReplaySet)
 	rulesToo := sources > 0 || len(f.alarms) > 0 || lokiToo
@@ -1767,7 +1771,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			return nil, errors.New("--grafana-token-file goes with --grafana or --check-grafana")
 		case validRuler(f) != nil:
 			return nil, validRuler(f)
-		case f.promURL == "" && f.gcpProj == "" && rulesToo:
+		case f.promURL == "" && f.gcpProj == "" && otherRules:
 			return nil, errors.New("say where the history is: " + historyAt)
 		case f.promURL == "" && f.gcpProj == "" && f.anyImpact():
 			return nil, errors.New("--impact reads history: add " + historyAt)

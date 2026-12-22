@@ -388,9 +388,12 @@ its own, the others held, the report naming which each row moves.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.
-- New Relic, after step 1 ([docs/design/newrelic.md](docs/design/newrelic.md)):
-  `lapilli serve`, pull request backtests, `preflight`, sweeps, near misses
-  and `--room`; then `NrAiSignal` as the replay's check, and sliding windows.
+- New Relic, after step 2's first part
+  ([docs/design/newrelic.md](docs/design/newrelic.md)):
+  `lapilli serve` reads and replays the conditions, the chart, `preflight`
+  and the texts are built; still to do are pull request backtests, sweeps,
+  near misses and `--room`, `evaluationType` and `closeCause`; then
+  `NrAiSignal` as the replay's check, and sliding windows.
   Datadog's metric monitors replayed against its query API are a line of
   their own.
 - Rule versions from git history are built (0.21): `--rules-history DIR`,

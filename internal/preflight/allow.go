@@ -1,6 +1,8 @@
 package preflight
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -298,6 +300,17 @@ func (p *run) allowAll() {
 			continue
 		}
 		api := "alarms:" + x.Source
+		if kind, _ := source.AlarmsKind(x.URL); kind == source.AlarmsNewRelic {
+			// NerdGraph, that account's: a POST of one of the two documents
+			// Lapilli sends, signed by an API-Key header, and nothing else.
+			if acct, err := source.NewRelicAccount(x.URL); err == nil {
+				a.add(allow{api: api, method: http.MethodPost, host: host, path: path,
+					query:  exactly("account", strconv.FormatInt(acct, 10)),
+					body:   nerdGraphBody,
+					header: func(h http.Header) bool { return h.Get("API-Key") != "" }})
+			}
+			continue
+		}
 		if kind, _ := source.AlarmsKind(x.URL); kind == source.AlarmsAWS {
 			// CloudWatch's API takes its action in a header: the read alone.
 			a.add(allow{api: api, method: http.MethodPost, host: host, path: path + "/", header: func(h http.Header) bool {
@@ -326,6 +339,18 @@ func (p *run) allowAll() {
 	}
 	p.allowIssuers()
 	p.allowCredentials()
+}
+
+// nerdGraphBody is a body that is one of the documents Lapilli sends to
+// NerdGraph, with its variables.
+func nerdGraphBody(raw []byte) bool {
+	var b struct {
+		Query     string         `json:"query"`
+		Variables map[string]any `json:"variables"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode(&b) == nil && slices.Contains(source.NerdGraphDocuments, b.Query)
 }
 
 // ociOrAzureRoot is where a cloud's alarms are read under: OCI's, its
