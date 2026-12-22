@@ -19,6 +19,14 @@
   ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), steps 1 and
   2).
 
+### Changed
+
+- lapilli.dev's front page names the board, which says what to fix, and the
+  alerts on lapilli itself that the chart ships, in its four languages. The
+  Korean and Japanese FAQ no longer say that Grafana's rules on Elasticsearch
+  can't be replayed (`--grafana-searches` does), and the lists of docs in both
+  have New Relic's NRQL conditions.
+
 ## [0.76.7] - 2026-12-22
 
 `lapilli serve` opens with the board: the last 7 days, an hour to a cell, and

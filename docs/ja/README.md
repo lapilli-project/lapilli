@@ -28,6 +28,7 @@ docs/ を変更のたびに書き直して作る写しです。Lapilli とは何
 - [ルールが発火したときに人がしたこと](../responses.md)：`--responses`、`--rollouts`、`--deploys`、発火ごとの対応、発火が役に立ったかどうかで見つけるノイズルール
 - [クラウド独自のアラーム](../cloud-alarms.md)：CloudWatch、Azure Monitor、Google Cloud、OCI
   のアラームが発火したもの、Datadog のモニター、New Relic のアラート条件の判定
+- [New Relic の NRQL 条件](../verdict.md#new-relics-nrql-conditions)：静的な条件を New Relic 自身のデータでバックテスト
 - [ログに対するルール（Loki）](../loki.md)：Loki に対してバックテストする LogQL のルール
 - [発火がだれに届いたか、計算した値](../notifications-worked-out.md)：Alertmanager の設定から、各発火がどのレシーバーに届き、どの通知がページになるか、何が止めたかを計算します。記録ではなく計算した値です
 - [バックテストは正しいか？](../check-replay.md)：`--check-replay`、バックテストと実際に発火したものの比較

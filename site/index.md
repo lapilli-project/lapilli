@@ -168,7 +168,7 @@ A ledger of every firing, incident and rule version, replayed hourly.
 <div class="groups">
   <div class="group see"><h3>See</h3>
   <ul>
-    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Dashboard</a></strong> <span>Beside the week before</span></p></li>
+    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">The board</a></strong> <span>What the week says to fix</span></p></li>
     <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">Every change replayed</a></strong> <span>Each version, over the week before</span></p></li>
     <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">Marked windows</a></strong> <span>Sales and launches</span></p></li>
     <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">Outcomes</a></strong> <span>Predicted, then measured</span></p></li>
@@ -198,6 +198,7 @@ A ledger of every firing, incident and rule version, replayed hourly.
     <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">Roles</a></strong> <span>Viewer, editor, admin</span></p></li>
     <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">Agents over MCP</a></strong> <span>Propose, never approve</span></p></li>
     <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">Four languages</a></strong> <span>English, Spanish, Japanese, Korean</span></p></li>
+    <li>{% include icons/siren.svg %}<p><strong><a href="{{ '/docs/metrics/#alerts-on-lapilli-itself' | relative_url }}">Alerts on Lapilli itself</a></strong> <span>Shipped in the chart</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">Signing in</a></p></div>
 </div>

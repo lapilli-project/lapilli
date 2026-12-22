@@ -111,8 +111,11 @@ Cortex, Amazon의 것, Azure의 것), Loki의 룰러(`--loki-loaded-rules`), 클
 ([정탐·오탐을 가르는 기준 (영어)](../how-it-judges.md)).
 
 쿼리는 Prometheus 호환 API에서는 PromQL로, Loki에서는 LogQL로 백테스트합니다
-([로그 규칙: Loki (영어)](../loki.md)). SQL, Elasticsearch, InfluxDB, 클라우드 자체
-로그는 안 됩니다([아직 안 되는 것 (영어)](../limits.md)). AWS, Azure, Google Cloud의
+([로그 규칙: Loki (영어)](../loki.md)). Elasticsearch와 OpenSearch를 쓰는 Grafana
+규칙은 `--grafana-searches`로 백테스트합니다
+([방법 (영어)](../verdict.md#grafana-rules-on-elasticsearch-and-opensearch)). SQL,
+InfluxDB, 클라우드 자체 로그는 안 됩니다
+([아직 안 되는 것 (영어)](../limits.md)). AWS, Azure, Google Cloud의
 관리형 Prometheus는 `--auth`로 읽습니다. Oracle Cloud에는 없으므로 OKE에서는
 직접 운영하는 Prometheus를 주세요. 네 클라우드의 자체 알람은 `--alarms`로 읽습니다.
 PromQL로 쓴 것은 백테스트하고, 나머지는 목록으로 보여 주며, 그 이력을 복사해 오면
