@@ -301,12 +301,12 @@ first, on a rule's page. */}}
     {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
     {{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}
     <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "up to %s later" .}}</p>{{end}}{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "it caught no incident then, so what this would miss isn't known"}}</p>{{end}}{{end}}
-    {{if not $.C.Lead.Longer}}{{with $.C.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</p>{{end}}{{end}}{{end}}
+    {{if not $.C.Lead.Longer}}{{with $.C.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Count}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}{{end}}</p>{{end}}{{end}}{{end}}
     {{with .C.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
   </div>
   <div class="fix-do">{{template "fixdo" .}}</div>
   {{with .C.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$.C.Rule}}</bdi></span></summary>
-    <pre>- alert: {{$.C.Rule}}{{with .Line .From}}
+    <pre>  - alert: {{$.C.Rule}}{{with .Line .From}}
 <span class="del">-   {{.}}</span>{{end}}
 <span class="add">+   <span class="pick-all">{{.Line .To}}</span></span></pre></details>{{else}}<div class="fix-what"></div>{{end}}
 {{if .OnRule}}</section>{{else}}</li>{{end}}{{end}}

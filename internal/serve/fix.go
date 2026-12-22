@@ -252,7 +252,7 @@ func (s *Server) unfinished(ctx context.Context) (map[string]int64, error) {
 }
 
 // afterChange is a measured change to a rule: its firings a week before it,
-// as predicted, and as they came.
+// as predicted (scaled as its state is judged by), and as they came.
 type afterChange struct {
 	Rule, State, Class      string
 	Before, Predicted, Real int
@@ -272,7 +272,7 @@ func (s *Server) afterChanges(l string, o *owners, team *ledger.Team, out *outco
 			continue
 		}
 		row := s.outcomeRow(l, x)
-		a := afterChange{Rule: x.Rule, State: row.StateText, Class: row.Class, Predicted: x.PredAfter,
+		a := afterChange{Rule: x.Rule, State: row.StateText, Class: row.Class, Predicted: int(x.want() + .5),
 			Before: int(rate(x.Before.Firings, x.BeforeFrom, x.At) + .5), Real: int(rate(x.After.Firings, x.At, x.AfterTo) + .5)}
 		most := max(a.Before, a.Predicted, a.Real, 1)
 		width := func(n int) int {

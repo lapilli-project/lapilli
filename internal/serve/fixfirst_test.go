@@ -208,3 +208,39 @@ func TestFixFirstPageAndMenu(t *testing.T) {
 		}
 	}
 }
+
+// After the change draws what the change is measured against, so that one
+// that came out as predicted is drawn so; one not measured is left out, and
+// with none the part is.
+func TestAfterTheChange(t *testing.T) {
+	parallel(t)
+	week := 7 * 24 * time.Hour
+	at := now.Add(-2 * week)
+	// 50 firings the week before it, 100 a week over the four before: the
+	// 10 the replay gave are 20.
+	x := ruleOutcome{Rule: "HighCPU", State: "as-predicted", Kind: "changed", At: at, PredBefore: 50, PredAfter: 10,
+		BeforeFrom: at.Add(-4 * week), Before: ledger.Span{Firings: 400}, AfterTo: now, After: ledger.Span{Firings: 40}}
+	if off := offBy(x); off != "" {
+		t.Fatalf("it came out %s", off)
+	}
+	s := demoServer(t)
+	seedOutcomes(s, x, ruleOutcome{Rule: "PodCrashLooping", State: "measuring", Kind: "changed", At: at})
+	_, body, _ := get(t, s.Handler(), "/")
+	_, part, ok := strings.Cut(body, `<section class="after-change"`)
+	part, _, _ = strings.Cut(part, "</section>")
+	if !ok || strings.Count(part, `<li class="after">`) != 1 || !strings.Contains(part, "HighCPU") {
+		t.Fatalf("the part:\n%s", part)
+	}
+	var ns []string
+	for _, m := range regexp.MustCompile(`<dd class="n">([^<]*)<`).FindAllStringSubmatch(part, -1) {
+		ns = append(ns, m[1])
+	}
+	if got := strings.Join(ns, " "); got != "100 20 20" {
+		t.Errorf("before, predicted, real: %s", got)
+	}
+	s = demoServer(t)
+	seedOutcomes(s, ruleOutcome{Rule: "HighCPU", State: "measuring", Kind: "changed", At: at})
+	if _, body, _ = get(t, s.Handler(), "/"); strings.Contains(body, "after-change") {
+		t.Error("nothing is measured, and the part is there")
+	}
+}
