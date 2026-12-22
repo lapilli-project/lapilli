@@ -22,16 +22,20 @@ type Incident struct {
 
 // Evaluator works out the incidents one signal (one facet's values) would
 // have had under a condition, from its windows that had data, given one at a
-// time in order: a window is kept no longer than the next one is taken.
+// time in order. A window is kept until it is evaluated: at once under event
+// timer and cadence, and under event flow until a later window shows its
+// delay passed, so as many as the delay holds.
 type Evaluator struct {
 	c *Condition
 	// asked is where the data read starts, to where the period ends.
 	asked, to time.Time
-	// prev is the last window evaluated, seen how many were; unknown is the
+	// prev is the last window taken, seen how many were; unknown is the
 	// start of the first one not yet known at to, zero while all are.
 	prev    Window
 	seen    int
 	unknown time.Time
+	// pending is what is taken and not yet evaluated, in order.
+	pending []step
 	// breaching is how many windows in a row breached, while none is open;
 	// clean how many didn't, while one is, the first of them at recovery.
 	breaching, clean int
@@ -40,6 +44,18 @@ type Evaluator struct {
 	// openFrom is the first window a new signal may open on.
 	openFrom time.Time
 	out      []Incident
+}
+
+// step is one thing the evaluation does, in the data's order: a window
+// evaluated, or the threshold duration started over by a gap (reset), and
+// a new signal held off from opening until openFrom, when that is set. It
+// is done with the window that starts at due: a gap's are done with the
+// window after it, as New Relic fills a gap.
+type step struct {
+	at, due  time.Time
+	value    float64
+	reset    bool
+	openFrom time.Time
 }
 
 // NewEvaluator evaluates a signal under c up to to. asked is where the data
@@ -61,17 +77,27 @@ func Evaluate(c *Condition, windows []Window, asked, to time.Time) []Incident {
 // Add takes the signal's next window.
 //
 // A window is evaluated once it is over and its delay, or timer, has
-// passed; an incident opens then. It closes backdated to the start of the
-// first window of its recovery, and never before it opened. A window with
-// no data isn't evaluated: under NONE it starts the threshold duration
-// over, and doesn't count towards closing.
+// passed. Under event flow that is when a point at or past its end plus the
+// delay came, which a later window ending after then shows: the last
+// windows of a signal that stops are never evaluated, as New Relic leaves
+// them. An incident is dated by its data, as New Relic dates one: it
+// opens at the end of the last window of its threshold duration ("for at
+// least"), or at the start of the window that breached ("at least once"),
+// and closes at the start of the first window of its recovery. A window
+// with no data isn't evaluated: under NONE it starts the threshold
+// duration over, and doesn't count towards closing.
 func (e *Evaluator) Add(x Window) {
-	if !e.unknown.IsZero() {
-		return
-	}
 	c, w := e.c, e.c.Window
 	keep := c.keep()
 	start := time.Unix(x.Start, 0).UTC()
+	// The window's points came by the period's end: under event flow they
+	// let what they are past the delay of be evaluated.
+	if !start.Add(w).After(e.to) {
+		e.flush(start)
+	}
+	if !e.unknown.IsZero() {
+		return
+	}
 	known := start.Add(w + c.lag())
 	if known.After(e.to) {
 		e.unknown = start
@@ -89,28 +115,61 @@ func (e *Evaluator) Add(x Window) {
 		case c.Expiration > 0 && gap > c.Expiration:
 			e.lose(prevEnd.Add(c.Expiration))
 		case c.Fill != FillNone && gap <= keep:
-			// A gap is filled only once a later point came: what it
-			// opens, it opens then.
+			// A gap is filled as the window after it is evaluated, each of
+			// its windows dated as one with data.
 			v := c.FillValue
 			if c.Fill == FillLast {
 				v = e.prev.Value
 			}
 			for s := prevEnd; s.Before(start); s = s.Add(w) {
-				e.window(s, v, known)
+				e.pending = append(e.pending, step{at: s, due: start, value: v})
 			}
 		default:
-			e.breaching, e.clean = 0, 0
+			e.pending = append(e.pending, step{at: prevEnd, due: start, reset: true})
 		}
 		if gap > keep {
-			e.breaching, e.clean = 0, 0
+			r := step{at: prevEnd, due: start, reset: true}
 			if c.EvaluationDelay > 0 {
-				e.openFrom = start.Add(c.EvaluationDelay)
+				r.openFrom = start.Add(c.EvaluationDelay)
 			}
+			e.pending = append(e.pending, r)
 		}
 	}
-	e.window(start, x.Value, known)
+	// A signal lost is found as its data comes, not as its windows are
+	// evaluated.
+	if e.lost != nil {
+		if l := c.TimeLimit; l > 0 && !start.Before(e.lost.Start.Add(l)) {
+			e.found(e.lost.Start.Add(l))
+		}
+		e.found(start.Add(w))
+	}
+	e.pending = append(e.pending, step{at: start, due: start, value: x.Value})
 	e.prev = x
 	e.seen++
+	e.flush(start)
+}
+
+// flush evaluates, in order, what is pending that a point at by lets be:
+// under event flow what is due with a window by is past the end and delay
+// of; under event timer and cadence, all of it.
+func (e *Evaluator) flush(by time.Time) {
+	n := 0
+	for _, s := range e.pending {
+		if e.c.Method == EventFlow && !s.due.Add(e.c.Delay).Before(by) {
+			break
+		}
+		n++
+		switch {
+		case s.reset:
+			e.breaching, e.clean = 0, 0
+			if !s.openFrom.IsZero() {
+				e.openFrom = s.openFrom
+			}
+		default:
+			e.window(s.at, s.value)
+		}
+	}
+	e.pending = e.pending[n:]
 }
 
 // Closed is how many incidents have closed so far.
@@ -190,12 +249,11 @@ func (e *Evaluator) found(at time.Time) {
 	e.lost = nil
 }
 
-// window evaluates one window, from start, of value v, known at known.
-func (e *Evaluator) window(start time.Time, v float64, known time.Time) {
-	e.limit(known)
-	if e.lost != nil {
-		e.found(start.Add(e.c.Window))
-	}
+// window evaluates one window, from start, of value v. The time limit is
+// held to the window's start: the first window at or after it closes what
+// is open, and counts towards opening again.
+func (e *Evaluator) window(start time.Time, v float64) {
+	e.limit(start)
 	t := e.c.Term
 	if t == nil || e.open == nil && start.Before(e.openFrom) {
 		return
@@ -209,10 +267,15 @@ func (e *Evaluator) window(start time.Time, v float64, known time.Time) {
 			return
 		}
 		e.breaching++
-		if t.AtLeastOnce || e.breaching >= n {
-			e.open = &Incident{Start: known}
-			e.breaching, e.clean = 0, 0
+		switch {
+		case t.AtLeastOnce:
+			e.open = &Incident{Start: start}
+		case e.breaching >= n:
+			e.open = &Incident{Start: start.Add(e.c.Window)}
+		default:
+			return
 		}
+		e.breaching, e.clean = 0, 0
 		return
 	}
 	if breach {

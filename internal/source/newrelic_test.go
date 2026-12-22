@@ -369,3 +369,37 @@ func TestNerdGraphGivesChunks(t *testing.T) {
 		t.Errorf("%d chunks, %d windows at most, %d in all: %v", chunks, most, all, err)
 	}
 }
+
+// An apdex is answered as an object, of its score and of the counts it is
+// of, under the alias in results and on its own in NRDB's shape: a
+// condition holds the score to its threshold, and so does the replay. Any
+// other object of more than one number still fails it.
+func TestNerdGraphApdex(t *testing.T) {
+	apdex := func(time.Time) (any, int) {
+		return map[string]any{"score": 0.5, "s": 1, "t": 2, "f": 1, "count": 4}, 4
+	}
+	for _, c := range []struct{ typ, query string }{
+		{"Transaction", "SELECT apdex(duration, t: 0.5) FROM Transaction FACET host"},
+		{"Metric", "SELECT apdex(lapilli.live, t: 0.5) FROM Metric FACET host"},
+	} {
+		srv := &alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{c.typ: {{Facet: "a", At: apdex}}}}
+		n, _, _ := nrClient(t, srv)
+		a, err := nrWindows(n, nrCond(t, c.query), nrSince, nrSince.Add(time.Hour))
+		if err != nil || len(a.Signals) != 1 || len(a.Signals[0].Windows) != 60 {
+			t.Fatalf("%s: %v %v", c.typ, a.Signals, err)
+		}
+		if asked, _ := srv.Asked(); c.typ == "Metric" && !slices.ContainsFunc(asked, func(q string) bool { return strings.HasSuffix(q, " RAW") }) {
+			t.Fatalf("the metric's apdex wasn't asked in NRDB's shape: %q", asked)
+		}
+		for _, w := range a.Signals[0].Windows {
+			if w.Value != 0.5 {
+				t.Fatalf("%s: a window of %v, not the score", c.typ, w.Value)
+			}
+		}
+	}
+	two := func(time.Time) (any, int) { return map[string]any{"score": 0.5, "other": 1}, 4 }
+	n, _, _ := nrClient(t, &alarmtest.NewRelic{Data: map[string][]alarmtest.NewRelicSignal{"Transaction": {{Facet: "a", At: two}}}})
+	if _, err := nrWindows(n, nrCond(t, "SELECT apdex(duration, t: 0.5) FROM Transaction FACET host"), nrSince, nrSince.Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "more than one number") {
+		t.Errorf("an object that isn't an apdex: %v", err)
+	}
+}

@@ -623,9 +623,13 @@ A replay says where it can't be exact: New Relic's data is read as it is
 kept now, by each point's own time, so `--late` doesn't apply; loss of
 signal is timed by the data, not by when it arrived; an answer holds 5,000
 facets at most; and days past a documented retention aren't replayed (a
-retention the account changed isn't seen: its missing days read as quiet). None of
-it has been checked against a real account: the
-[design](design/newrelic.md#needs-an-account) lists what one would settle.
+retention the account changed isn't seen: its missing days read as quiet).
+An incident is dated by its data, as New Relic's own `openTime` and
+`closeTime` are; New Relic told of it once its window and delay had passed.
+On a free account the replay of 13 conditions agreed with every incident New
+Relic opened, to the second: the
+[design](design/newrelic.md#checked-on-an-account) says what that settled
+and what it couldn't.
 
 A condition costs some `86400 / window / 360` requests a day of the period,
 whatever its facets, 4 for a one-minute window, at most `--newrelic-requests`

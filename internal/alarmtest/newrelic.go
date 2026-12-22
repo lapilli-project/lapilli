@@ -167,8 +167,12 @@ func (n *NewRelic) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				delete(e, "endTimeSeconds")
 			}
 			results = append(results, e)
+			first := map[string]any{"average": v}
+			if m, ok := v.(map[string]any); ok && m["score"] != nil {
+				first = m // an apdex is its own object in NRDB's shape
+			}
 			series = append(series, map[string]any{"beginTimeSeconds": begin, "endTimeSeconds": begin + size,
-				"results": []any{map[string]any{"average": v}, map[string]any{"count": points}}})
+				"results": []any{first, map[string]any{"count": points}}})
 		}
 		facets = append(facets, map[string]any{"name": sig.Facet, "timeSeries": series})
 	}

@@ -305,8 +305,10 @@
 - Datadog's other monitors aren't read as rules at all: they are judged from
   their history only, as a cloud's alarms that aren't PromQL are, written by
   `recipes/firings/datadog.sh`.
-- The recipes and New Relic's replay are checked against the answers each
-  tool's documentation shows, not against real accounts.
+- The recipes are checked against the answers each tool's documentation
+  shows, not against real accounts, but for New Relic's: it and the replay
+  were set beside a free account's incidents once, on 2026-12-22, and
+  agreed ([design](design/newrelic.md#checked-on-an-account)).
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's

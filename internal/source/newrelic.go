@@ -642,6 +642,12 @@ func (s *signals) raw(c *nrql.Condition, r map[string]any, from, to int64) error
 			var v [2]any
 			for i := range v {
 				m, ok := res[i].(map[string]any)
+				if _, apdex := apdexScore(m); ok && i == 0 && apdex {
+					// An apdex is its own object, not under its function's
+					// name as the others are: window reads its score.
+					v[i] = m
+					continue
+				}
 				if !ok || len(m) != 1 {
 					return shape
 				}
@@ -673,6 +679,24 @@ func (s *signals) raw(c *nrql.Condition, r map[string]any, from, to int64) error
 	}
 	s.cut = s.cut || len(l) >= nrMaxFacets
 	return nil
+}
+
+// apdexScore is the score of an apdex as New Relic answers it, an object of
+// the score and of how many events were satisfied, tolerated and frustrated
+// (s, t, f) of how many (count); false for any other object.
+func apdexScore(m map[string]any) (any, bool) {
+	score, ok := m["score"]
+	if !ok {
+		return nil, false
+	}
+	for k := range m {
+		switch k {
+		case "score", "s", "t", "f", "count":
+		default:
+			return nil, false
+		}
+	}
+	return score, true
 }
 
 // window adds one bucket of an answer, and gives its signal's key.
@@ -732,12 +756,16 @@ func (s *signals) window(c *nrql.Condition, facet any, e map[string]any, value, 
 		return k, nil
 	}
 	if m, ok := value.(map[string]any); ok {
-		// percentile: {"95": 1.8}.
-		if len(m) != 1 {
+		// percentile: {"95": 1.8}; apdex: its score, with the counts it is
+		// of, which a condition holds to its threshold.
+		if score, ok := apdexScore(m); ok {
+			value = score
+		} else if len(m) != 1 {
 			return "", errors.New("New Relic answered a value that is more than one number")
-		}
-		for _, x := range m {
-			value = x
+		} else {
+			for _, x := range m {
+				value = x
+			}
 		}
 		if value == nil {
 			return k, nil

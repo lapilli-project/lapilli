@@ -6,9 +6,11 @@ this adds a way of reading rules and a history other than a
 Prometheus-compatible API or a Loki to replay them against, so it is a
 design. Every statement about New Relic below is from its public
 documentation and its Terraform provider's, read on 2026-12-14 (see
-Sources), and none was checked against a real account: what only an
-account can settle says **needs an account**. "Decisions" at the end are
-the answers to the questions the proposal left open.
+Sources). What only an account could settle was then marked **needs an
+account**; on 2026-12-22 a free account settled most of it, written in
+where it belongs, with what it showed (see "Checked on an account"), and
+what it couldn't is listed there. "Decisions" at the end are the answers
+to the questions the proposal left open.
 
 ## Why
 
@@ -127,9 +129,11 @@ NerdGraph tutorial shows. `valueFunction`, which an older tutorial shows, is
 left out: neither the client nor the Terraform resource has it, and a query
 that names a field the schema lacks is refused whole. A `SINGLE_VALUE`
 condition is the only kind there is now, as far as the documentation
-says; **needs an account** to know the field is gone.
+says, and on an account the field is gone: the type has no
+`valueFunction`, and this document is answered as it stands.
 
-How many conditions one page holds isn't documented. Lapilli follows
+How many conditions one page holds isn't documented; on an account a page
+held 50 (218 conditions came as 50, 50, 50, 50 and 18). Lapilli follows
 `nextCursor` until it is null, at most 1,000 pages and 10,000 conditions
 a source, and 16 MiB an answer, as `newrelic.sh` bounds its pages.
 
@@ -203,19 +207,24 @@ then `WHERE`, then `SELECT`: a window no event reached has no value at all
 (`NULL`), even for `count()`, which "will never return a zero value"; but a
 `TIMESERIES` chart has a bucket for every interval. `count(*)` of the same
 `FROM` and `WHERE` is above zero exactly in the windows where the
-condition had a data point. **Needs an account**: that a query with two
-aggregates and `FACET` answers both for each facet and bucket, and how
-`percentile` and `apdex` values come back under an alias (an object of one
-key, `{"95": 1.8}`, is taken as its value; any other object fails the
-rule's replay, as a query that failed).
+condition had a data point. On an account a query of two aggregates with
+`FACET` and `TIMESERIES` answers both for each facet and bucket, and a
+bucket no point reached with `lapilli_points` 0 and `lapilli_value` null.
+An aliased `percentile` comes back as an object of one key, `{"95": 1.8}`,
+and `median` as `{"50": …}`: each is taken as its value. An `apdex` comes
+back as its score and the counts it is of, `{"score", "s", "t", "f",
+"count"}`, and is taken as its `score`, which is what its condition holds
+to the threshold. Any other object of more than one number fails the
+rule's replay, as a query that failed.
 
 The answer is read from `results` (a flat list, one entry a facet and
 bucket, with `facet`, `beginTimeSeconds`, `endTimeSeconds` and the two
 aliases), as the NerdGraph tutorial shows it; the client's
 `rawResponse` (NRDB's own shape, `facets[].timeSeries[]`, as the chart
 documentation shows) is the fallback should `results` not give each
-bucket. **Needs an account**: which of the two gives every bucket of
-every facet.
+bucket. On an account `results` gives every bucket of every facet, the
+empty ones too; a facet's `facet` is a list for two facets, with numbers
+as strings (`"61"`), and the facet attribute's own name holds it as well.
 
 `FROM Metric` is asked with `RAW` at the end of the query, as the metric
 documentation writes it, since a condition evaluates the raw points ("RAW
@@ -225,7 +234,12 @@ hours a query at most, which a 6-hour chunk is under, and raw points are
 kept 30 days; days before that aren't replayed (`retention`, below)
 ([query metric
 data](https://docs.newrelic.com/docs/data-apis/understand-data/metric-data/query-metric-data-type/)).
-**Needs an account**: that `RAW` takes `TIMESERIES` and `FACET`.
+On an account `RAW` takes both. Its answer is then only in
+`rawResponse`: `facets[]` of `name` (a list, for two facets) and
+`timeSeries`, each bucket's `results` the two aggregates in order,
+`[{"average": v}, {"count": n}]`, a `percentile` as `{"percentiles":
+{"95": v}}`, and an `apdex` as its own object, with no function's name
+around it.
 
 The infrastructure agent's samples (`SystemSample`, `StorageSample`,
 `NetworkSample`, `ProcessSample`) are downsampled by the query's own
@@ -251,8 +265,14 @@ duration and the two hours a signal's last value is kept, whichever is
 longest, and one window more.
 
 Whether New Relic's own windows start on those multiples isn't
-documented. **Needs an account**, or step 3's check against `NrAiSignal`,
-whose `timestamp` is each window's start.
+documented. On an account they do: with `SINCE` on a multiple of `W`,
+every `W` from 30 seconds to an hour gave buckets that start at `SINCE`,
+each `W` long, the last ending at `UNTIL`, and a condition's windows in
+`NrAiSignal` start on whole minutes (`timestamp`, with `endTimestamp` its
+end). With `SINCE` off a multiple, one- and two-minute buckets start at
+the next multiple and 90-second and five-minute ones at `SINCE`, which
+Lapilli never asks. `SINCE` and `UNTIL` in milliseconds since 1970 are
+taken.
 
 An answer that reaches 16 MiB is cut off, and its chunk asked again in
 halves, down to 30 windows; still too large, the rule isn't replayed, as
@@ -274,6 +294,12 @@ the words below.
   window of data timestamps, for event flow and event timer, which
   aggregate by data timestamps ([choose your aggregation
   method](https://docs.newrelic.com/docs/alerts/create-alert/fine-tune/choose-your-aggregation-method/)).
+- **When a window is evaluated**: under event flow, once a point at or past
+  the window's end plus the delay came, so that the last windows of a
+  signal that stops are never evaluated, and an incident in its recovery
+  then stays open; a gap is filled as the window after it is evaluated.
+  The replay takes a later window ending past that time for the point. On an account that rule told, for three conditions, which
+  windows `NrAiSignal` shows evaluated and which not, to the window.
 - **The operators**: `ABOVE`, `ABOVE_OR_EQUALS`, `BELOW`,
   `BELOW_OR_EQUALS`, `EQUALS`, `NOT_EQUALS`, as the Go client's enum names
   them.
@@ -284,19 +310,31 @@ the words below.
   breaching window, the glossary's "degradation period always lasts a
   single minute"
   ([glossary](https://docs.newrelic.com/docs/new-relic-solutions/get-started/glossary/)).
+  The incident is dated by its data, as `NrAiIncident`'s `openTime` is
+  (decision 11): "for at least" at the end of the duration's last window,
+  "at least once" at the start of the window that breached.
 - **Gap filling**: `NONE` leaves an empty window empty, and "an empty
   aggregation window will reset the threshold duration timer"; `STATIC`
   fills it with `fillValue`; `LAST_VALUE` with the last value, kept two
   hours or the threshold duration if longer. A gap is filled only once a
   later point came, and not when it is longer than the loss-of-signal
   duration ([gap filling](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-api-loss-signal-gap-filling/)).
+  The windows it fills are dated as any: on an account, a breach of one
+  minute, six minutes without data, then a point, opened a "for at least
+  3 minutes" condition under `STATIC` and under `LAST_VALUE` alike, dated
+  three minutes after the breach, and opened once the later point's window
+  was evaluated.
 - **Closing**: once `thresholdDuration` of non-breaching windows in a row
   passed, with the close "backdated to the start of the recovery period"
-  (never before the incident opened: decision 11), and the evaluation
+  (decision 11), and the evaluation
   started afresh from there ([how events
   close](https://docs.newrelic.com/docs/alerts/alert-event-management/how-alert-condition-events-are-closed/)).
 - **The time limit**: `violationTimeLimitSeconds` closes an incident still
-  open that long after it opened.
+  open that long after it opened (`closeCause` `EXPIRED`), and the
+  evaluation starts over: a signal still breaching opens another a whole
+  threshold duration later, counted from the first window at or after the
+  limit. On an account, a 10-minute limit and a 2-minute duration opened
+  at minute 17, closed at 27, opened at 29, closed at 39, and opened at 41.
 - **The two terms**: each priority's incidents are its own, a critical and
   a warning open at once when both breach.
 - **A new signal**: a facet first seen, or seen again after two hours
@@ -312,12 +350,18 @@ cloud's own metrics:
 - **`arrival`**, on every New Relic rule: *"it is a New Relic condition,
   replayed on its data as New Relic keeps it now, by each point's own
   time: points that came too late for it then, or too early, are counted
-  now, and it opened a window's delay after the window, not when its data
-  came"*. Event flow aggregates a window once a point of a later window
-  comes, plus the delay; event timer once the timer runs out after the
-  window's last point; cadence by the clock, with what had arrived. The
-  replay opens at the window's end plus the delay (event flow, cadence) or
-  the timer (event timer). Cadence's values are approximated too: it
+  now; it is dated by its data, as New Relic dates an incident, though New
+  Relic told of it only once the window and its delay had passed"*. Event
+  flow aggregates a window once a point of a later window comes, plus the
+  delay; event timer once the timer runs out after the window's last
+  point; cadence by the clock, with what had arrived. The replay evaluates
+  a window under event flow once a later window ends past its end plus the
+  delay, under cadence at its end plus the delay, and under event timer the
+  timer after; a window not evaluated by the period's end opens nothing in
+  it, and what it opens is dated by the data (decision 11). On an
+  account the open event (`NrAiIncident`'s `timestamp`) came that long
+  after the window, and about a minute more. Cadence's values are
+  approximated too: it
   counts only what had arrived. `--late` doesn't apply: New Relic's data
   can't be read as it stood, so `Unseen` gives `arrival` and not `late`
   for these rules, and `--late` patterns that match only them are
@@ -400,15 +444,19 @@ and `severity` together. The
 documentation is of two minds on the warning priority's name:
 `NrAiIncident`'s `priority` is "`warning` or `critical`", while a warning
 threshold "will open a high priority level alert event" (decision 4).
+On an account `priority` is `warning`.
 
 - With **`--check-replay --check-firings FILE`** (`cmd/lapilli/check.go`),
   the replay of each condition is set beside what it really fired, rule by
   rule, as for a cloud's PromQL alarms. `ReplayedAlarm` takes a rule with
   `NRQL` set. The incident's facet values aren't documented among
   `NrAiIncident`'s attributes (it has `targetName`, `entity.*`, `tags.*`):
-  firings are alike when they agree on the labels both have, which may be
-  only `severity` (**needs an account**: whether `targetName` carries the
-  facet values, which would tie signal by signal). `evaluationType:
+  firings are alike when they agree on the labels both have. On an
+  account a faceted condition's incident has the facet's value as
+  `targetName` and under the facet's own name in `tags` (`tags.host`),
+  which `newrelic.jq` copies as a label: firings tie signal by signal. One
+  with no facet has the condition's query as its target (`LapilliLive
+  query`) and no such tag. `evaluationType:
   Expiration` marks a lost-signal incident, and `closeCause` says why one
   closed (`CONDITION_MODIFIED`, `USER`, `EXPIRED` and others): naming those
   beside the firings only in history, to tell a difference the replay can't
@@ -595,13 +643,16 @@ and its facets.
 
 ## Tests
 
-No account is needed for any of them; what an account would settle is
-listed under "Needs an account".
+No account is needed for any of them; what an account settled is in
+"Checked on an account", and the tests hold the replay to it.
 
 - **The evaluator** (`internal/nrql`), table tests from the documentation's
   own examples: event flow at a 1-minute window and 3-minute delay; "at
   least once in 5 minutes" closing after five non-breaching minutes,
-  backdated; `NONE` resetting the duration, `STATIC` and `LAST_VALUE`
+  backdated; each incident dated as an account's were, and the last
+  windows of a signal under event flow left unevaluated, as there;
+  `NONE` resetting
+  the duration, `STATIC` and `LAST_VALUE`
   filling only gaps a later point closed; loss of signal closing then
   opening; the time limit; two terms at once; a new signal's delay.
 - **The lexer**: a table of the documentation's query examples, a fuzz
@@ -690,8 +741,8 @@ history by its labels, so a new one changes its ties.
 
 **Step 3**: `NrAiSignal` as the replay's check (`--check-replay` beside
 it): windows where the replay's value differs from `signalValue`, the late
-and early drops, where New Relic's windows start, and for each rule how
-far its replay is from what New Relic evaluated, beside the `arrival` text.
+and early drops, and for each rule how far its replay is from what New
+Relic evaluated, beside the `arrival` text.
 With that measured, sliding windows.
 
 **Step 4, if the maintainer wants it**: changes (decision 9).
@@ -715,8 +766,8 @@ building began (11 to 13).
    Relic's, since NRQL is; Datadog's metric monitors replayed against its
    query API are a ROADMAP line of their own, designed when someone asks.
 4. **The warning term's `severity` is `warning`**, the term's own priority,
-   and the tie takes a recorded `warning` or `high` for it until an account
-   shows which New Relic writes.
+   and the tie takes a recorded `warning` or `high` for it. An account
+   writes `warning`; `high` stays taken, for a history copied otherwise.
 5. **An empty window doesn't count towards closing.** Under `NONE` an
    incident stays open over a gap until non-breaching data, loss of signal
    or the time limit closes it; step 3 checks it against `NrAiSignal`,
@@ -740,14 +791,25 @@ building began (11 to 13).
 10. **Days past retention**: the rule is replayed from the first day kept,
     marked `retention`, that day found by `min(timestamp)` per type rather
     than by a retention API: which NerdGraph field says a type's retention
-    wasn't found in the documentation read.
-11. **An incident's close is backdated, as documented.** It ends at the
-    start of the first window of the recovery period. It opened when its
-    last breaching window was known (the window's end plus the delay),
-    which can be after that start: then it ends where it opened, never
-    before. The clamp is there because opening is timed at a window's end
-    plus the delay and closing is backdated to a window's start, two
-    clocks a delay and a window apart.
+    wasn't found in the documentation read. On an account `min(timestamp)
+    AS 'lapilli_first'` answers milliseconds under its alias.
+    `dataManagement.retentions` lists namespaces with their least and most
+    days (custom events 1 to 30, APM 1 to 8), not the days kept, and names
+    none for `NrAiSignal` or `NrAiIncident`.
+11. **An incident is dated by its data, as New Relic dates one.** Its
+    close is backdated, as documented, to the start of the first window of
+    the recovery period. Its open is dated the same way, as an account
+    showed (`NrAiIncident`'s `openTime`, 2026-12-22): "for at least" at the
+    end of the threshold duration's last window, "at least once" at the
+    start of the window that breached, a three-minute "at least once" of
+    one-minute windows too. Event timer, `STATIC` and `LAST_VALUE` dated
+    theirs as event flow does. The open event itself came a window and the
+    delay on, and about a minute more. The replay was first built to open
+    at the window's end plus the delay, so that a close backdated before
+    it was clamped to it; beside that account's history it came two
+    minutes after every "for at least" open and three after every "at
+    least once", and 25 of 35 firings were alike. Dated by the data, it
+    opens with them, and nothing closes before it opens.
 12. **A changed condition ends its open incidents at the change**, as New
     Relic closes them with `closeCause` `CONDITION_MODIFIED`
     ([how alert events are closed](https://docs.newrelic.com/docs/alerts/alert-event-management/how-alert-condition-events-are-closed/)),
@@ -758,30 +820,58 @@ building began (11 to 13).
     condition has them. A query with any other clause this note doesn't
     list isn't replayed, and says which.
 
-## Needs an account
+## Checked on an account
 
-What the design leans on that only a real account can settle, each to be
-checked before step 1 is called faithful, and written into the docs then:
+On 2026-12-22 a free account (US region) was given six hours of custom
+events and a dimensional metric, then 70 minutes and 20 minutes of live
+ones on a schedule, and 13 conditions to evaluate them: averages,
+`percentile`, `count(*)` under `STATIC` fill, `max` under `LAST_VALUE`
+with a 10-minute time limit, `apdex`, event timer, a metric, a `r'...'`
+pattern in `WHERE`, two terms on one condition, "at least once" over
+several windows, two-minute windows, and gaps filled.
+`recipes/firings/newrelic.sh` copied what fired, and `lapilli verdict
+--check-replay` set the replay beside it: of 36 incidents, all 36 alike,
+each with the same start and end to the second, the four New Relic left
+open open in the replay too. That took three changes: `apdex` read as its
+score, where the replay refused it; incidents dated by their data
+(decision 11), without which 25 of the first 35 were alike; and under
+event flow a window evaluated only once a later point came, without which
+the replay closed two incidents whose last recovery windows New Relic
+never evaluated.
 
-- `results` or `rawResponse` gives every bucket of every facet, and how
-  an aliased `percentile` or `apdex` comes back.
-- Two aggregates with `FACET` and `TIMESERIES` in one query; `RAW` with
-  both; `LIMIT MAX` with `TIMESERIES`.
-- Where New Relic's windows start; `SINCE` and `UNTIL` in milliseconds
-  since 1970 (the clauses page names "a UTC timestamp"; `newrelic.sh`
-  sends milliseconds).
-- `valueFunction` gone from the schema; how many conditions a page holds.
-- Which `NrAiIncident` attribute holds a signal's facet values; `warning`
-  or `high`; and the case of `event`: the attribute page lists `Open` and
-  `Close`, while `newrelic.sh` asks for `'open'` and `'close'`.
-- `min(timestamp)` giving the first day kept.
-- Whether `STATIC` fill, like `LAST_VALUE`, is limited to two hours (or the
-  threshold duration): the replay limits both.
-- After the time limit closes an incident, whether a signal still breaching
-  needs a whole threshold duration to open again: the replay asks for one.
-- Regex strings, `r'...'`, and how `\'` is read in them and in other
-  strings: the lexer takes a backslash for escaping the next character.
-- `NrAiSignal`'s retention.
+What each question had as its answer:
+
+- `results` gives every bucket of every facet; `percentile` and `median`
+  under an alias are objects of one key, and `apdex` an object of its
+  score and counts, which the replay at first refused (`apdex` is now read
+  as its score).
+- Two aggregates with `FACET` and `TIMESERIES` answer both; `RAW` takes
+  both, answering in `rawResponse` only; `LIMIT MAX` with `TIMESERIES`
+  holds.
+- Windows start on multiples of `W` since 1970, `SINCE` and `UNTIL` in
+  milliseconds are taken.
+- `valueFunction` is gone; a page holds 50 conditions.
+- A faceted incident's `targetName` and `tags.<facet>` hold the facet's
+  value; `priority` is `warning`; `event` is `open` and `close`, lower
+  case.
+- `min(timestamp)` answers milliseconds under its alias.
+- After the time limit closes an incident, one still breaching opens again
+  a whole threshold duration later.
+- `r'...'` is taken; `\'` escapes the quote in it and in other strings, as
+  the lexer reads it; New Relic refuses a double-quoted string too.
+- An incident is dated by its data, as above (decision 11).
+- Under event flow, a window waits for a point past its end and delay; a
+  signal's last windows are never evaluated.
+
+Still open, which this account couldn't show:
+
+- Whether `STATIC` fill, like `LAST_VALUE`, is limited to two hours (or
+  the threshold duration): only a gap longer than that would tell, and the
+  replay limits both.
+- `NrAiSignal`'s and `NrAiIncident`'s retention: the account's
+  retention list names neither, and a new account holds no older events.
+- Cadence, sliding windows, loss of signal timed by arrival, and another
+  account's data were not tried.
 
 ## Sources
 

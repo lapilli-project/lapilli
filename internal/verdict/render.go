@@ -1384,7 +1384,7 @@ func UnseenText(code string) string {
 	}
 	switch code {
 	case rules.UnseenArrival:
-		return "it is a New Relic condition, replayed on its data as New Relic keeps it now, by each point's own time: points that came too late for it then, or too early, are counted now, and it opened a window's delay after the window, not when its data came"
+		return "it is a New Relic condition, replayed on its data as New Relic keeps it now, by each point's own time: points that came too late for it then, or too early, are counted now; it is dated by its data, as New Relic dates an incident, though New Relic told of it only once the window and its delay had passed"
 	case rules.UnseenSignalLoss:
 		return "it opens or closes on loss of signal, which New Relic times by when data arrives, and the replay by the data's own time"
 	case rules.UnseenFacets:
@@ -1458,7 +1458,7 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 		case rules.UnseenSearchBare:
 			line = say("%d Grafana rules fired on a window with no documents before their query was seen to hold any, which may be no data or no history (%s).", len(names), list)
 		case rules.UnseenArrival:
-			line = say("%d rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now, and they opened a window's delay after the window, not when its data came (%s).", len(names), list)
+			line = say("%d rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now; they are dated by their data, as New Relic dates an incident, though New Relic told of one only once its window and delay had passed (%s).", len(names), list)
 		case rules.UnseenSignalLoss:
 			line = say("%d rules open or close on loss of signal, which New Relic times by when data arrives, and the replay by the data's own time (%s).", len(names), list)
 		case rules.UnseenFacets:
