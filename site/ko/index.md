@@ -170,7 +170,7 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 <div class="groups">
   <div class="group see"><h3>보기</h3>
   <ul>
-    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">대시보드</a></strong> <span>전주와 나란히</span></p></li>
+    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">돌판</a></strong> <span>최근 7일의 패턴과 할 일</span></p></li>
     <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">모든 변경 백테스트</a></strong> <span>새 버전을 지난주로</span></p></li>
     <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">이벤트 구간</a></strong> <span>세일·출시</span></p></li>
     <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">변경 효과</a></strong> <span>예측과 실제</span></p></li>
@@ -200,6 +200,7 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
     <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">역할</a></strong> <span>뷰어, 에디터, 관리자</span></p></li>
     <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">AI 에이전트 (MCP)</a></strong> <span>제안만, 승인은 안 함</span></p></li>
     <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">네 가지 언어</a></strong> <span>영어, 스페인어, 일본어, 한국어</span></p></li>
+    <li>{% include icons/siren.svg %}<p><strong><a href="{{ '/docs/metrics/#alerts-on-lapilli-itself' | relative_url }}">Lapilli 자체 알림</a></strong> <span>차트에 포함</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">로그인 (영어)</a></p></div>
 </div>

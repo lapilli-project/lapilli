@@ -170,7 +170,7 @@ Un registro de cada disparo, incidente y versión de reglas, con backtest cada h
 <div class="groups">
   <div class="group see"><h3>Ver</h3>
   <ul>
-    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Dashboard</a></strong> <span>Junto a la semana anterior</span></p></li>
+    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">El tablero</a></strong> <span>Qué corregir, según la semana</span></p></li>
     <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">Backtest de cada cambio</a></strong> <span>Cada versión, sobre la semana anterior</span></p></li>
     <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">Ventanas marcadas</a></strong> <span>Ventas y lanzamientos</span></p></li>
     <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">Resultados</a></strong> <span>Previsto y medido</span></p></li>
@@ -200,6 +200,7 @@ Un registro de cada disparo, incidente y versión de reglas, con backtest cada h
     <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">Roles</a></strong> <span>Lector, editor, admin</span></p></li>
     <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">Agentes por MCP</a></strong> <span>Proponen, nunca aprueban</span></p></li>
     <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">Cuatro idiomas</a></strong> <span>Inglés, español, japonés, coreano</span></p></li>
+    <li>{% include icons/siren.svg %}<p><strong><a href="{{ '/docs/metrics/#alerts-on-lapilli-itself' | relative_url }}">Alertas sobre Lapilli</a></strong> <span>Incluidas en el chart</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">Inicio de sesión (en inglés)</a></p></div>
 </div>
