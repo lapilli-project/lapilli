@@ -41,6 +41,8 @@ docs/를 변경할 때마다 다시 써서 만든 사본입니다. Lapilli가 �
 - [클라우드 자체 알람](../cloud-alarms.md): CloudWatch, Azure Monitor, Google
   Cloud, OCI 알람이 울린 것과, Datadog 모니터와 New Relic 알림 조건의 정탐·오탐
   가리기
+- [New Relic의 NRQL 조건](../verdict.md#new-relics-nrql-conditions): 정적 조건을 New
+  Relic 자체 데이터로 백테스트
 - [로그 규칙: Loki](../loki.md): Loki를 대상으로 LogQL 규칙 백테스트
 - [알림이 누구에게 갔는지, 계산한 값](../notifications-worked-out.md): Alertmanager
   설정으로, 울린 알림이 어느 리시버에 닿고 어떤 알림이 호출이 되는지, 무엇이

@@ -170,7 +170,7 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 <div class="groups">
   <div class="group see"><h3>見る</h3>
   <ul>
-    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">ダッシュボード</a></strong> <span>前週と並べて</span></p></li>
+    <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">ボード</a></strong> <span>直近 7 日のパターンと対処</span></p></li>
     <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">すべての変更をバックテスト</a></strong> <span>新バージョンを先週分で</span></p></li>
     <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">イベント期間</a></strong> <span>セールや公開</span></p></li>
     <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">変更の効果</a></strong> <span>予測と実績</span></p></li>
@@ -200,6 +200,7 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
     <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">権限</a></strong> <span>閲覧者、編集者、管理者</span></p></li>
     <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">MCP 経由のエージェント</a></strong> <span>提案まで。承認はしない</span></p></li>
     <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">四つの言語</a></strong> <span>英語、スペイン語、日本語、韓国語</span></p></li>
+    <li>{% include icons/siren.svg %}<p><strong><a href="{{ '/docs/metrics/#alerts-on-lapilli-itself' | relative_url }}">Lapilli 自体のアラート</a></strong> <span>チャートに同梱</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">サインイン（英語）</a></p></div>
 </div>

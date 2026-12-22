@@ -52,7 +52,7 @@ serve` は、前回の実行以降の時間を 1 時間ごとにバックテス�
 ルールは、Prometheus のルールファイル、`PrometheusRule` リソース、Grafana のアラートプロビジョニングファイル、Terraform の `grafana_rule_group` の JSON、各クラウドのマネージドルールグループと PromQL で書かれたアラーム、それらを保持する ConfigMap、Loki ルーラーのルールファイル（`--loki-rules`）、そしてそれらが入ったディレクトリです。API が保持しているルールも読み取れます。`--loaded-rules`（Prometheus、Thanos、Mimir、VictoriaMetrics の `-vmalert.proxyURL` 経由の vmalert、Amazon Managed Service for
 Prometheus）、`--grafana`、`--ruler`（Mimir、Cortex、Amazon のもの、Azure のもの）、Loki のルーラー（`--loki-loaded-rules`）、クラウド独自のアラーム（`--alarms`）です。Prometheus が発火させたもの（`--alerts`）と、他の場所に記録された発火（`--firings`）は、そのまま判定されます（[判定のしくみ（英語）](../how-it-judges.md)）。
 
-クエリは、Prometheus 互換の API に対しては PromQL で、Loki に対しては LogQL でバックテストします（[ログに対するルール（英語）](../loki.md)）。SQL、Elasticsearch、InfluxDB、クラウド独自のログは対象外です（[まだできないこと（英語）](../limits.md)）。AWS、Azure、Google Cloud のマネージド Prometheus は `--auth` で読み取ります。Oracle Cloud にはないため、OKE では自分で運用している Prometheus を指定してください。4 つのクラウドの独自アラームは `--alarms` で読み取ります。PromQL で書かれたものはバックテストし、残りは一覧表示します。それらの履歴をコピーして取り込めば、その履歴から判定します（[クラウド独自のアラーム（英語）](../cloud-alarms.md)）。
+クエリは、Prometheus 互換の API に対しては PromQL で、Loki に対しては LogQL でバックテストします（[ログに対するルール（英語）](../loki.md)）。Elasticsearch と OpenSearch に対する Grafana のルールは `--grafana-searches` でバックテストします（[方法（英語）](../verdict.md#grafana-rules-on-elasticsearch-and-opensearch)）。SQL、InfluxDB、クラウド独自のログは対象外です（[まだできないこと（英語）](../limits.md)）。AWS、Azure、Google Cloud のマネージド Prometheus は `--auth` で読み取ります。Oracle Cloud にはないため、OKE では自分で運用している Prometheus を指定してください。4 つのクラウドの独自アラームは `--alarms` で読み取ります。PromQL で書かれたものはバックテストし、残りは一覧表示します。それらの履歴をコピーして取り込めば、その履歴から判定します（[クラウド独自のアラーム（英語）](../cloud-alarms.md)）。
 
 ### promtool、pint、vmalert の replay、Grafana のバックテストとは何が違いますか？
 
