@@ -137,6 +137,12 @@ func runPreflight(args []string, stdout, stderr io.Writer) int {
 		return refuse(err)
 	}
 	f := st.f
+	if !offline {
+		// New Relic's conditions are read with its key, as serve reads them.
+		if err := f.newRelicInto(&st.cfg); err != nil {
+			return refuse(err)
+		}
+	}
 	c := preflight.Config{Serve: st.cfg, MaxRate: f.maxRate, MaxSamples: f.maxSamples, Offline: offline, Queries: queries, Timeout: timeout,
 		Version: buildVersion(), Now: now, TrustFile: st.trustFile, TrustErr: st.trustErr,
 		Searches: f.grafanaSearches, SearchesPerRule: f.grafanaSearchesPerRule, SearchPeriod: f.since}

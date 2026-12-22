@@ -104,6 +104,18 @@ loki:
     name: ""
     key: token
 
+# A New Relic account's NerdGraph, which its NRQL alert conditions are
+# replayed against (docs/design/newrelic.md): the URL of a rules.alarms
+# source of it, with a user key kept in a Secret. Only queries are sent. Use
+# a user whose role only reads.
+newrelic:
+  url: ""        # https://api.newrelic.com/graphql?account=ID (api.eu., api.jp.)
+  tokenSecret:
+    name: ""
+    key: token
+  # At most this many requests a minute (1 to 3000); empty, lapilli's 600.
+  requests: ""
+
 # The alert rules to replay, from one of four places.
 rules:
   # ConfigMaps in this namespace holding alert rules: Prometheus rule files,
@@ -165,8 +177,11 @@ rules:
   #               .../resourceGroups/RG
   #   Google      https://monitoring.googleapis.com/v3/projects/PROJECT/alertPolicies
   #   OCI         https://telemetry.REGION.oraclecloud.com/20180401/alarms?compartmentId=OCID
-  # PromQL alarms are replayed, the others judged by their history, tied to
-  # them. The README has the read permissions each needs.
+  #   New Relic   the newrelic.url below (its NRQL alert conditions, read
+  #               with newrelic.tokenSecret's key; one account a source)
+  # PromQL alarms are replayed, New Relic's conditions too, against
+  # newrelic.url; the others are judged by their history, tied to them. The
+  # README has the read permissions each needs.
   alarms: []
   # - source: cloudwatch-prod
   #   url: https://monitoring.eu-west-1.amazonaws.com

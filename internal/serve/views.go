@@ -1586,6 +1586,9 @@ type ruleView struct {
 	// Grafana says it is a Grafana rule: a sweep of it can ask for every
 	// pair, each a replay of its own.
 	Grafana bool `json:"-"`
+	// NewRelic says it is a New Relic condition, whose sweep and change are
+	// not yet (newrelictext.go).
+	NewRelic bool `json:"-"`
 	// EditNote opens the note's form (edit=note).
 	EditNote bool
 	// LastWeek is its replay beside what really fired over the last week,
@@ -1773,10 +1776,11 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		slices.Reverse(v.Changes)
 		if last != nil {
 			for _, u := range last.Unseen() {
-				v.Unseen = append(v.Unseen, tr(lang(r), "Backtested in part: %s.", tr(lang(r), verdict.UnseenText(u))))
+				v.Unseen = append(v.Unseen, tr(lang(r), "Backtested in part: %s.", unseenText(lang(r), u)))
 			}
 			v.For = verdict.Duration(last.For)
 			v.Grafana = last.Graph != nil
+			v.NewRelic = last.NRQL != nil
 		}
 	}
 	if !v.Known {
@@ -3741,6 +3745,7 @@ var funcs = template.FuncMap{
 	"joinKeys":     func(v ledger.Verdict) string { return strings.Join(v.Keys(), ", ") },
 	"movedText":    func(moved string) template.HTML { return movedText("en", moved) },
 	"reason":       func(reason string) string { return reason },
+	"why":          func(reason string) string { return reason },
 	"notJudgedKey": notJudgedKey,
 	"flagsAsCode":  flagsAsCode,
 	// signalsOn says the signals a rule is judged against, each with the

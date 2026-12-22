@@ -49,6 +49,7 @@ var proposeWhy = map[string]string{
 	"it isn't backtested and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed":            "unreplayed",
 	"Lapilli doesn't backtest it, so it turns it off and goes no further: delete it in the console once it has been off a while": "unreplayed",
 	"that is its \"for\" already": "same",
+	"Not yet for New Relic's conditions: a change to one is made in New Relic, and its backtest isn't run.": "unreplayed",
 
 	"more than one rule in effect is called %q, alike in group and labels: change them where they are kept": "refused",
 	"the rule changed since it was read: try again in a minute":                                             "refused",

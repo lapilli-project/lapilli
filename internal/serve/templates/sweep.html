@@ -5,7 +5,8 @@ to it, the front of the rows, the rule as it is first. It picks nothing. */}}
 <section class="card" id="sweep">
 <h2>{{t "The number and the \"for\""}}</h2>
 <p class="quiet">{{t "Replays this rule with other numbers and other \"for\"s over the twelve weeks a proposal's backtest takes, each judged against the incidents written down, with the last 7 days kept apart to see whether what looks best holds. It changes nothing and picks nothing."}}</p>
-{{if or (not $ro) .TeamPropose}}<form method="post" action="{{$.Link (print .Path "/sweep")}}" class="track">{{if $v.Grafana}}<label><input type="checkbox" name="grid" value="1"> {{t "Try every number with every \"for\": each pair is a replay of its own"}}</label> {{end}}<button>{{t "Sweep it"}}</button></form>
+{{if .NewRelic}}<p class="quiet">{{t "Not yet for New Relic's conditions: a condition's threshold and its duration aren't swept."}}</p>
+{{else if or (not $ro) .TeamPropose}}<form method="post" action="{{$.Link (print .Path "/sweep")}}" class="track">{{if $v.Grafana}}<label><input type="checkbox" name="grid" value="1"> {{t "Try every number with every \"for\": each pair is a replay of its own"}}</label> {{end}}<button>{{t "Sweep it"}}</button></form>
 {{else if and $.Status.Teams .OwnerTeam}}<p>{{template "off" (aria (offTeam $ "Sweep it" "sweep-why" .OwnerTeam))}}</p>
 {{else}}<p>{{template "off" (aria (offOf $ "Sweep it" "editor" "sweep-why"))}}</p>{{end}}
 </section>

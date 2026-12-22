@@ -15,6 +15,10 @@ import (
 // off: a cloud's alarm is when its condition is PromQL, and Lapilli can say
 // what it would catch; any other rule turned off is taken to have been.
 func replayed(r rules.Rule) bool {
+	if r.NRQL != nil {
+		// A New Relic condition is replayed unless it can't be, or is off.
+		return r.Unsupported == "" || isOff(r)
+	}
 	if r.Cloud != "" {
 		return r.Expr != ""
 	}

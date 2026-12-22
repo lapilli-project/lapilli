@@ -176,11 +176,11 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	if err != nil {
 		return nil, err
 	}
-	rep.NearMisses, _, _ = source.NearMisses(rctx, s.h, []replay.Version{{Rules: current}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
+	rep.NearMisses, _, _ = source.NearMisses(rctx, s.h, []replay.Version{{Rules: withoutNewRelic(current)}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
 	// And, when it was caught, how much room each rule that caught it had.
 	if !s.cfg.NoRooms {
 		var roomDone bool
-		rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: current}}, &only, o, step, s.cfg.Parallel)
+		rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: withoutNewRelic(current)}}, &only, o, step, s.cfg.Parallel)
 		rep.RoomsCut = !roomDone
 	}
 	v, ok := verdict.ViewIncident(rep, in.ID, in.Start)

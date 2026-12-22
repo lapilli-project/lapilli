@@ -57,6 +57,27 @@ type Tie struct {
 	// Severity is the alarm's now, as its recipe labels its firings: a
 	// history whose severity changed is two recorded rules of its ID.
 	Severity string `json:"severity,omitempty"`
+	// NewRelic is a New Relic condition's: its two priorities share its ID
+	// and its name, and are told apart by Severity (docs/design/newrelic.md).
+	NewRelic bool `json:"-"`
+}
+
+// nrSeverity is a severity as New Relic's two priorities are told apart:
+// its warning is written warning in one place and high in another.
+func nrSeverity(s string) string {
+	s = strings.ToLower(s)
+	if s == "high" {
+		return "warning"
+	}
+	return s
+}
+
+// tieSuffix is what a tie's ID and name are keyed by besides them.
+func (x Tie) tieSuffix() string {
+	if x.NewRelic {
+		return "\x00" + nrSeverity(x.Severity)
+	}
+	return ""
 }
 
 // Untied is why an alarm read through --alarms has no history tied to it,
@@ -78,6 +99,15 @@ const (
 // judged by its replay, and for every rule that isn't a cloud's alarm read
 // through --alarms.
 func TieKey(r rules.Rule) (id, name string, ok bool) {
+	if r.NRQL != nil {
+		// A New Relic condition is judged by its replay, its history apart,
+		// unless it isn't replayed: then by what really fired, under the
+		// name its incidents have.
+		if r.Namespace == "" || r.Unsupported == "" {
+			return "", "", false
+		}
+		return r.NRQL.ID, r.AlertName(), r.NRQL.ID != ""
+	}
 	if r.Cloud == "" || r.Namespace == "" || r.Expr != "" {
 		return "", "", false
 	}
@@ -98,7 +128,13 @@ func TiesOf(rs []rules.Rule, names []string) ([]Tie, Untied) {
 	var cand []Tie
 	for i, r := range rs {
 		if r.Cloud != "" && r.Namespace != "" {
-			ids[key{r.Namespace, r.Source}]++ // every condition of a policy
+			// Every condition of a policy; a New Relic condition's two
+			// priorities are two alarms, told apart by their severity.
+			id := r.Source
+			if c := r.NRQL; c != nil {
+				id = c.ID + "\x00" + c.Priority
+			}
+			ids[key{r.Namespace, id}]++
 		}
 		id, name, ok := TieKey(r)
 		if !ok || i >= len(names) || names[i] == "" {
@@ -108,17 +144,22 @@ func TiesOf(rs []rules.Rule, names []string) ([]Tie, Untied) {
 		if sev == "" {
 			sev = r.Says.Severity // a Google policy's that isn't PromQL
 		}
-		cand = append(cand, Tie{Source: r.Namespace, Rule: names[i], ID: id, Name: name, Severity: sev})
-		byName[key{r.Namespace, strings.ToLower(name)}]++
+		t := Tie{Source: r.Namespace, Rule: names[i], ID: id, Name: name, Severity: sev, NewRelic: r.NRQL != nil}
+		cand = append(cand, t)
+		byName[key{r.Namespace, strings.ToLower(name) + t.tieSuffix()}]++
 	}
 	var out []Tie
 	untied := Untied{}
 	for _, c := range cand {
-		if ids[key{c.Source, c.ID}] > 1 {
+		idKey := c.ID
+		if c.NewRelic {
+			idKey += c.tieSuffix()
+		}
+		if ids[key{c.Source, idKey}] > 1 {
 			untied[c.Rule] = UntiedPolicy
 			continue
 		}
-		if byName[key{c.Source, strings.ToLower(c.Name)}] > 1 {
+		if byName[key{c.Source, strings.ToLower(c.Name) + c.tieSuffix()}] > 1 {
 			c.Name = "" // tied by its ID alone, where its history gives one
 		}
 		out = append(out, c)
@@ -266,10 +307,10 @@ func (l *Ledger) tied(ctx context.Context, q reader, list []Tie) (map[string]hel
 	byID, byName := map[string]string{}, map[string]string{}
 	for _, x := range list {
 		if x.ID != "" {
-			byID[x.Source+"\x00"+AlarmKey(x.ID)] = x.Rule
+			byID[x.Source+"\x00"+AlarmKey(x.ID)+x.tieSuffix()] = x.Rule
 		}
 		if x.Name != "" {
-			byName[x.Source+"\x00"+x.Name] = x.Rule
+			byName[x.Source+"\x00"+x.Name+x.tieSuffix()] = x.Rule
 		}
 	}
 	found := map[string][]heldBy{}
@@ -286,6 +327,10 @@ func (l *Ledger) tied(ctx context.Context, q reader, list []Tie) (map[string]hel
 			case h.alarm != "":
 				rule = byID[src+"\x00"+AlarmKey(h.alarm)]
 				if rule == "" {
+					// A New Relic condition's, by its priority.
+					rule = byID[src+"\x00"+AlarmKey(h.alarm)+"\x00"+nrSeverity(h.severity)]
+				}
+				if rule == "" {
 					// Azure's ids are compared in any letter case.
 					for k, v := range byID {
 						if strings.EqualFold(k, src+"\x00"+AlarmKey(h.alarm)) {
@@ -295,6 +340,9 @@ func (l *Ledger) tied(ctx context.Context, q reader, list []Tie) (map[string]hel
 				}
 			default:
 				rule = byName[src+"\x00"+h.sent]
+				if rule == "" {
+					rule = byName[src+"\x00"+h.sent+"\x00"+nrSeverity(h.severity)]
+				}
 			}
 			if rule != "" {
 				found[rule] = append(found[rule], h)

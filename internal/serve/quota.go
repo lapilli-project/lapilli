@@ -264,6 +264,7 @@ func (s *Server) replayOrder(a, b time.Time) int {
 // askedFor counts, into s.askedFor, a replay asked for by a person or an
 // agent: one the leader's work asks is counted in s.asked already.
 func (s *Server) askedFor(ctx context.Context) context.Context {
+	ctx = s.withNewRelic(ctx)
 	if prom.CountsOf(ctx) != nil {
 		return ctx
 	}

@@ -858,6 +858,9 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 		return 0, err
 	}
 	r := f.rule
+	if r.NRQL != nil {
+		return 0, bad("Not yet for New Relic's conditions: a change to one is made in New Relic, and its backtest isn't run.")
+	}
 	if q.Kind == kindRetire {
 		q.Kind = ledger.KindDelete
 		if s.offable(f) && !isOff(r) {

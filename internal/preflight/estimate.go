@@ -568,6 +568,11 @@ func (p *run) beside(rd *read) {
 		}
 		by["alarms"] = len(s.Alarms) * int(24*time.Hour/every)
 	}
+	if rd != nil {
+		if n := newRelicRequests(rd.all); n > 0 {
+			by["newrelic"] = n
+		}
+	}
 	if rd != nil && s.CheckReplay && len(replayable(rd.all)) > 0 {
 		n := 1
 		if slices.ContainsFunc(rd.all, func(r rules.Rule) bool { return r.Graph != nil }) {
@@ -633,11 +638,42 @@ func (p *run) beside(rd *read) {
 	p.shareSaid()
 }
 
+// newRelicRequests is how many NRQL requests New Relic's conditions cost a
+// day of serve's hourly runs: a condition's chunks of its day (360 windows
+// a request; 25 for the infrastructure agent's samples), and one more an
+// hour for each data type any of them reads, for the first day New Relic
+// still keeps.
+func newRelicRequests(rs []rules.Rule) int {
+	const day = 24 * time.Hour
+	seen, types := map[string]bool{}, map[string]bool{}
+	n := 0
+	for _, r := range rs {
+		if r.NRQL == nil || r.Unsupported != "" || seen[r.NRQL.ID] && r.NRQL.ID != "" {
+			continue
+		}
+		seen[r.NRQL.ID] = true
+		w := max(r.NRQL.Window, time.Second)
+		windows := int(day / w)
+		per := 360
+		if r.NRQL.Query != nil && r.NRQL.Query.Samples() {
+			per = 59
+		}
+		n += (windows + per - 1) / per
+		if r.NRQL.Query != nil {
+			for _, t := range r.NRQL.Query.Types {
+				types[t] = true
+			}
+		}
+	}
+	return n + len(types)*24
+}
+
 // besideSaid says what each of Beside's keys counts.
 var besideSaid = map[string]string{
 	"rules":                 "the rules read every --watch",
 	"loki_rules":            "--loki's rules read every --watch",
 	"alarms":                "the alarms read every --alarms-every",
+	"newrelic":              "New Relic's conditions' history, a chunk of each day of a window (docs/design/newrelic.md), and the first day it keeps of each data type, each hour",
 	"check_replay":          "the replay check",
 	"scrape_intervals":      "the scrape intervals",
 	"grafana_notifications": "Grafana's templates",

@@ -175,6 +175,7 @@ func (s *Server) logLinked(ctx context.Context) {
 // jobs does each job in turn, each only while this replica still leads
 // (still): one whose lease ended starts none of them.
 func (s *Server) jobs(ctx context.Context, run bool) {
+	ctx = s.withNewRelic(ctx)
 	if !s.still(ctx) {
 		return
 	}
@@ -971,6 +972,11 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 // that the banner can say what failed in plain words (faultOf); else why,
 // as the run has it.
 func (s *Server) historyFault(ctx context.Context, at time.Time, why string) error {
+	if s.h == nil {
+		// Only New Relic's conditions were asked: there is no Prometheus to
+		// read once more.
+		return errors.New(why)
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.Timeout)
 	defer cancel()
 	if _, err := s.h.QueryRange(ctx, "vector(1)", at.Add(-s.cfg.Step), at, s.cfg.Step); err != nil {
@@ -2288,7 +2294,9 @@ func (s *Server) replayInput(ctx context.Context, rep *verdict.Report, from, to 
 	}
 	in := replayInput{o: o}
 	for _, v := range vs {
-		in.versions = append(in.versions, replay.Version{From: v.Since, Rules: v.Rules})
+		// Near misses, room and a longer "for" ask the history for a PromQL
+		// rule's values: not yet for New Relic's conditions.
+		in.versions = append(in.versions, replay.Version{From: v.Since, Rules: withoutNewRelic(v.Rules)})
 	}
 	// Those that keep the period's record from before it, so that a replay
 	// judged against them has the record the ledger's report has.

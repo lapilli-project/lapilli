@@ -367,6 +367,7 @@ func (a *Alarms) readNewRelic(ctx context.Context) ([]rules.Doc, []string, error
 			continue
 		}
 		seen[id] = true
+		c = ownData(c, n.Account)
 		d, err := a.doc(id, map[string]any{"data": map[string]any{"actor": map[string]any{"account": map[string]any{"alerts": map[string]any{
 			"nrqlConditionsSearch": map[string]any{"nrqlConditions": []any{c}}}}}}})
 		if err != nil {
@@ -809,5 +810,29 @@ func facetLabels(names, values, kinds []string) map[string]string {
 		}
 		out[name] = v
 	}
+	return out
+}
+
+// ownData is a condition without the dataAccountId that names the account it
+// is read from: a document read again later, with no account in hand
+// (rules.NewRelicDocs), then reads it as the account's own. One that names
+// another account's keeps it, and isn't replayed.
+func ownData(c map[string]any, account int64) map[string]any {
+	q, _ := c["nrql"].(map[string]any)
+	v, has := q["dataAccountId"]
+	if f, ok := number(v); !has || !ok || int64(f) != account {
+		return c
+	}
+	nq := make(map[string]any, len(q))
+	for k, x := range q {
+		if k != "dataAccountId" {
+			nq[k] = x
+		}
+	}
+	out := make(map[string]any, len(c))
+	for k, x := range c {
+		out[k] = x
+	}
+	out["nrql"] = nq
 	return out
 }

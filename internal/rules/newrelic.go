@@ -44,6 +44,12 @@ const (
 
 type newRelicKey struct{}
 
+// NewRelicDocs is the account a document of New Relic's conditions kept as an
+// --alarms document is read under: none that exists, as the condition of
+// another account's data names its own, and one of its own account's
+// names none.
+const NewRelicDocs = math.MaxInt32
+
 // WithNewRelic is ctx under which New Relic's conditions are read, of the
 // account asked: a condition that reads another account's data isn't
 // replayed. 0 reads none.

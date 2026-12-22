@@ -91,6 +91,9 @@ func init() {
 			// reason is a reason a proposal's step stored, in English, in
 			// the reader's language (stepReason).
 			"reason": func(reason string) string { return stepReason(lang, reason) },
+			// why is why a rule isn't replayed, in the reader's language
+			// where Lapilli worded it (a New Relic condition's).
+			"why": func(reason string) string { return unsupportedText(lang, reason) },
 			// who is who did something; "anonymous" in the reader's
 			// language when no sign-in proxy said.
 			"who": func(by string) string {

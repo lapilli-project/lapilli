@@ -1748,6 +1748,10 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cfg, f := st.cfg, st.f
+	if err := f.newRelicInto(&cfg); err != nil {
+		fmt.Fprintf(stderr, "lapilli serve: %s\n", verdict.Clean(err.Error()))
+		return 1
+	}
 	var level slog.Level
 	if demo != nil {
 		cfg.Clock, cfg.Listening, cfg.Seed, level = demo.clock, demo.listening, demo.seed, slog.LevelWarn

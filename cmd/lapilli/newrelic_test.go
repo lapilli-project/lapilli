@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -308,8 +309,33 @@ func TestNewRelicFlags(t *testing.T) {
 			t.Errorf("%s: %d, want %d and %q\n%s", name, code, c.code, c.want, errs.String())
 		}
 	}
-	var out, errs strings.Builder
-	if code := run([]string{"serve", "--newrelic", nrURL, "--newrelic-key-file", key, "--prometheus", "http://p"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "doesn't read New Relic's conditions yet") {
-		t.Errorf("serve: %d %s", code, errs.String())
+}
+
+// lapilli serve reads New Relic's conditions with --alarms and replays them
+// against --newrelic's account, as lapilli verdict does: what verdict
+// refuses, it refuses, at its start.
+func TestNewRelicServeFlags(t *testing.T) {
+	alone(t)
+	_, _, key := nrStand(t)
+	nrAlarm := "nr=" + nrURL
+	for name, c := range map[string]struct {
+		args []string
+		code int
+		want string
+	}{
+		"not NerdGraph":    {[]string{"--newrelic", "https://example.com/graphql?account=1", "--newrelic-key-file", key, "--alarms", "nr=https://example.com/graphql?account=1"}, 2, "want NerdGraph"},
+		"alarms alone":     {[]string{"--alarms", nrAlarm}, 2, "goes with --newrelic"},
+		"no key":           {[]string{"--newrelic", nrURL, "--alarms", nrAlarm}, 2, "--newrelic-key-file"},
+		"key alone":        {[]string{"--newrelic-key-file", key, "--alarms", nrAlarm}, 2, "go with --newrelic"},
+		"requests":         {[]string{"--newrelic", nrURL, "--newrelic-key-file", key, "--newrelic-requests", "0", "--alarms", nrAlarm}, 2, "1 to 3000"},
+		"no alarms":        {[]string{"--newrelic", nrURL, "--newrelic-key-file", key, "--prometheus", "http://p"}, 2, "--alarms SOURCE=URL"},
+		"another account":  {[]string{"--newrelic", nrURL, "--newrelic-key-file", key, "--alarms", "nr=https://api.newrelic.com/graphql?account=43"}, 2, "same URL"},
+		"key file missing": {[]string{"--newrelic", nrURL, "--newrelic-key-file", filepath.Join(t.TempDir(), "none"), "--alarms", nrAlarm}, 1, "the New Relic key"},
+		"key file's text":  {[]string{"--newrelic", nrURL, "--newrelic-key-file", nrPlan(t, 5), "--alarms", nrAlarm}, 1, "doesn't hold a key"},
+	} {
+		var out, errs strings.Builder
+		if code := run(append([]string{"serve"}, c.args...), &out, &errs); code != c.code || !strings.Contains(errs.String(), c.want) {
+			t.Errorf("%s: %d, want %d and %q\n%s", name, code, c.code, c.want, errs.String())
+		}
 	}
 }

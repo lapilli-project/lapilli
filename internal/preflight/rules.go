@@ -399,6 +399,22 @@ func (p *run) readAlarms(ctx context.Context, src, raw string) ([]rules.Rule, er
 		return nil, err
 	}
 	a.Warn = func(string) {}
+	if a.Kind == source.AlarmsNewRelic {
+		// New Relic's conditions are read with --newrelic's key, no cloud's
+		// credentials.
+		if p.c.Serve.NewRelic == nil {
+			return nil, fmt.Errorf("--alarms %s: New Relic's conditions are read with --newrelic and --newrelic-key-file", src)
+		}
+		a.NerdGraph = p.c.Serve.NewRelic
+		each, cancel := context.WithTimeout(ctx, eachTime)
+		defer cancel()
+		docs, err := a.Docs(each, time.Minute)
+		if err != nil {
+			return nil, err
+		}
+		p.read("alarms:"+src, docs)
+		return rules.FromDocs(docs)
+	}
 	kind := source.AlarmsCredentials(a.Kind)
 	each, cancel := context.WithTimeout(ctx, eachTime)
 	defer cancel()

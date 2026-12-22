@@ -1,6 +1,7 @@
 # New Relic's NRQL alert conditions, replayed against New Relic
 
-Status: built (step 1). Under [GOVERNANCE.md](../../GOVERNANCE.md)
+Status: built (step 1, and in step 2 serve, the chart, preflight and
+the texts; see Steps). Under [GOVERNANCE.md](../../GOVERNANCE.md)
 this adds a way of reading rules and a history other than a
 Prometheus-compatible API or a Loki to replay them against, so it is a
 design. Every statement about New Relic below is from its public
@@ -421,9 +422,14 @@ threshold "will open a high priority level alert event" (decision 4).
   other is judged by the recipe's name, as today. Today a recorded name
   that a replayed rule has is refused (`clashSaid`); a tie by ID takes its
   place for these rules.
-- In **`lapilli serve`** (step 2), as for a cloud's alarms: the history
-  copied in under `SOURCE` by `put.sh` is tied in `internal/serve/check.go`
-  as above, and a condition not replayed and its history are one rule.
+- In **`lapilli serve`** (built), as for a cloud's alarms: the history
+  copied in under `SOURCE` by `put.sh` is tied by the condition's ID
+  (`alarm_id`) and its priority (`severity`: `critical`, and `warning` or
+  `high` for the warning term). A condition not replayed and its history are
+  one rule, under the condition's name (`internal/ledger/ties.go`). A
+  replayed condition is judged by its replay: its history is a recorded rule
+  beside it, not counted again, and the replay check (`check.go`) sets the
+  two side by side.
 
 ### What the other features get
 
@@ -432,7 +438,7 @@ threshold "will open a high priority level alert event" (decision 4).
 | `--compare FILE`, `--changed-only` | step 1, between files (NerdGraph answers or Terraform plans): `Exactly` changes with the definition's digest |
 | pull request backtests (the backtest action, `recipes/backtest`) | step 2: a Terraform plan's conditions, rendered as the action renders `grafana_rule_group` today ([verdict.md](../verdict.md#rules-kept-in-terraform)), with the New Relic URL and key as inputs |
 | `--sweep RULE` | step 2: the term's threshold as the rule's one number (`rules.Rule.Bounds` gives it, `WithBound` sets it), and multiples of `W` as its durations (`replay.SweepFors`); every pair from the windows already read, no request more (`replay.Sweep` refuses a Grafana rule today and is taught this one) |
-| near misses, `--room` | step 2: the windows' values are already read, so how near a signal came to its threshold is known without a request (`ValueOf`, which gives a PromQL rule's compared value as a rule to replay, gives these instead) |
+| near misses, `--room` | not yet in serve (left out and said so); step 2: the windows' values are already read, so how near a signal came to its threshold is known without a request (`ValueOf`, which gives a PromQL rule's compared value as a rule to replay, gives these instead) |
 | `--rules FILE@TIME`, versions | a Terraform plan kept in git, read at each commit, gives versions as for any rule file; New Relic keeps no versions of a condition |
 | `--impact`, `--incidents`, digests, MCP | as for any replayed rule |
 
@@ -652,7 +658,24 @@ Not in step 1: serve, sweeps, near misses, `--room`, pull request
 backtests, sliding windows, `NrAiSignal`, anomaly and outlier conditions,
 another account's data, writes.
 
-**Step 2**: `lapilli serve` reads `--alarms` of New Relic every
+**Step 2, built so far**: `lapilli serve` reads `--alarms` of New Relic
+every `--alarms-every` and replays the conditions in its hourly runs, within
+its bounds and `--timeout`, paced by `--newrelic-requests`
+(`serve.Config.NewRelic`, `--newrelic`, `--newrelic-key-file`, which serve
+refuses at its start as `lapilli verdict` does); the copied history is tied
+as in "The history tie"; a New Relic condition's ledger document is read
+again without an account (`rules.NewRelicDocs`), so no new kind of data is
+kept; the chart (`newrelic.url`, `newrelic.tokenSecret`,
+`newrelic.requests`); `lapilli preflight`'s allowlist (`POST` of the two
+documents, an `API-Key` header) and estimate (`beside`: `newrelic`); and the
+`Unsupported` and `Unseen` texts in the web UI in English, Korean, Japanese
+and Spanish. In serve, sweeps, near misses, the room of a catch,
+suggestions and a change proposal say "Not yet for New Relic's conditions"
+and ask nothing of New Relic; a condition is never written. **Left of step
+2**: the backtest action's inputs; `Bounds`, `WithBound` and `ValueOf` for
+sweeps, near misses and `--room`; `evaluationType` and `closeCause`.
+
+**Step 2, as first written**: `lapilli serve` reads `--alarms` of New Relic every
 `--alarms-every`, replays in its runs and ties the copied history; chart
 values (`newrelic.url`, the key's Secret); `lapilli preflight`'s allowlist
 and estimate; the backtest action's inputs; `Bounds`, `WithBound` and

@@ -4,6 +4,17 @@
 
 ### Added
 
+- `lapilli serve` reads New Relic's NRQL conditions with `--alarms
+  SOURCE=URL`, `--newrelic URL` and `--newrelic-key-file FILE`, every
+  `--alarms-every`, and replays the static ones in its runs, paced by
+  `--newrelic-requests`, with no `--prometheus` needed for them alone. The
+  history `newrelic.sh` copies in is tied to its condition by `alarm_id` and
+  `severity`. `lapilli preflight` has New Relic's host in its allowlist and
+  the requests in its estimate, the chart has `newrelic.url`,
+  `newrelic.tokenSecret` and `newrelic.requests`, and the pages say in four
+  languages why a condition isn't replayed. Sweeps, near misses, the room of
+  a catch and changes say "Not yet for New Relic's conditions"
+  ([docs/design/newrelic.md](docs/design/newrelic.md), step 2, in part).
 - `--grafana-promql-types TYPE[,TYPE...]` for `lapilli verdict`, `serve` and
   `preflight` (the chart's `rules.grafana.promqlTypes`) names Grafana data
   source types, beside those known, whose queries are PromQL: a fork, or a
