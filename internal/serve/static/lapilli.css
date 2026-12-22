@@ -2016,6 +2016,7 @@ section.fix.card { margin: 0; border-color: var(--accent); }
 .deeper > details { margin: 0; border-bottom: 1px solid var(--line-strong); }
 .deeper > details > summary { padding: var(--sp-3) var(--sp-1); font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
 .deeper > details[open] { padding-bottom: var(--sp-4); }
+.deeper details.weeks-fold > summary { padding: var(--sp-2) 0; }
 .multiples svg.chart { max-height: 260px; }
 
 /* The menu: three pages in view, the rest behind More. */
