@@ -229,6 +229,17 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 			return err
 		}
 	}
+	if len(r.KeepSuggestions) > 0 {
+		fmt.Fprintf(w, "\n%s\n", say("Rules that fired again soon after resolving, that a keep_firing_for would hold as one alert, still catching every incident they caught:"))
+		rows := [][]string{{say("RULE"), say("KEEP_FIRING_FOR"), say("FIRED"), say("INCIDENTS"), say("RESOLVES LATER BY")}}
+		for _, s := range r.KeepSuggestions {
+			rows = append(rows, []string{Clean(s.Rule), Duration(s.KeepFiringFor) + " → " + Duration(s.NewKeepFiringFor),
+				fmt.Sprintf("%d → %d", s.Before.Firings, s.After.Firings), fmt.Sprint(s.Incidents), Duration(s.NewKeepFiringFor - s.KeepFiringFor)})
+		}
+		if err := table(w, rows); err != nil {
+			return err
+		}
+	}
 	if slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Noisy && slices.Contains(rr.Unseen, rules.UnseenPoints) }) {
 		fmt.Fprintf(w, "\n%s\n", say("A noisy Datadog monitor has no \"for\" to lengthen: its window is the closest setting, and no window is suggested."))
 	}

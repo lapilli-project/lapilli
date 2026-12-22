@@ -1202,7 +1202,7 @@ them. A value of a label may be added too: `lapilli serve`'s
 `lapilli_incidents` and `lapilli_impact_windows` have a fourth `state`,
 `unreplayed`, from 0.72, for an incident that started before its ledger's
 first replayed time; `caught`, `noisy_only` and `missed` keep their
-meaning, and the four add up to the incidents listed. What isn't listed (`near_misses`, `rooms` and `rooms_cut` of a report or a comparison, `sweeps`, `sweeps_more` and `sweeps_cut` of a comparison, `suggestions`, `unrecorded`,
+meaning, and the four add up to the incidents listed. What isn't listed (`near_misses`, `rooms` and `rooms_cut` of a report or a comparison, `sweeps`, `sweeps_more` and `sweeps_cut` of a comparison, `suggestions`, `keep_firing_for_suggestions` (and in it `keep_firing_for_ns` and `new_keep_firing_for_ns`), `unrecorded`,
 `unreplayed`, `hours`, `impact_short`, a rule's `unseen`, `no_data`, `for_outlasts`, `grafana_errors`
 and `late`, an incident's `fired_after`, a firing's `after` and
 `held_from`, the report's `late_cut`, `long_firings` and `long_firing_ns`

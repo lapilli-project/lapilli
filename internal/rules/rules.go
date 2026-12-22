@@ -440,6 +440,34 @@ func (r Rule) FromHistory() bool {
 	return r.UID != "" && r.Unsupported != "" && r.Unsupported != Paused && !Unanswered(r.Unsupported)
 }
 
+// KeepSettable reports whether a keep_firing_for could be set on the rule,
+// and so whether a replay with another is a change someone could make. It
+// is not for a rule that is
+//
+//   - unsupported (Unsupported): it isn't replayed;
+//   - a Loki ruler's, from its files or its API (Logs LokiRuler, LokiFile):
+//     Loki runs it without keep_firing_for;
+//   - a Datadog monitor (Monitor) or a New Relic condition (NRQL): neither
+//     has one, their windows are in their queries;
+//   - a Google Cloud alerting policy (Cloud "google"): when an alert closes
+//     there follows from the evaluation interval (googleClose), not from a
+//     setting;
+//   - resolved by hand (KeepFiringFor of never, Azure's autoResolved:
+//     false): no time after which it resolves.
+//
+// A Prometheus, Mimir, Thanos or VictoriaMetrics rule, a Grafana rule, an
+// Azure rule with a time to resolve and an Amazon PromQL alarm (its recovery
+// period) are.
+func (r Rule) KeepSettable() bool {
+	switch {
+	case r.Unsupported != "", r.Monitor != nil, r.NRQL != nil:
+		return false
+	case r.Logs == LokiRuler, r.LokiFile, r.Cloud == "google":
+		return false
+	}
+	return r.KeepFiringFor < never
+}
+
 // AlertName is the name the rule's alerts carry, alertname: its name as
 // written, before any to tell it apart.
 func (r Rule) AlertName() string {

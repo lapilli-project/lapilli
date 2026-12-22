@@ -333,6 +333,24 @@ restarts that keep coming for an hour. The report says so of a rule whose
 condition counts over, or longer: one event alone can never fire it; only
 events that keep coming for 1h will."
 
+**A keep_firing_for for a rule that fires again.** A rule whose firings mostly
+came soon after the last one resolved (more than half of them `refired`, and
+at least as many firings as make a rule noisy) is replayed again with a
+`keep_firing_for` of 5m, 10m, 15m, 30m and 1h: those longer than its own and
+than one evaluation. The shortest that would have caught every incident the
+rule caught, firing at most half as often, is suggested; with
+`--noisy-by useful` it keeps every useful firing too. The rule needn't be
+noisy: one that catches every incident and pages five times for each is worth
+one. A merged firing starts when the first of them did, so a keep is not
+suggested where an incident began later in a run by more than the lead: the
+alert was on anyway, and that catch is lost. The cost is that each alert of
+the rule resolves up to the keep later than its condition stops. The report
+lists them as `keep_firing_for_suggestions`, apart from `suggestions`, the
+longer `for`s ([design](design/keepfiringfor.md)). A Loki ruler's rule, a
+Datadog monitor, a New Relic condition, a Google Cloud alerting policy and a
+rule resolved by hand (Azure's `autoResolved: false`) have no keep to set
+and are passed over; so is a name shared by several rules.
+
 ## What people did
 
 **What people did.** A firing that caught nothing written down can still have

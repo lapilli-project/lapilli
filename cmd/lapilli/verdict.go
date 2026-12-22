@@ -2708,6 +2708,10 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			var done bool
 			rep.Suggestions, done = source.Suggest(ectx, h, promQLRules(versions[0].Rules), rep, incs, f.opts, f.step, f.parallel, nil)
 			cut = cut || !done && ectx.Err() != nil
+			// And the rules that fired again soon after resolving, with a
+			// keep_firing_for.
+			rep.KeepSuggestions, done = source.SuggestKeep(ectx, h, promQLRules(versions[0].Rules), rep, incs, f.opts, f.step, f.parallel, nil)
+			cut = cut || !done && ectx.Err() != nil
 		}
 		// Each incident nothing caught, against the rules as they stood then.
 		if !brief {

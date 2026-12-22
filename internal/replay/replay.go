@@ -373,10 +373,60 @@ func WithFor(ctx context.Context, h History, r rules.Rule, fors []time.Duration,
 	return out, nil
 }
 
+// WithKeepFiringFor replays a rule over [from, to] with each of several
+// keep_firing_fors in place of its own, keeping its "for": the firings by
+// each keep. A PromQL rule's condition is asked once, from where the
+// longest keep needs it, so that a firing held by a keep from before the
+// period is seen to begin; a Grafana rule's keep is in its states, and each
+// is a replay of its own, as WithFor's are. A rule whose source can't set
+// one (rules.Rule.KeepSettable) has none to try: nil.
+func WithKeepFiringFor(ctx context.Context, h History, r rules.Rule, keeps []time.Duration, from, to time.Time, step time.Duration) (map[time.Duration][]firing.Firing, error) {
+	ctx = withOnSteps(ctx)
+	if len(keeps) == 0 || !r.KeepSettable() {
+		return nil, nil
+	}
+	out := map[time.Duration][]firing.Firing{}
+	if r.Graph != nil {
+		for _, k := range keeps {
+			rk := r
+			rk.KeepFiringFor = k
+			series, err := Condition(ctx, h, rk, from, to, step)
+			if err != nil {
+				return nil, err
+			}
+			if err := wide(h, rk, series); err != nil {
+				return nil, err
+			}
+			out[k] = fire(rk, series, step, firing.For(0), to)
+		}
+		return out, nil
+	}
+	looks := make([]look, len(keeps))
+	for i, k := range keeps {
+		rk := r
+		rk.KeepFiringFor = k
+		st := asRun(rk, from, to, step, r.For)
+		lo, _ := st.span(step)
+		looks[i] = look{d: r.For, k: k, st: st, lo: lo}
+	}
+	series, err := Condition(ctx, h, r, earliest(looks), to, step)
+	if err != nil {
+		return nil, err
+	}
+	if err := wide(h, r, series); err != nil {
+		return nil, err
+	}
+	for _, l := range looks {
+		out[l.k] = l.fire(r, series, step, to)
+	}
+	return out, nil
+}
+
 // A look is how a replay of one rule over a period with one "for" looks
 // back and fires, as Run does it.
 type look struct {
 	d  time.Duration
+	k  time.Duration // its keep_firing_for, for WithKeepFiringFor
 	st stint
 	lo time.Time
 }
@@ -406,7 +456,7 @@ func (l look) fire(r rules.Rule, series []prom.Series, step time.Duration, to ti
 	if off, ok := placed(r, step); ok {
 		cut = cut.Add(off)
 	}
-	r.For = l.d
+	r.For, r.KeepFiringFor = l.d, l.st.KeepFiringFor
 	st := l.st
 	st.Rule = r
 	return st.trim(fire(r, since(series, cut), step, fireAt([]stint{st}, step), to))
