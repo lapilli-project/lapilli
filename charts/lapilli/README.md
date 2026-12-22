@@ -52,7 +52,9 @@ two. Before 0.70.0 these went in `extraArgs`; a Loki flag given there as
 well as in `loki` or `rules.loki` is refused. `rules.grafana.history:
 false` (`--grafana-history=false`) lists the Grafana rules Lapilli can't
 replay, with why, rather than judging them by Grafana's own alert state
-history.
+history. `rules.grafana.promqlTypes` (`--grafana-promql-types`) names data
+source types, beside those Lapilli knows, whose queries are PromQL: a
+Grafana rule on one is replayed against the history, not listed as left out.
 
 A rule whose firings lack a `match` label that an incident has catches it, and
 the report marks the catch (`(no service)`) and says how many were so; with

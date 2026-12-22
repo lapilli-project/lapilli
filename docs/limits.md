@@ -12,7 +12,9 @@
   ([verdict.md](verdict.md#rules-kept-in-terraform)).
 
 - Queries to data sources that are neither PromQL nor LogQL (SQL, InfluxDB,
-  a cloud's own logs) can't be replayed, but for Grafana's rules on
+  a cloud's own logs) can't be replayed (a Grafana data source type whose
+  queries are PromQL and that Lapilli doesn't know is named with
+  `--grafana-promql-types`), but for Grafana's rules on
   Elasticsearch and OpenSearch, which `lapilli verdict` replays with
   `--grafana-searches`
   ([verdict.md](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)):

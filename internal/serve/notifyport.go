@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/signin"
 )
@@ -1054,9 +1055,13 @@ var snsCertPath = regexp.MustCompile(`^/SimpleNotificationService-[0-9a-f]{16,64
 
 // snsPartitions are the host names' ends of the partitions SNS is in, by
 // the partition a topic's ARN names.
-var snsPartitions = map[string]string{
-	"aws": ".amazonaws.com", "aws-us-gov": ".amazonaws.com", "aws-cn": ".amazonaws.com.cn", "aws-eusc": ".amazonaws.eu",
-}
+var snsPartitions = func() map[string]string {
+	m := map[string]string{}
+	for _, p := range cloud.Partitions {
+		m[p.ID] = "." + p.DNSSuffix
+	}
+	return m
+}()
 
 // snsHostOf is the SNS host of a topic's region, as its ARN names it
 // (arn:aws:sns:us-east-1:123456789012:alerts): its messages are signed with

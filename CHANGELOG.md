@@ -15,6 +15,11 @@
   languages why a condition isn't replayed. Sweeps, near misses, the room of
   a catch and changes say "Not yet for New Relic's conditions"
   ([docs/design/newrelic.md](docs/design/newrelic.md), step 2, in part).
+- `--grafana-promql-types TYPE[,TYPE...]` for `lapilli verdict`, `serve` and
+  `preflight` (the chart's `rules.grafana.promqlTypes`) names Grafana data
+  source types, beside those known, whose queries are PromQL: a fork, or a
+  plugin of your own. A Grafana rule on one is replayed against
+  `--prometheus`, as one on `prometheus` is.
 - `lapilli verdict` suggests a `keep_firing_for` for a rule whose firings
   mostly came soon after the last one resolved: the shortest of 5m, 10m, 15m,
   30m and 1h that keeps every catch the rule had and fires at most half as
@@ -53,6 +58,17 @@
 
 ### Fixed
 
+- CloudWatch and Amazon Managed Service for Prometheus in the European
+  Sovereign Cloud (`amazonaws.eu`, partition `aws-eusc`) are taken by
+  `--alarms`, `--ruler`, `--auth aws`, the flags that name a role or an SNS
+  topic by its ARN, and the chart, as SNS notifications already were; China's
+  dual-stack hosts (`api.amazonwebservices.com.cn`) too. `lapilli preflight`
+  says that what a role there may write isn't known. A backtest job's
+  audience and serve's trust file refuse AWS STS's host in any partition. An Azure
+  query endpoint in Azure China (`prometheus.monitor.azure.cn`) or Azure
+  Government (`prometheus.monitor.azure.us`) is asked a token of that cloud's
+  audience, not the public cloud's. These paths are held to the SDKs' values
+  and not tried against a real account.
 - `lapilli serve`: the account's list opens over the page. The team's picker
   and the board were drawn over it, on every page with either. The team's
   list opens inside the window too, where it ran off its right edge.

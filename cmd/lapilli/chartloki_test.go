@@ -102,10 +102,22 @@ func TestChartLoki(t *testing.T) {
 		}
 	}
 
+	// Types whose queries are PromQL: --grafana-promql-types, none by
+	// default, with Grafana's rules read from it or from files.
+	if m, _ := render(t, grafana...); slices.ContainsFunc(m.args(t), func(a string) bool { return strings.HasPrefix(a, "--grafana-promql-types") }) {
+		t.Errorf("none by default: %v", m.args(t))
+	}
+	for _, args := range [][]string{grafana, serveValues} {
+		if m, _ := render(t, append(append([]string{}, args...), "--set", "rules.grafana.promqlTypes={example-promql-datasource,other-datasource}")...); !slices.Contains(m.args(t), "--grafana-promql-types=example-promql-datasource,other-datasource") {
+			t.Errorf("rules.grafana.promqlTypes: %v", m.args(t))
+		}
+	}
+
 	for name, c := range map[string]struct {
 		args []string
 		want string
 	}{
+		"types, not a list":       {append(append([]string{}, grafana...), "--set", "rules.grafana.promqlTypes=other-datasource"), "rules.grafana.promqlTypes is a list"},
 		"rules, no URL":           {[]string{"--set", "prometheus.url=http://p", "--set", "impact=up", "--set", "rules.loki.loaded=true"}, "give loki.url"},
 		"a tenant, no URL":        {append(append([]string{}, serveValues...), "--set", "loki.tenant=acme"), "go with loki.url"},
 		"a tenant with a slash":   {append(append([]string{}, loaded...), "--set", "loki.tenant=a/b"), "a tenant's ID"},

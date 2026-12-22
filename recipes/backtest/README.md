@@ -1218,7 +1218,8 @@ has none, a plain token. One of:
   action's `audience-any: true`) says the trust file names another, the
   job's log saying so. A cloud's audience, or the CI's own default, is
   refused either way:
-  `sts.amazonaws.com` (any under `amazonaws.com`),
+  `sts.amazonaws.com` (any under `amazonaws.com`, `amazonaws.com.cn` or
+  `amazonaws.eu`),
   `api://AzureADTokenExchange`, `//iam.googleapis.com/...`,
   `https://iam.googleapis.com/...`, `https://sts.googleapis.com...`,
   `sigstore`, and GitHub's own, `https://github.com/...`: other services

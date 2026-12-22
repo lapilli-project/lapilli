@@ -1052,7 +1052,7 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 		if err == nil {
 			// A Loki ruler's rule file is read as its rules are, LogQL: its
 			// change is a pull request as a Prometheus rule file's is.
-			parse := parserOf(f.doc.Logs)
+			parse := s.parserOf(f.doc.Logs)
 			after, ok := readsAsBy(parse, f.doc.Data, out, r, want, q.Kind == ledger.KindDelete)
 			if says {
 				after, ok = readsSayingBy(parse, f.doc.Data, out, r, want)
@@ -1175,12 +1175,14 @@ func (s *Server) docName(source string) string {
 }
 
 // parserOf reads a document as a rule file: Prometheus's, or, with logs, a
-// Loki ruler's, whose queries are LogQL, as the rules read from it are.
-func parserOf(logs string) func([]byte) ([]rules.Rule, error) {
-	if logs == "" {
-		return rules.Parse
+// Loki ruler's, whose queries are LogQL, as the rules read from it are, and
+// with --grafana-promql-types, as readRules has them.
+func (s *Server) parserOf(logs string) func([]byte) ([]rules.Rule, error) {
+	return func(b []byte) ([]rules.Rule, error) {
+		rs, err := rules.FromDocs([]rules.Doc{{Data: b, Logs: logs}})
+		s.takePromQL(rs)
+		return rs, err
 	}
-	return func(b []byte) ([]rules.Rule, error) { return rules.FromDocs([]rules.Doc{{Data: b, Logs: logs}}) }
 }
 
 // readsAsBy reports whether a document edited reads as the rules before
@@ -1836,7 +1838,7 @@ func (s *Server) checkAgain(ctx context.Context, p ledger.Proposal) (ledger.Step
 		}
 		doc = docs[i]
 	}
-	parse := parserOf(doc.Logs)
+	parse := s.parserOf(doc.Logs)
 	step.Backup = string(doc.Data)
 	if rules.Hash(doc.Data) != p.DocHash {
 		// The rest of the file changed: the change is made afresh in it,

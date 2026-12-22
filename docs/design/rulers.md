@@ -649,8 +649,10 @@ in the namespaces or rule groups of one ruler. It is held so:
     `/subscriptions/S/resourceGroups/RG/providers/Microsoft.AlertsManagement/prometheusRuleGroups/NAME`,
     compared in any letter case.
   - Amazon's host must be `aps` in a region (`awsHost`, which knows FIPS,
-    dual-stack and VPC endpoint hosts); the region signed for is the
-    host's. Azure's must be Resource Manager's: `management.azure.com`,
+    dual-stack and VPC endpoint hosts, in the partitions of
+    `cloud.Partitions`; the European Sovereign Cloud's are held to the AWS
+    SDK's values and not tried against a real account); the region signed
+    for is the host's. Azure's must be Resource Manager's: `management.azure.com`,
     `management.usgovcloudapi.net` or `management.chinacloudapi.cn`.
 - **A proposal is written where it was read.** The place is worked out
   again from `--ruler` and the proposal's namespace and group, and must be

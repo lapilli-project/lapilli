@@ -1012,9 +1012,9 @@ func (t rulerTarget) reads(before, after []byte, r, want rules.Rule, kind string
 	rr, ww := r, want
 	rr.Namespace, ww.Namespace = "", ""
 	// A Loki ruler's group is read as its rules are, LogQL.
-	parse := parserOf("")
+	parse := t.s.parserOf("")
 	if t.loki {
-		parse = parserOf(rules.LokiRuler)
+		parse = t.s.parserOf(rules.LokiRuler)
 	}
 	var got *rules.Rule
 	var ok bool

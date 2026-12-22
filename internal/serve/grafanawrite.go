@@ -126,7 +126,11 @@ func (s *Server) grafanaRule(ctx context.Context, uid string) (raw map[string]an
 	}
 	for _, r := range rs {
 		if r.UID == uid {
-			return raw, r, false, nil
+			// As the rules read elsewhere, or what it was proposed against
+			// would not be it.
+			one := []rules.Rule{r}
+			s.takePromQL(one)
+			return raw, one[0], false, nil
 		}
 	}
 	return nil, rule, false, fmt.Errorf("Grafana's export of the rule %s holds no rule of that uid", uid)

@@ -890,7 +890,7 @@ amazon, azure, config (Mimir's or Cortex's API), or none. */}}
 {{- define "lapilli.rulerKind" -}}
 {{- $u := .Values.rules.ruler.url -}}
 {{- if not $u -}}
-{{- else if regexMatch "^https?://([^/]*\\.)?aps(-fips)?\\.[a-z0-9-]+\\.(vpce\\.)?(amazonaws\\.com(\\.cn)?|api\\.aws)(:[0-9]+)?(/|$)" $u -}}
+{{- else if regexMatch "^https?://([^/]*\\.)?aps(-fips)?\\.[a-z0-9-]+\\.(vpce\\.)?(amazonaws\\.com(\\.cn)?|amazonaws\\.eu|api\\.aws|api\\.amazonwebservices\\.(com\\.cn|eu))(:[0-9]+)?(/|$)" $u -}}
 amazon
 {{- else if regexMatch "^https?://management\\.(azure\\.com|usgovcloudapi\\.net|chinacloudapi\\.cn)(:[0-9]+)?(/|$)" (lower $u) -}}
 azure
@@ -903,7 +903,7 @@ config
 azure, google, oci, or none. */}}
 {{- define "lapilli.alarmsKind" -}}
 {{- $u := lower . -}}
-{{- if regexMatch "^https://([^/]*\\.)?monitoring(-fips)?\\.[a-z0-9-]+\\.(vpce\\.)?(amazonaws\\.com(\\.cn)?|api\\.aws)/?$" $u -}}
+{{- if regexMatch "^https://([^/]*\\.)?monitoring(-fips)?\\.[a-z0-9-]+\\.(vpce\\.)?(amazonaws\\.com(\\.cn)?|amazonaws\\.eu|api\\.aws|api\\.amazonwebservices\\.(com\\.cn|eu))/?$" $u -}}
 aws
 {{- else if regexMatch "^https://management\\.(azure\\.com|usgovcloudapi\\.net|chinacloudapi\\.cn)/subscriptions/[^/?]+(/resourcegroups/[^/?]+)?/?$" $u -}}
 azure
@@ -994,6 +994,12 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 {{- if and $r.grafana.url (not $r.grafana.history) }}
 - --grafana-history=false
+{{- end }}
+{{- with $r.grafana.promqlTypes }}
+{{- if not (kindIs "slice" .) }}
+{{- fail (printf "rules.grafana.promqlTypes is a list of data sources' types, such as [example-promql-datasource] (not %s %v)" (kindOf .) .) }}
+{{- end }}
+- {{ printf "--grafana-promql-types=%s" (join "," .) | quote }}
 {{- end }}
 {{- with .Values.loki }}
 {{- if .url }}

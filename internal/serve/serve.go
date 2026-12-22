@@ -299,6 +299,10 @@ type Config struct {
 	// Grafana's points, and a mean asked of the server is asked at the scrape
 	// interval, not Grafana's step (rules.Replaying.NoGrafanaPoints).
 	NoGrafanaPoints bool
+	// GrafanaPromQLTypes are --grafana-promql-types: data sources' types,
+	// beside those lapilli knows, whose queries are PromQL
+	// (rules.Replaying.PromQLTypes).
+	GrafanaPromQLTypes []string
 	// AlertmanagerConfig is Alertmanager's configuration, whose templates
 	// the rules written in Prometheus's templates are sent with, checked
 	// beside them: a file, or Mimir's or Cortex's API, read with
@@ -1091,10 +1095,6 @@ func (s *Server) newLoki() error {
 	return nil
 }
 
-// alarmsCloud is the cloud whose credentials read and write alarms of a
-// kind.
-var alarmsCloud = map[string]string{source.AlarmsAWS: "aws", source.AlarmsAzure: "azure", source.AlarmsGoogle: "google", source.AlarmsOCI: "oci"}
-
 // newAlarms readies the readers of --alarms, each with its cloud's
 // credentials, whatever --auth says; and, with --changes, the identity
 // each cloud is written as, which isn't read otherwise.
@@ -1122,7 +1122,7 @@ func (s *Server) newAlarms(ctx context.Context) error {
 			s.alarmWrites[a.Source] = source.Creds{}
 			continue
 		}
-		kind := alarmsCloud[a.Kind]
+		kind := source.AlarmsCredentials(a.Kind)
 		if a.Reads.Sign, err = requestAuth(ctx, kind, a.URL, ""); err != nil {
 			return fmt.Errorf("--alarms %s: %w", a.Source, err)
 		}
@@ -1147,15 +1147,8 @@ func (s *Server) newAlarms(ctx context.Context) error {
 // writeAs is the identity a cloud's alarms are written as, "" for the
 // pod's own.
 func (s *Server) writeAs(kind string) string {
-	switch kind {
-	case source.AlarmsAWS:
-		return s.cfg.ChangesAWSRole
-	case source.AlarmsAzure:
-		return s.cfg.ChangesAzureClientID
-	case source.AlarmsGoogle:
-		return s.cfg.ChangesGoogleServiceAccount
-	case source.AlarmsOCI:
-		return s.cfg.ChangesOCIConfig
+	if w := alarmWriters[kind]; w != nil {
+		return w.identity(&s.cfg)
 	}
 	return ""
 }

@@ -2090,7 +2090,7 @@ func grafana(ctx context.Context, doc map[string]any, rec *[]Recording) ([]Rule,
 			}
 			if paused, _ := rm["isPaused"].(bool); paused {
 				rule.Unsupported = Paused
-			} else if rule.Graph, err = buildGraph(rm, nil, nil, nil); err != nil {
+			} else if rule.Graph, err = buildGraph(rm, nil, nil, nil, nil); err != nil {
 				rule.Unsupported, rule.unread = err.Error(), rm
 			} else {
 				rule.Logs = rule.Graph.Logs
@@ -2285,6 +2285,9 @@ type Graph struct {
 	scraped DataSources
 	src     map[string]any
 	kinds   map[string]string
+	// promQL are the types, beside promKinds, it was read with
+	// (Replaying.PromQLTypes).
+	promQL []string
 	// Logs is the uid of the Loki data source the condition reads: its
 	// queries are LogQL, asked of that Loki (docs/design/loki.md); "" when
 	// they are PromQL.
@@ -2681,8 +2684,8 @@ var thresholdTypes = map[string]int{ // how many values each takes
 // buildGraph is a Grafana rule's graph and states, its queries' macros put
 // in with these data sources' own scrape intervals: Grafana's 15s for
 // one not among them.
-func buildGraph(rm map[string]any, ds DataSources, kinds map[string]string, search *searchOptions) (*Graph, error) {
-	g, err := grafanaGraph(rm, ds, kinds, search)
+func buildGraph(rm map[string]any, ds DataSources, kinds map[string]string, search *searchOptions, promQL []string) (*Graph, error) {
+	g, err := grafanaGraph(rm, ds, kinds, search, promQL)
 	if err != nil {
 		return nil, err
 	}
@@ -2708,12 +2711,34 @@ func (g *Graph) ScrapeSources() []string {
 
 // withSources is g read again with these data sources' scrape intervals,
 // for one not among them fallback, or Grafana's 15s; and with the types
-// Grafana says its data sources are (kinds), where it says. It is g itself
-// when they are those it was read with; err when the rule, read with
-// them, can't be replayed.
-func (g *Graph) withSources(ds DataSources, fallback time.Duration, kinds map[string]string) (*Graph, error) {
+// Grafana says its data sources are (kinds), where it says, and promQL the
+// types taken as PromQL beside promKinds. It is g itself when they are
+// those it was read with; err when the rule, read with them, can't be
+// replayed.
+func (g *Graph) withSources(ds DataSources, fallback time.Duration, kinds map[string]string, promQL []string) (*Graph, error) {
 	if g == nil || g.src == nil {
 		return g, nil
+	}
+	// A query of a type taken as PromQL only now is read again first, so
+	// that its scrape interval is put in below as any other's.
+	if !slices.Equal(g.promQL, promQL) && slices.ContainsFunc(list(g.src["data"]), func(d any) bool {
+		dm, _ := d.(map[string]any)
+		return slices.Contains(promQL, kindOf(dm, kinds))
+	}) {
+		use := maps.Clone(g.kinds)
+		for uid, k := range kinds {
+			if k != "" && slices.Contains(g.UIDs(), uid) {
+				if use == nil {
+					use = map[string]string{}
+				}
+				use[uid] = k
+			}
+		}
+		read, err := buildGraph(g.src, ds, use, g.search, promQL)
+		if err != nil {
+			return nil, err
+		}
+		return read.withSources(ds, fallback, kinds, promQL)
 	}
 	at := DataSources{}
 	changed := false
@@ -2742,7 +2767,7 @@ func (g *Graph) withSources(ds DataSources, fallback time.Duration, kinds map[st
 	if !changed {
 		return g, nil
 	}
-	return buildGraph(g.src, at, use, g.search)
+	return buildGraph(g.src, at, use, g.search, g.promQL)
 }
 
 // UIDs are the data sources the rule's queries name, by uid.
@@ -2805,6 +2830,34 @@ func (g *Graph) Furthest() time.Duration {
 var promKinds = []string{"prometheus", "grafana-amazonprometheus-datasource", "grafana-azureprometheus-datasource",
 	"victoriametrics-metrics-datasource", "victoriametrics-datasource"} // VictoriaMetrics' plugin's id since v0.12.0, and before
 
+// isPromQL reports whether a data source of this type is asked PromQL: one
+// of promKinds, or one of promQL, the types named beside them
+// (--grafana-promql-types).
+func isPromQL(kind string, promQL []string) bool {
+	return slices.Contains(promKinds, kind) || slices.Contains(promQL, kind)
+}
+
+// CheckPromQLType says why a data source's type can't be named as one whose
+// queries are PromQL (--grafana-promql-types), nil when it can: it is a
+// plugin's id, and not one of those read another way. One of promKinds is
+// taken too, and changes nothing.
+func CheckPromQLType(t string) error {
+	switch {
+	case t == "" || len(t) > 100 || strings.Trim(t, pluginID) != "":
+		return fmt.Errorf("%q isn't a data source's type: want a plugin's id, lower case letters, digits, -, _ and ., 100 at most", t)
+	case t == KindLoki:
+		return errors.New("loki's queries are LogQL, asked of Loki")
+	case SearchKind(t):
+		return fmt.Errorf("%s is searched (--grafana-searches), and its queries aren't PromQL", t)
+	case slices.Contains(notDataSources, t):
+		return fmt.Errorf("%s is Grafana's own, and no data source", t)
+	}
+	return nil
+}
+
+// pluginID are the characters of a Grafana plugin's id.
+const pluginID = "abcdefghijklmnopqrstuvwxyz0123456789-_."
+
 // KindLoki is the type of a Grafana data source that is Loki.
 const KindLoki = "loki"
 
@@ -2823,17 +2876,17 @@ func kindOf(dm map[string]any, kinds map[string]string) string {
 	model, _ := dm["model"].(map[string]any)
 	ds, _ := model["datasource"].(map[string]any)
 	// A type is a plugin's id; it is shown when a rule isn't replayed.
-	if t := str(ds["type"]); len(t) <= 100 && strings.Trim(t, "abcdefghijklmnopqrstuvwxyz0123456789-_.") == "" {
+	if t := str(ds["type"]); len(t) <= 100 && strings.Trim(t, pluginID) == "" {
 		return t
 	}
 	return ""
 }
 
-func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, search *searchOptions) (*Graph, error) {
+func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, search *searchOptions, promQL []string) (*Graph, error) {
 	queries := map[string]dataQuery{}
 	exprs := map[string]map[string]any{}
 	g := &Graph{Queries: map[string]string{}, Steps: map[string]Step{}, Cond: str(rm["condition"]),
-		Asks: map[string]Ask{}, Shift: map[string]time.Duration{}, Data: map[string]Source{}, reads: map[string]read{}, Points: map[string]int{}, src: rm}
+		Asks: map[string]Ask{}, Shift: map[string]time.Duration{}, Data: map[string]Source{}, reads: map[string]read{}, Points: map[string]int{}, src: rm, promQL: promQL}
 	replayed, tainted := dataSources(rm, g.Cond)
 	// What the data sources the condition reads are: PromQL, and at most one
 	// Loki.
@@ -2859,7 +2912,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 			if !slices.Contains(loki, uid) {
 				loki = append(loki, uid)
 			}
-		case k == "" || slices.Contains(promKinds, k):
+		case k == "" || isPromQL(k, promQL):
 			if !slices.Contains(prom, uid) {
 				prom = append(prom, uid)
 			}
@@ -2895,7 +2948,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 		for _, d := range list(rm["data"]) {
 			dm, _ := d.(map[string]any)
 			uid := str(dm["datasourceUid"])
-			if k := kindOf(dm, kinds); uid != "__expr__" && !replayed[uid] && slices.Contains(promKinds, k) {
+			if k := kindOf(dm, kinds); uid != "__expr__" && !replayed[uid] && isPromQL(k, promQL) {
 				replayed[uid] = true
 				if g.kinds == nil {
 					g.kinds = map[string]string{}

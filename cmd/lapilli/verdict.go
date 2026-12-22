@@ -725,6 +725,13 @@ Output:
                       more than N evaluations (default 11520, eight days of a
                       rule evaluated every minute: the default week and a day
                       of look-back), whole, never in part
+  --grafana-promql-types TYPES
+                      data source types, a plugin's id each, comma-separated
+                      and repeatable, whose queries are PromQL, beside those
+                      known (prometheus, Amazon's and Azure's Prometheus,
+                      VictoriaMetrics): for a fork or a plugin of your own. A
+                      Grafana rule on one is replayed against --prometheus,
+                      as one on prometheus is
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki
@@ -1009,6 +1016,9 @@ type verdictFlags struct {
 	// noGrafanaPoints is --grafana-points=false: a Grafana reduce over one
 	// kind's range queries is worked out on the replay's steps.
 	noGrafanaPoints bool
+	// promQLTypes is --grafana-promql-types: data sources' types taken as
+	// PromQL beside those lapilli knows.
+	promQLTypes []string
 	// grafanaSearches is --grafana-searches, the evaluations asked through
 	// Grafana's query API in a run (0, none); grafanaSearchesPerRule
 	// --grafana-searches-per-rule, and searchesPerRuleSet whether it was
@@ -1266,6 +1276,22 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			}
 			if len(f.runbooks) == 0 {
 				return nil, fmt.Errorf("--runbook-annotations %q: want the annotations a runbook is in, like runbook_url,playbook", val)
+			}
+		case "--grafana-promql-types":
+			n := 0
+			for _, t := range strings.Split(val, ",") {
+				if t = strings.TrimSpace(t); t == "" {
+					continue
+				}
+				if err := rules.CheckPromQLType(t); err != nil {
+					return nil, fmt.Errorf("--grafana-promql-types %s: %w", val, err)
+				}
+				if n++; !slices.Contains(f.promQLTypes, t) {
+					f.promQLTypes = append(f.promQLTypes, t)
+				}
+			}
+			if n == 0 {
+				return nil, fmt.Errorf("--grafana-promql-types %q: want data sources' types, their plugins' ids, comma-separated", val)
 			}
 		case "--scrape-interval":
 			f.scrapeInterval, err = dur(time.Second)
@@ -3191,7 +3217,7 @@ func replaceName(s, old, with string, google bool) string {
 // the scrape intervals and types Grafana's data sources say they have, and
 // where a Loki's ruler runs its groups.
 func (f *verdictFlags) replaying() rules.Replaying {
-	p := rules.Replaying{Points: f.dd.step, Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, Places: f.places,
+	p := rules.Replaying{Points: f.dd.step, Late: f.late, Scrape: f.scrapeInterval, DataSources: f.dataSources, Kinds: f.kinds, PromQLTypes: f.promQLTypes, Places: f.places,
 		NoLoki: f.loki == "", NoGrafanaLoki: f.loki == "" && f.grafana == "", OneLoki: f.loki != "" && f.grafana == "", NoGrafanaPoints: f.noGrafanaPoints,
 		Searches: f.grafanaSearches > 0 && f.grafana != "", SearchBatches: f.searchInfo.Batches}
 	if f.scrapes != nil {
@@ -3560,7 +3586,7 @@ var newAlarms = func(ctx context.Context, at alarmsFlag) (*source.Alarms, error)
 	if a.Kind == source.AlarmsNewRelic {
 		return a, nil
 	}
-	kind := map[string]string{source.AlarmsAWS: "aws", source.AlarmsAzure: "azure", source.AlarmsGoogle: "google", source.AlarmsOCI: "oci"}[a.Kind]
+	kind := source.AlarmsCredentials(a.Kind)
 	if a.Reads.Sign, err = cloud.Request(ctx, kind, a.URL, ""); err != nil {
 		return nil, fmt.Errorf("--alarms %s: %w", a.Source, err)
 	}

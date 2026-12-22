@@ -182,7 +182,8 @@ func (s *Server) addPlaces(ctx context.Context) ([]placeOffer, error) {
 	}
 	out := slices.Clone(read.offers)
 	for _, a := range s.alarms {
-		if a.Kind != source.AlarmsAWS && a.Kind != source.AlarmsGoogle {
+		w, adds := alarmWriters[a.Kind].(alarmAdder)
+		if !adds {
 			continue
 		}
 		docs, err := a.Docs(ctx, s.alarmsEvery())
@@ -196,19 +197,8 @@ func (s *Server) addPlaces(ctx context.Context) ([]placeOffer, error) {
 					o.Tells = append(o.Tells, t)
 				}
 			}
-			if a.Kind == source.AlarmsAWS {
-				acct := ""
-				if parts := strings.SplitN(d.Source, ":", 6); len(parts) == 6 {
-					acct = parts[4]
-				}
-				if o.account != "" && o.account != acct {
-					o.account = "?" // read in more than one: which isn't known
-				} else if o.account == "" {
-					o.account = acct
-				}
-			}
 		}
-		if a.Kind == source.AlarmsAWS && (o.account == "" || o.account == "?") {
+		if !w.offer(&o, docs) {
 			continue
 		}
 		o.Key = placeKey(o.addPlace)
@@ -404,28 +394,10 @@ func alarmTells(kind string, raw []byte) []string {
 	if err != nil {
 		return nil
 	}
-	var out []string
-	switch kind {
-	case source.AlarmsAWS:
-		alarm, composite := cwAlarmOf(m)
-		if composite {
-			return nil
-		}
-		for _, k := range []string{"AlarmActions", "OKActions", "InsufficientDataActions"} {
-			for _, x := range list(alarm[k]) {
-				if s, _ := x.(string); tellsOnly.MatchString(s) {
-					out = append(out, s)
-				}
-			}
-		}
-	case source.AlarmsGoogle:
-		for _, x := range list(m["notificationChannels"]) {
-			if s, _ := x.(string); s != "" {
-				out = append(out, s)
-			}
-		}
+	if w := alarmWriters[kind]; w != nil {
+		return w.tells(m)
 	}
-	return out
+	return nil
 }
 
 // errNoPlace is a place given that serve doesn't add rules to: one reason
@@ -991,20 +963,19 @@ func (s *Server) buildGrafana(ctx context.Context, b *addBuilt) error {
 	return nil
 }
 
-// cloudSays are the annotations a cloud's alarm added says: CloudWatch's
-// one description (a runbook a link in it; its summary is its name),
-// Google's documentation's subject, content and link.
-var cloudSays = map[string][]string{source.AlarmsAWS: {"description", "runbook_url"}, source.AlarmsGoogle: {"summary", "description", "runbook_url"}}
-
 func (s *Server) buildAlarm(ctx context.Context, b *addBuilt) error {
 	a := s.alarmsOf(b.place.Alarms)
 	if a == nil {
 		return errNoPlace
 	}
 	b.edit.Namespace, b.edit.Group = a.Source, ""
+	w, adds := alarmWriters[a.Kind].(alarmAdder)
+	if !adds {
+		return errNoPlace
+	}
 	for k := range b.added.Annotations {
-		if !slices.Contains(cloudSays[a.Kind], k) {
-			return bad("a cloud's alarm says %s alone: %s has no place there", strings.Join(cloudSays[a.Kind], ", "), k)
+		if !slices.Contains(w.says(), k) {
+			return bad("a cloud's alarm says %s alone: %s has no place there", strings.Join(w.says(), ", "), k)
 		}
 	}
 	if !s.changesInAlarm(a.Source, b.added.Alert, a.Kind) {
@@ -1013,72 +984,12 @@ func (s *Server) buildAlarm(ctx context.Context, b *addBuilt) error {
 	// Its for as the cloud takes one, as a for changed on an alarm there
 	// is held (rules.AlarmFor): refused as it is proposed, not by the cloud
 	// once approved; checked again as it is carried out.
-	switch {
-	case a.Kind == source.AlarmsAWS && (!rules.AlarmFor(cloudOf[a.Kind], b.added.For) || !rules.AlarmFor(cloudOf[a.Kind], b.added.KeepFiringFor)):
-		return bad(errAlarmForCW)
-	case a.Kind == source.AlarmsGoogle && !rules.AlarmFor(cloudOf[a.Kind], b.added.For):
-		return bad(errAlarmForGoogle)
+	if err := w.takesFor(b.added); err != nil {
+		return err
 	}
-	var doc map[string]any
-	switch a.Kind {
-	case source.AlarmsAWS:
-		if len(b.added.Labels) > 0 {
-			return bad("a CloudWatch alarm carries no labels: leave them out")
-		}
-		b.source = cwARNLike(ctx, a, b.offer.account, b.added.Alert)
-		if a.OwnsID(b.source) != nil {
-			return errNoPlace
-		}
-		desc := rules.WithRunbook(b.added.Annotations["description"], b.added.Annotations["runbook_url"], b.added.Annotations["runbook_url"] == "")
-		alarm := map[string]any{"AlarmName": b.added.Alert, "ActionsEnabled": true,
-			"EvaluationCriteria": map[string]any{"PromQLCriteria": map[string]any{"Query": b.added.Expr, "PendingPeriod": int64(b.added.For / time.Second),
-				"RecoveryPeriod": int64(b.added.KeepFiringFor / time.Second)}},
-			"EvaluationInterval": 60}
-		if desc != "" {
-			if len([]rune(desc)) > 1024 {
-				return bad("a CloudWatch alarm's description is 1,024 characters at most")
-			}
-			alarm["AlarmDescription"] = desc
-		}
-		if len(b.place.Tells) > 0 {
-			alarm["AlarmActions"], alarm["OKActions"] = slices.Clone(b.place.Tells), slices.Clone(b.place.Tells)
-		}
-		doc = map[string]any{"MetricAlarms": []any{alarm}}
-	case source.AlarmsGoogle:
-		i := strings.Index(a.URL, "/v3/")
-		if i < 0 {
-			return errNoPlace
-		}
-		// No policy has this name: Google names one as it makes it, and
-		// it is read back by the name it answers with (madeAs).
-		b.source = strings.TrimSuffix(a.URL[i+len("/v3/"):], "/") + "/lapilli-added"
-		pq := map[string]any{"query": b.added.Expr, "duration": fmt.Sprintf("%ds", int64(b.added.For/time.Second)), "alertRule": b.added.Alert}
-		if len(b.added.Labels) > 0 {
-			pq["labels"] = b.added.Labels
-		}
-		doc = map[string]any{"displayName": b.added.Alert, "combiner": "OR", "enabled": true,
-			"conditions": []any{map[string]any{"displayName": b.added.Alert, "conditionPrometheusQueryLanguage": pq}}}
-		if len(b.added.Annotations) > 0 {
-			d := map[string]any{"mimeType": "text/markdown"}
-			if v := b.added.Annotations["summary"]; v != "" {
-				d["subject"] = v
-			}
-			if v := b.added.Annotations["description"]; v != "" {
-				d["content"] = v
-			}
-			if v := b.added.Annotations["runbook_url"]; v != "" {
-				d["links"] = []any{map[string]any{"displayName": "Runbook", "url": v}}
-			}
-			doc["documentation"] = d
-		}
-		if len(b.place.Tells) > 0 {
-			doc["notificationChannels"] = slices.Clone(b.place.Tells)
-		}
-		if b.added.KeepFiringFor > 0 {
-			return bad("a Google Cloud policy closes its alerts itself: leave keep_firing_for out")
-		}
-	default:
-		return errNoPlace
+	doc, err := w.document(ctx, a, b)
+	if err != nil {
+		return err
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
@@ -1103,21 +1014,6 @@ const (
 	errAlarmForCW     = "a CloudWatch alarm's for and keep_firing_for are whole seconds, 24h at most"
 	errAlarmForGoogle = "a Google Cloud policy's for is whole seconds"
 )
-
-// cwARNLike is a CloudWatch alarm's ARN in --alarms's partition and region,
-// as an alarm read there is written.
-func cwARNLike(ctx context.Context, a *source.Alarms, account, name string) string {
-	part, region := "aws", ""
-	if docs, err := a.Docs(ctx, time.Hour); err == nil {
-		for _, d := range docs {
-			if p := strings.SplitN(d.Source, ":", 6); len(p) == 6 {
-				part, region = p[1], p[3]
-				break
-			}
-		}
-	}
-	return fmt.Sprintf("arn:%s:cloudwatch:%s:%s:alarm:%s", part, region, account, name)
-}
 
 // nameInEffect reports whether a rule in effect, or one read again where
 // rules are kept, is named so: an added rule is named apart from every one,

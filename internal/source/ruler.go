@@ -57,7 +57,7 @@ var (
 	amazonPath = regexp.MustCompile(`^/workspaces/([0-9A-Za-z][-.0-9A-Z_a-z]{0,63})/?$`)
 	azurePath  = regexp.MustCompile(`(?i)^/subscriptions/([0-9A-Za-z-]{1,64})(?:/resourceGroups/([-\w.()]{1,90}))?/?$`)
 	azureID    = regexp.MustCompile(`(?i)^/subscriptions/([0-9A-Za-z-]{1,64})/resourceGroups/([-\w.()]{1,90})/providers/Microsoft\.AlertsManagement/prometheusRuleGroups/([^/]{1,260})$`)
-	amazonARN  = regexp.MustCompile(`^arn:aws(?:-cn|-us-gov)?:aps:([a-z0-9-]+):[0-9]{12}:rulegroupsnamespace/([^/]+)/(.+)$`)
+	amazonARN  = regexp.MustCompile(`^` + cloud.ARNStart + `aps:([a-z0-9-]+):[0-9]{12}:rulegroupsnamespace/([^/]+)/(.+)$`)
 )
 
 // RulerKind says which API a --ruler URL is: Mimir's or Cortex's
@@ -77,11 +77,11 @@ func RulerKind(raw string) (string, error) {
 			if m := regexp.MustCompile(`/workspaces/([^/]+)`).FindStringSubmatch(u.Path); m != nil {
 				ws = m[1]
 			}
-			return "", fmt.Errorf("--ruler %s is a workspace's query URL: rules are read and written through the control plane, https://aps.%s.amazonaws.com/workspaces/%s", raw, region, ws)
+			return "", fmt.Errorf("--ruler %s is a workspace's query URL: rules are read and written through the control plane, https://aps.%s.%s/workspaces/%s", raw, region, cloud.AWSSuffix(u.Hostname()), ws)
 		case service != "aps":
 			return "", fmt.Errorf("--ruler %s: CloudWatch holds no Prometheus rule groups", raw)
 		case u.Scheme != "https" || !amazonPath.MatchString(u.Path):
-			return "", fmt.Errorf("--ruler %s: want a workspace on the control plane, https://aps.%s.amazonaws.com/workspaces/WORKSPACE_ID", raw, region)
+			return "", fmt.Errorf("--ruler %s: want a workspace on the control plane, https://aps.%s.%s/workspaces/WORKSPACE_ID", raw, region, cloud.AWSSuffix(u.Hostname()))
 		}
 		return RulerAmazon, nil
 	}
