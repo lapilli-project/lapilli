@@ -86,7 +86,8 @@ type MonitorQuery struct {
 }
 
 // finest is the interval a gauge's points are read at before the window's
-// aggregator: the finest Datadog keeps.
+// aggregator, and what every interval asked is a multiple of: the finest
+// Datadog keeps. At a shorter one it fills in between, and a sum doubles.
 const finest = 10 * time.Second
 
 // Inner is the query without its window and threshold, rolled up by the
@@ -104,7 +105,7 @@ func (q MonitorQuery) Inner(every time.Duration) string {
 		b.WriteString(" by {" + strings.Join(q.By, ",") + "}")
 	}
 	return fmt.Sprintf("rollup(%s.rollup(avg, %d), '%s', %d)",
-		b.String(), gcd(finest, every)/time.Second, q.TimeAgg, every/time.Second)
+		b.String(), finest/time.Second, q.TimeAgg, every/time.Second)
 }
 
 // Frequency is how often Datadog evaluates a monitor of this window.
@@ -130,15 +131,11 @@ func (m *Monitor) Bucket() time.Duration {
 }
 
 // Delay is how long before an evaluation its window ends, with metrics
-// taken to arrive late late: the longer of the two, and, so that it falls
-// on points at fine apart (0 for the default), maybe rounded (rounded).
-func (m *Monitor) Delay(late, fine time.Duration) (delay time.Duration, rounded bool) {
+// taken to arrive late late: the longer of the two, down to a whole number
+// of finest (rounded, when that changes it).
+func (m *Monitor) Delay(late time.Duration) (delay time.Duration, rounded bool) {
 	delay = max(m.EvaluationDelay, late)
-	step := m.baseStep(fine)
-	if delay > 0 && gcd(delay, step) < 10*time.Second {
-		return delay / (10 * time.Second) * (10 * time.Second), delay%(10*time.Second) != 0
-	}
-	return delay, false
+	return delay / finest * finest, delay%finest != 0
 }
 
 // baseStep is the interval the metric's points are asked at: fine when
@@ -161,10 +158,10 @@ func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 	if m.RequireFullWindow {
 		step = gcd(step, m.Bucket())
 	}
-	if delay, _ := m.Delay(late, fine); delay > 0 {
+	if delay, _ := m.Delay(late); delay > 0 {
 		step = gcd(step, delay)
 	}
-	return max(step, 10*time.Second)
+	return max(step, finest)
 }
 
 // HostDelayed reports whether the deprecated new_host_delay applies to the

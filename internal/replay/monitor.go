@@ -80,7 +80,7 @@ func monitorEvals(m *rules.Monitor, from, to time.Time) (first, last time.Time) 
 func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, pieces [][2]time.Time) {
 	m := r.Monitor
 	every = m.Points(r.Late, r.Points)
-	delay, _ := m.Delay(r.Late, r.Points)
+	delay, _ := m.Delay(r.Late)
 	_, last := monitorEvals(m, from, to)
 	lo := from.Add(-monitorLookback(m, delay)).Truncate(every)
 	hi := last.Add(-delay)
@@ -617,7 +617,7 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 		return nil, &notReplayed{"its metric " + m.Query.Metric + " is a count, whose empty windows Datadog may read as zero: not replayed"}
 	}
 	every, pieces := monitorPieces(r, from, to)
-	delay, _ := m.Delay(r.Late, r.Points)
+	delay, _ := m.Delay(r.Late)
 	first, last := monitorEvals(m, from, to)
 	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}

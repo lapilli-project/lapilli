@@ -61,7 +61,7 @@ def bounded:
       else .[$k] = $v end);
 [.[] | (.attributes.attributes // {}) as $e
   | ($e.monitor_id // $e.monitor.id) as $id | select($id != null and $id != "")
-  | select($e.monitor.transition.destination_state? != "No Data")
+  | select((($e.monitor.transition.destination_state?) // "") != "No Data")
   | {id: ($id | tostring), event: (.id // "" | tostring), t: evtime, status: ($e.status // ""),
      group: (($e.monitor_groups // []) | map(tostring) | sort),
      name: ($e.monitor.templated_name // "" | rulename | if . == "" then $e.monitor.name // "" | rulename else . end),

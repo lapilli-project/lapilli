@@ -296,6 +296,12 @@ func TestMonitorNewGroup(t *testing.T) {
 	if len(got["N/A"]) != 0 {
 		t.Errorf("a group with no host fired as N/A: %v", got["N/A"])
 	}
+	// With no delay given, a new group fires at once.
+	r = monitor(t, "max(last_1m):avg:a.b{*} by {pod} > 10", map[string]any{"thresholds": th(10)})
+	r.Monitor.Query.By = []string{"host"}
+	if got = firingAt(t, r, &ddPoints{groups: groups}, ddT0, ddT0.Add(12*time.Minute)); !slices.Equal(got["new"], mins(1, 12)) {
+		t.Errorf("a new group, no delay given: %v", got["new"])
+	}
 }
 
 func TestMonitorRefusedAtReplay(t *testing.T) {

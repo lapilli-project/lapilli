@@ -254,10 +254,11 @@ same, and says that `avg` is approximated:
   frequency, so the window's edges fall on the intervals'. It is 10
   minutes for 24 hours or more, a divisor of both 10 and 30 minutes. An
   `evaluation_delay` that isn't a whole number of `I` makes `I` the
-  greatest common divisor of the two, when that is 10 seconds or more.
-  Otherwise the delay is rounded down to a whole 10 seconds, and the rule
-  is marked approximated.
-  `--datadog-step` (10s, 15s, 20s, 30s or 60s) sets a finer `I` for those
+  greatest common divisor of the two. A delay that isn't a whole number of
+  10 seconds is first rounded down to one, and the rule is marked
+  approximated: below 10 seconds Datadog fills in between its points, and a
+  `sum` came to twice the metric's.
+  `--datadog-step` (10s, 20s, 30s or 60s) sets a finer `I` for those
   who want to compare. The request count grows with it.
 - Groups that hold several sources (a service's metric `by {service}`
   across hosts) depend on whether Datadog space-aggregates before or after
@@ -354,8 +355,7 @@ refuses.
 Step 1 replays the default of a non-count query: an empty evaluation
 keeps the group's last state. With `notify_no_data`, a group with no
 points for `no_data_timeframe` goes to No Data. Count metrics are refused
-(above). No Data doesn't end a firing: `datadog.jq` passes over events
-that aren't `error`, `warn` or `ok`, so the history reads a run from Alert
+(above). No Data doesn't end a firing: `datadog.jq` passes over its events, so the history reads a run from Alert
 through No Data to OK as one firing. The replay ends it the same way, at
 OK. *Exact*, as far as the events go: whether a No Data event closes
 anything in Datadog's own history isn't documented **(account)**.
@@ -472,7 +472,7 @@ once, and one metric metadata request per distinct metric. Requests that
 are the same query over the same day are asked once and shared
 (internal/replay/shared.go's `request` key: the query, range and step).
 Monitors that differ only in their thresholds, which is common, share
-theirs. With `--datadog-step 15s` a monitor costs four requests a day
+theirs. With `--datadog-step 30s` a monitor costs two requests a day
 instead of one.
 
 | Monitors (under 24h windows) | Days | Requests | At 600/hour | At 1,600/hour |
@@ -487,14 +487,15 @@ keeps it inside the limit and says how long it will take:
 
 - `--datadog-max-rate N`, requests an hour. Without it the pace is half the
   limit Datadog's answers say, so dashboards' and other tools' API use keeps
-  the rest, and 600 an hour until one says it. It goes through
-  `prom.Limiter` and its `Pace`, as `--max-rate` does for a Prometheus.
+  the rest, and 600 an hour until one says it. A rate given goes
+  through `prom.Limiter` and its `Pace`, as `--max-rate` does for a
+  Prometheus; without one the client spaces its own requests.
 - Any answer that gives `X-RateLimit-Remaining` and `X-RateLimit-Reset`
   slows the pace to what remains, and a 429 waits for `Retry-After` or
   `X-RateLimit-Reset`, up to `prom.Limiter`'s cap. An account's
   answers gave 300 requests every 10 seconds.
 - Before asking, `lapilli verdict` writes on stderr how many requests
-  and how long at `--datadog-max-rate` the run will take.
+  and, given `--datadog-max-rate`, how long the run will take.
 - `lapilli serve` (step 2) asks only the days not yet replayed:
   1 request per monitor per day (1,000 monitors is about 42 an hour).
 
@@ -657,8 +658,9 @@ for a monitor kept nowhere else, touching only the thresholds and never
 deleting. This note proposes **no writes yet**, for these reasons:
 
 - **Fidelity first.** A proposal is only as good as the replay it rests
-  on, and step 1's has been checked against documentation only. Writes
-  should wait until `--check-replay` has been run on a real account.
+  on, and step 1's has been set beside one trial account's monitors alone.
+  Writes should wait until `--check-replay` has been run on an
+  organisation's own.
 - **Who else keeps it isn't visible.** The provider's page documents no
   tag or field it leaves on a monitor. So, as for AWS and Azure in
   alarms.md, only `--changes-in` and a `--changes-managed` tag the

@@ -508,6 +508,7 @@ func TestRateFromHeaders(t *testing.T) {
 		{head("metadata", "6000", "60"), 100 * time.Millisecond},
 		{head("old", "1600", "3600"), 4500 * time.Millisecond},
 		{head("old", "200", "10"), 100 * time.Millisecond},
+		{head("day", "1000", "86400"), 172800 * time.Millisecond},
 	} {
 		auto.heard(s.h)
 		if got := auto.gap(); got != s.want {
@@ -543,6 +544,12 @@ func TestTurnHears(t *testing.T) {
 	c.sent = now.Add(-5 * time.Second) // its turn is a second off
 	c.now = func() time.Time { return now }
 	c.gaps["q"] = time.Hour
+	c.mu.Unlock()
+	if err := c.turn(context.Background()); err == nil || !strings.Contains(err.Error(), "--datadog-max-rate") {
+		t.Errorf("a turn an hour off: %v", err)
+	}
+	c.mu.Lock()
+	c.gaps["q"] = prom.MaxWaited()
 	c.mu.Unlock()
 	done := make(chan error, 1)
 	go func() { done <- c.turn(context.Background()) }()

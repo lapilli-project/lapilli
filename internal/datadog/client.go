@@ -139,6 +139,10 @@ func (l *limits) RoundTrip(req *http.Request) (*http.Response, error) {
 	if base == nil {
 		base = http.DefaultTransport
 	}
+	// A request asked again after an error is one of the pace's too.
+	l.c.mu.Lock()
+	l.c.sent = l.c.now()
+	l.c.mu.Unlock()
 	resp, err := base.RoundTrip(req)
 	if err != nil {
 		return resp, err
@@ -185,15 +189,15 @@ func (c *Client) heard(h http.Header) {
 		return
 	}
 	limit, err := strconv.ParseUint(h.Get("X-RateLimit-Limit"), 10, 32)
-	period, ok := seconds(h.Get("X-RateLimit-Period"))
-	if err != nil || !ok || limit == 0 || period == 0 {
+	period, perr := strconv.ParseUint(h.Get("X-RateLimit-Period"), 10, 32)
+	if err != nil || perr != nil || limit == 0 || period == 0 {
 		return
 	}
-	gap := time.Duration(float64(period) / (float64(limit) * share))
+	gap := time.Duration(float64(period) * float64(time.Second) / (float64(limit) * share))
 	name := h.Get("X-RateLimit-Name")
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, known := c.gaps[name]; c.gaps[name] == gap || !known && len(c.gaps) >= 16 {
+	if was, known := c.gaps[name]; known && was == gap || !known && len(c.gaps) >= 16 {
 		return
 	}
 	c.gaps[name] = gap
@@ -240,6 +244,10 @@ func (c *Client) turn(ctx context.Context) error {
 		}
 		again := c.regap
 		c.mu.Unlock()
+		if most := prom.MaxWaited(); d > most {
+			return fmt.Errorf("at half Datadog's rate limit the next request goes in %s, more than the %s a request waits: gave up (give a rate with --datadog-max-rate)",
+				short(d.Round(time.Second)), short(most))
+		}
 		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < d {
 			return fmt.Errorf("the next request's turn comes after the deadline: %w", prom.ErrPastDeadline)
 		}
@@ -736,8 +744,8 @@ func clip(s string, n int) string {
 // groupLabels are a series' labels from its group's tags, key:value each,
 // held as serve holds a firing's: 32 at most, a name of 128 bytes, a value
 // of 256, 4 KB in all, none with a character that doesn't show; past them,
-// the read fails. A tag with no value (N/A) is no label, and a name of two
-// values none's.
+// the read fails. A tag with no value is no label, and a name of two values
+// none's; key:N/A is kept, for the replay to leave the group out.
 func groupLabels(tags []string) (map[string]string, error) {
 	l := map[string]string{}
 	twice := map[string]bool{}

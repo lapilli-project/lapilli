@@ -709,7 +709,7 @@ func (r Rule) Unseen() []string {
 		if m.HostDelayed() {
 			out = append(out, UnseenHostDelay)
 		}
-		if _, rounded := m.Delay(r.Late, r.Points); rounded {
+		if _, rounded := m.Delay(r.Late); rounded {
 			out = append(out, UnseenDelay)
 		}
 		if r.Vanished {
@@ -768,7 +768,7 @@ func gcd(a, b time.Duration) time.Duration {
 // longer.
 func (r Rule) Lag() time.Duration {
 	if r.Monitor != nil {
-		d, _ := r.Monitor.Delay(r.Late, r.Points)
+		d, _ := r.Monitor.Delay(r.Late)
 		return d
 	}
 	return max(r.QueryOffset, r.Late)

@@ -52,9 +52,9 @@ func TestMonitorQuery(t *testing.T) {
 		if in := got.Inner(time.Minute); in != c.inner {
 			t.Errorf("%s: inner %s, want %s", c.query, in, c.inner)
 		}
-		// Whole intervals of the points it reads, whatever the step.
-		if in := got.Inner(15 * time.Second); !strings.Contains(in, ".rollup(avg, 5), ") || !strings.HasSuffix(in, ", 15)") {
-			t.Errorf("%s: inner at 15s %s", c.query, in)
+		// The finest points Datadog keeps, whatever the step.
+		if in := got.Inner(20 * time.Second); !strings.Contains(in, ".rollup(avg, 10), ") || !strings.HasSuffix(in, ", 20)") {
+			t.Errorf("%s: inner at 20s %s", c.query, in)
 		}
 	}
 	for query, why := range map[string]string{
@@ -285,5 +285,22 @@ func TestMonitorUnknownRepeated(t *testing.T) {
 	// Four times the input: about four times the memory, not sixteen.
 	if large > 8*small {
 		t.Errorf("allocated %d bytes for 200 monitors, %d for 800", small, large)
+	}
+}
+
+// Every interval asked is a whole number of the 10 seconds Datadog keeps
+// points at, whatever the delay: a sum at a finer one doubles.
+func TestMonitorPointsWhole(t *testing.T) {
+	for delay, want := range map[time.Duration]time.Duration{
+		0: time.Minute, 15 * time.Second: 10 * time.Second, 45 * time.Second: 20 * time.Second,
+		48 * time.Second: 20 * time.Second, time.Minute: time.Minute, 90 * time.Second: 30 * time.Second, 4 * time.Second: time.Minute,
+	} {
+		m := &Monitor{Query: MonitorQuery{Window: 5 * time.Minute, Unit: "m"}, EvaluationDelay: delay}
+		if got := m.Points(0, 0); got != want {
+			t.Errorf("delay %s: points every %s, want %s", delay, got, want)
+		}
+		if _, rounded := m.Delay(0); rounded != (delay%(10*time.Second) != 0) {
+			t.Errorf("delay %s: rounded %v", delay, rounded)
+		}
 	}
 }

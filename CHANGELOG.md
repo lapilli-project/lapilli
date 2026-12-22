@@ -67,6 +67,8 @@
 - `--datadog-max-rate`, not given, is half the rate limit Datadog's answers
   say, where it was 600 requests an hour; it is still 600 where they say
   none.
+- `--datadog-step` no longer takes `15s`: Datadog keeps points every 10
+  seconds, and a `sum` over finer ones came to twice the metric's.
 - A Datadog monitor with both recovery thresholds is no longer marked as
   approximated: a real account recovered as the replay does.
 - The rules and incidents lists of `lapilli serve` are read at a glance, and

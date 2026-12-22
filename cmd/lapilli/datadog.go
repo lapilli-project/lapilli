@@ -32,7 +32,7 @@ type datadogFlags struct {
 var datadogTransport http.RoundTripper
 
 // datadogSteps are what --datadog-step takes.
-var datadogSteps = []time.Duration{10 * time.Second, 15 * time.Second, 20 * time.Second, 30 * time.Second, time.Minute}
+var datadogSteps = []time.Duration{10 * time.Second, 20 * time.Second, 30 * time.Second, time.Minute}
 
 // datadogFlag reads one of the --datadog flags.
 func (f *verdictFlags) datadogFlag(name, val string) error {
@@ -59,7 +59,7 @@ func (f *verdictFlags) datadogFlag(name, val string) error {
 	case "--datadog-step":
 		d, err := parseDuration(val)
 		if err != nil || !slices.Contains(datadogSteps, d) {
-			return fmt.Errorf("--datadog-step %s: want 10s, 15s, 20s, 30s or 60s", val)
+			return fmt.Errorf("--datadog-step %s: want 10s, 20s, 30s or 60s", val)
 		}
 		f.dd.step = d
 	}
