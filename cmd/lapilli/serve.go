@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -604,6 +605,14 @@ written down; quiet windows kept; comments):
                       and the body, in hex. Read for each post, so it can be
                       rotated
   --notify-slack      also post each, as a line, to --slack-webhook-file
+  --chat-format [NAME=]FORMAT
+                      what the chats take: slack (default), teams or
+                      google-chat. FORMAT alone is for every Slack-style
+                      destination; NAME=FORMAT for one, over that: slack
+                      (--slack-webhook-file), team:TEAM (--team-digest) or a
+                      --report-dest name (repeatable). teams is a Workflows
+                      webhook's Adaptive Card; google-chat a Google Chat
+                      space's webhook. The webhooks that take JSON have none
   --external-url URL  where people reach the UI, such as
                       https://lapilli.example.com; what is told links to it
   --lang en|es|ja|ko  the language of what is posted to Slack (default en)
@@ -884,7 +893,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	keepActivitySet := false
 	yieldForSet := false
 	deployAfter, deployBefore, deployTimes := 10*time.Minute, time.Duration(0), false
-	var marks, markMatches []string
+	var marks, markMatches, chatGiven []string
 	// The sign-in of lapilli's own, read from the flags that give it.
 	var (
 		oc               signin.OIDC
@@ -1427,6 +1436,8 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		case "--timeout":
 			timeoutSet = true
 			return false, nil
+		case "--chat-format":
+			chatGiven = append(chatGiven, val)
 		case "--slack-webhook-file":
 			if !secretsLater {
 				return false, nil // verdict's, as for verdict
@@ -1449,6 +1460,10 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		if cfg.Keep <= 0 {
 			cfg.KeepActivity = 0
 		}
+	}
+	// Read once every flag is: which names there are, the others say.
+	if err == nil {
+		cfg.ChatFormats, err = chatFormats(chatGiven, f.slackFile, cfg)
 	}
 	signIns := 0
 	for _, on := range []bool{cfg.UserHeader != "", ocSet, pxSet} {
@@ -1993,6 +2008,62 @@ func expectFlag(path string) error {
 		return fmt.Errorf("--expect %s: %w", path, err)
 	}
 	return nil
+}
+
+// chatFormat is a --chat-format's FORMAT, or why it isn't one.
+func chatFormat(given, format string) error {
+	if !slices.Contains(report.Formats, format) {
+		return fmt.Errorf("--chat-format %s: want a format, one of %s", given, strings.Join(report.Formats, ", "))
+	}
+	return nil
+}
+
+// chatFormats are the formats --chat-format gives serve's Slack-style
+// destinations, by name, nil for none given: a bare FORMAT is for each of
+// them, NAME=FORMAT for one, over the bare one, in whatever order.
+func chatFormats(given []string, slackFile string, cfg serve.Config) (map[string]string, error) {
+	if len(given) == 0 {
+		return nil, nil
+	}
+	var names []string
+	if slackFile != "" {
+		names = append(names, "slack")
+	}
+	for team := range cfg.TeamDigests {
+		names = append(names, "team:"+team)
+	}
+	names = slices.AppendSeq(names, maps.Keys(cfg.ReportDests))
+	// "" is the bare one.
+	byName := map[string]string{}
+	for _, v := range given {
+		name, format := "", v
+		if i := strings.LastIndex(v, "="); i >= 0 {
+			name, format = v[:i], v[i+1:]
+			switch {
+			case name == "webhook" || cfg.WebhookDests[name] != "":
+				return nil, fmt.Errorf("--chat-format %s: %s takes JSON, not a chat's message", v, name)
+			case !slices.Contains(names, name):
+				return nil, fmt.Errorf("--chat-format %s: no flag gives a chat destination called %q: --slack-webhook-file is slack, --team-digest team:TEAM, and --report-dest gives the rest their names", v, name)
+			}
+		}
+		if err := chatFormat(v, format); err != nil {
+			return nil, err
+		}
+		if was, ok := byName[name]; ok && was != format {
+			return nil, fmt.Errorf("--chat-format %s: given as %s already", v, was)
+		}
+		byName[name] = format
+	}
+	if len(names) == 0 {
+		return nil, errors.New("--chat-format is for a chat's webhook: give --slack-webhook-file, --team-digest or --report-dest")
+	}
+	out := map[string]string{}
+	for _, name := range names {
+		if format := cmp.Or(byName[name], byName[""]); format != "" {
+			out[name] = format
+		}
+	}
+	return out, nil
 }
 
 // webhookDestTwice is a --webhook-dest's name --report-dest gives too, ""

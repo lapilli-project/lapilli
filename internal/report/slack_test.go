@@ -26,7 +26,7 @@ func TestSlackMessagePlain(t *testing.T) {
 	if err := os.WriteFile(file, []byte(srv.URL+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SlackMessage(context.Background(), file, `ana made task #1, "Tune <https://evil.example|click> *URGENT* <!channel>"`); err != nil {
+	if err := (Chat{File: file}).Line(context.Background(), `ana made task #1, "Tune <https://evil.example|click> *URGENT* <!channel>"`, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got["mrkdwn"] != false || got["unfurl_links"] != false || got["unfurl_media"] != false {

@@ -822,6 +822,13 @@ One that goes through after a failed try is in the log too, at INFO: `a
 notice was sent, after tries that failed`, with `event`, `to` and the
 `attempts` it took.
 
+A post to a chat refused with `HTTP 400` often is one of another format:
+Slack's, the default, sent to Teams or Google Chat, which the error says
+(`for this chat give --chat-format teams`, or `google-chat`; in the chart,
+`report.chatFormat` or `serve.chatFormats`). A Teams Workflows webhook takes
+`--chat-format teams`; the Office 365 connectors it replaced were retired in
+May 2026.
+
 A team's digest (`--team-digest`) isn't sent to a team nothing happened
 to. `--notify-slack` needs `--slack-webhook-file`. The notifications the
 alert manager sent, kept beside the firings, are another thing:

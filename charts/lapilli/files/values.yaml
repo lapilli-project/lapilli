@@ -324,6 +324,10 @@ report:
   slackWebhookSecret:
     name: ""
     key: url
+  # What that webhook's chat takes (--chat-format): slack (empty is slack),
+  # teams (a Teams Workflows webhook) or google-chat. In serve mode it is for
+  # every Slack-style destination, serve.chatFormats over it by name.
+  chatFormat: ""
   # The zone of the run's times, days and weeks (--tz), in both modes: wins
   # over timeZone above, which is the schedule's and, when this is empty, this's too.
   timeZone: ""
@@ -757,6 +761,11 @@ serve:
   teamDigests:
     secretName: ""
     teams: {}
+  # The format of one Slack-style destination's chat, over report.chatFormat,
+  # by name: slack (report.slackWebhookSecret), team:NAME (teamDigests.teams)
+  # or a reports.destinations name, each slack, teams or google-chat:
+  #   chatFormats: {team:Payments: teams, ops-daily: google-chat}
+  chatFormats: {}
   # The labels whose values the Teams page suggests as teams, when the rules
   # carry values no team owns by (--team-labels): label names; empty for
   # team, owner and squad.

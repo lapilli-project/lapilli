@@ -558,6 +558,20 @@ must stay. */}}
 {{- if and (eq .Values.mode "serve") $s.userHeader (not $s.networkPolicy.enabled) (not $s.networkPolicy.othersKeptOut) }}
 {{- fail "serve.userHeader trusts a header any pod in the cluster could set: enable serve.networkPolicy, with a network plugin that enforces it, so only the sign-in proxy reaches lapilli; or, if something else keeps the rest out (a service mesh's policy), say so with serve.networkPolicy.othersKeptOut" }}
 {{- end }}
+{{- $formats := list "slack" "teams" "google-chat" }}
+{{- $cf := .Values.report.chatFormat }}
+{{- if not (or (kindIs "invalid" $cf) (and (kindIs "string" $cf) (or (eq (toString $cf) "") (has $cf $formats)))) }}
+{{- fail (printf "report.chatFormat: slack, teams or google-chat (not %s %v)" (kindOf $cf) $cf) }}
+{{- end }}
+{{- $byName := $s.chatFormats }}
+{{- if not (or (kindIs "invalid" $byName) (kindIs "map" $byName)) }}
+{{- fail (printf "serve.chatFormats is a mapping of a destination's name to its format, like {team:payments: teams} (not %s %v)" (kindOf $byName) $byName) }}
+{{- end }}
+{{- range $name, $format := $byName }}
+{{- if not (has $format $formats) }}
+{{- fail (printf "serve.chatFormats: %s: slack, teams or google-chat (not %v)" $name $format) }}
+{{- end }}
+{{- end }}
 {{- if and (eq .Values.mode "serve") $s.notify.slack (not .Values.report.slackWebhookSecret.name) }}
 {{- fail "serve.notify.slack needs report.slackWebhookSecret" }}
 {{- end }}
@@ -1133,6 +1147,9 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 {{- if .Values.report.slackWebhookSecret.name }}
 - {{ printf "--slack-webhook-file=/var/run/lapilli/slack/%s" .Values.report.slackWebhookSecret.key | quote }}
+{{- end }}
+{{- with .Values.report.chatFormat }}
+- {{ printf "--chat-format=%s" . | quote }}
 {{- end }}
 {{- end -}}
 

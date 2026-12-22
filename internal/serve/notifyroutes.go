@@ -964,7 +964,8 @@ func (s *Server) sendsRouted(x ledger.Notice) bool {
 // says where it goes. To a JSON webhook, as the webhook is sent one, and
 // signed with that destination's key; to a Slack-style one, as a line.
 // With a template of the destination's own, in its words: as the text of
-// the JSON, or as the message, Slack's markup read as the admin wrote it.
+// the JSON, or as the message, the chat's markup read as the admin wrote
+// it.
 func (s *Server) sendRouted(ctx context.Context, x ledger.Notice, n notice, link string) error {
 	name := strings.TrimPrefix(x.Dest, routedPrefix)
 	d, ok := s.destination(name)
@@ -999,13 +1000,10 @@ func (s *Server) sendRouted(ctx context.Context, x ledger.Notice, n notice, link
 		return report.WebhookFrom(ctx, d.File, d.Flag, b, id, d.Secret, d.SecretFlag, s.wall())
 	}
 	if t != nil {
-		return report.SlackMarkup(ctx, d.File, d.Flag, t.render(f, slackEscape))
+		chat := s.chat(name, d.File, d.Flag)
+		return chat.Markup(ctx, t.render(f, chatEscape(chat.Format)))
 	}
-	text := s.line(n)
-	if link != "" {
-		text += " " + link
-	}
-	return report.SlackMessageFrom(ctx, d.File, d.Flag, text)
+	return s.chat(name, d.File, d.Flag).Line(ctx, s.line(n), link)
 }
 
 // fieldsOf are what a template's fields hold for a notice: its rule's team

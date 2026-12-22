@@ -245,6 +245,11 @@ spec:
             {{- range $i, $d := ($s.reports).destinations }}
             - {{ printf "--report-dest=%s=/var/run/lapilli/report-dests/%d/url" $d.name $i | quote }}
             {{- end }}
+            {{- if kindIs "map" $s.chatFormats }}
+            {{- range $name, $format := $s.chatFormats }}
+            - {{ printf "--chat-format=%s=%s" $name $format | quote }}
+            {{- end }}
+            {{- end }}
             {{- range $i, $d := ($s.notify).webhookDests }}
             - {{ printf "--webhook-dest=%s=/var/run/lapilli/webhook-dests/%d/url" $d.name $i | quote }}
             {{- if $d.signingKey }}

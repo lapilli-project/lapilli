@@ -1,5 +1,5 @@
 // Package report sends a verdict on: its metrics to a Pushgateway, its text
-// to a Slack incoming webhook; and what lapilli serve tells of, to a
+// to a chat's incoming webhook; and what lapilli serve tells of, to a
 // webhook, signed when it is given a key.
 package report
 
@@ -9,7 +9,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -43,93 +42,6 @@ func Push(ctx context.Context, base string, rep *verdict.Report, now time.Time) 
 	}
 	req.Header.Set("Content-Type", "text/plain; version=0.0.4")
 	return send(req, "the Pushgateway")
-}
-
-// slackMax is how much of a report goes in one Slack message, which takes
-// 40,000 characters at most.
-const slackMax = 39_000
-
-// Slack posts the text report to a Slack incoming webhook. The webhook's
-// URL is a secret, so it is read from a file and never shown, errors
-// included.
-func Slack(ctx context.Context, file, report string) error {
-	return SlackFrom(ctx, file, "--slack-webhook-file", report)
-}
-
-// SlackFrom is Slack with a webhook given by another flag, which its errors
-// name.
-func SlackFrom(ctx context.Context, file, flag, report string) error {
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return fmt.Errorf("%s: %w", flag, err)
-	}
-	hook := strings.TrimSpace(string(b))
-	u, err := url.Parse(hook)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return fmt.Errorf("%s: the file should hold the webhook's URL", flag)
-	}
-	body, err := json.Marshal(map[string]string{"text": SlackText(report)})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hook, bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("%s: the file should hold the webhook's URL", flag)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	return send(req, "Slack")
-}
-
-// SlackText is a report as Slack takes it: in a code block, cut to what one
-// message holds, and with what Slack reads as links and mentions escaped,
-// which it reads even in a code block: a rule named <!channel> would notify
-// everyone.
-func SlackText(report string) string {
-	text := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "```", "'''").Replace(report)
-	if len(text) > slackMax {
-		text = strings.ToValidUTF8(text[:slackMax], "") + "\n…"
-	}
-	return "```\n" + text + "\n```"
-}
-
-// SlackMessage posts one line of text, not a report, to the Slack incoming
-// webhook whose URL is in file: for what happened, as it happens.
-func SlackMessage(ctx context.Context, file, text string) error {
-	return SlackMessageFrom(ctx, file, "--slack-webhook-file", text)
-}
-
-// SlackMessageFrom is SlackMessage to the webhook in file, which flag
-// named: its errors say the flag, never the file's URL.
-func SlackMessageFrom(ctx context.Context, file, flag, text string) error {
-	text = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
-	// Shown as written: a name in it from outside, a rule's or a task's,
-	// makes no bold text and no preview of a link.
-	return slackPost(ctx, file, flag, text, false)
-}
-
-// SlackMarkup posts text as Slack's markup (mrkdwn) to the webhook in file,
-// which flag named: a template an admin wrote, its links and mentions read
-// as such, with everything in it from outside escaped already, by the
-// caller. No link is previewed.
-func SlackMarkup(ctx context.Context, file, flag, text string) error {
-	return slackPost(ctx, file, flag, text, true)
-}
-
-func slackPost(ctx context.Context, file, flag, text string, mrkdwn bool) error {
-	hook, err := secretURL(file, flag)
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(map[string]any{"text": text, "mrkdwn": mrkdwn, "unfurl_links": false, "unfurl_media": false})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, hook, bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("%s: the file should hold the webhook's URL", flag)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	return send(req, "Slack")
 }
 
 // Webhook posts body, as JSON, to the URL in file, with key as its
