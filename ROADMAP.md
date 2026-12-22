@@ -382,7 +382,8 @@ its own, the others held, the report naming which each row moves.
   alarm as a whole. Still to do, every cloud alike (see
   [GOVERNANCE.md](GOVERNANCE.md)):
   - Datadog's monitors past step 1, now that a real account's
-    `--check-replay` has been read:
+    `--check-replay` has been read: metrics that report less often than
+    once a minute, whose answers are refused as coarse ones,
     `lapilli serve`, `--alarms` of kind datadog, the chart, pull request
     backtests and MCP, window proposals, and holding `datadog.sh` to the same
     list of sites.

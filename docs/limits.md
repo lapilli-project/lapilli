@@ -279,7 +279,9 @@
   was set beside one trial account's monitors, on metrics made for it, on
   2026-12-22 ([design](design/datadog.md#checked-on-an-account)). What points
   an evaluation reads isn't documented, so `avg` over a window is
-  approximated, as is `new_host_delay`. Downtimes, mutes and a person
+  approximated, as is `new_host_delay`. A monitor on a metric that reports
+  less often than once a minute isn't replayed, and the report says so: its
+  answer can't be told from a coarser one. Downtimes, mutes and a person
   resolving a group aren't replayed (**a monitor under a downtime writes no
   events, so what the replay fires then isn't in its history**), and a group
   that stops reporting while firing stays firing, and the report says so: Datadog drops it from the monitor after 24

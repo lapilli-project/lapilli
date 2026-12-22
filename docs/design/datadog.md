@@ -961,13 +961,19 @@ All answered on 2026-12-14: every proposed answer was accepted as written.
 ## Checked on an account
 
 On 2026-12-22 a trial account (US1) was given 100 minutes of custom metrics
-on a schedule, most every 10 seconds, and @@MON@@ monitors to evaluate them:
+on a schedule, most every 10 seconds, and 27 monitors to evaluate them:
 `avg`, `max`, `min` and `sum`, a warning, both recovery thresholds, "below",
 No Data, `require_full_window`, `evaluation_delay`, `timeout_h`,
 `new_group_delay`, groups by host, groups of two sources, a downtime, count
 metrics, `notify_by`, and sources that report slowly or stop.
 `recipes/firings/datadog.sh` copied what fired, and `lapilli verdict
---check-replay` set the replay beside it: @@RESULT@@
+--check-replay` set the replay beside it: of the 21 monitors it
+replays, 16 fired alike, one fired in neither, and four differed, for two
+reasons, both below: 9 firings under a downtime were only in the replay, and
+6 on metrics new to Datadog started two and a half to four minutes later in
+the history. The other 96 firings agreed. The six
+monitors not replayed were two on a count, one with `notify_by: ["*"]` and
+three on a metric that reports every 4 minutes.
 
 It took these changes:
 
@@ -976,7 +982,10 @@ It took these changes:
   first, and fired where two sources peaked in turn.
 - **A slow source's points are filled in between**, so a sum over five
   minutes of a source that reports every 60 seconds came to that of one that
-  reports every 10. After a source's last point nothing is filled.
+  reports every 10. After a source's last point nothing is filled, and
+  between a point before the window and one in it neither: a metric that
+  reports every 4 minutes went from Alert to OK as its points alone would
+  have it, and never filled a full window.
 - **`N/A` groups**, of points without the tag, are left out, as the
   documentation says. The API answers them as `key:N/A`, which the replay
   took for a group.
@@ -998,8 +1007,13 @@ What else it showed:
   to 256 seconds after its first point. A new group of a metric already
   there didn't. The replay fires at once, so a metric's first minutes
   differ.
-- `N/A` aside, a monitor's `new_host_delay: 300` held a new host back 300
-  seconds, as the replay does.
+- `new_host_delay: 300` held a new host back 300 seconds, as the replay
+  does.
+- **A metric that reports less often than the interval asked isn't
+  replayed.** The answer leaves out an interval in which no group has a
+  point, so one every 4 minutes looks as an answer at 4 minutes does, and is
+  refused as a coarse one: "Datadog answered at 4m where 1m was asked".
+  Telling the two apart is still to do.
 
 What it didn't: whether dropping a group after 24 hours without data writes
 a recovery, dynamic retention, groups of several keys, windows of a day or

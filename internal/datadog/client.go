@@ -377,7 +377,7 @@ func (e *tooLarge) Error() string { return "Datadog's answer is too large: " + e
 type coarse struct{ got, asked time.Duration }
 
 func (e *coarse) Error() string {
-	return fmt.Sprintf("Datadog answered at %s where %s was asked", short(e.got), short(e.asked))
+	return fmt.Sprintf("Datadog answered at %s where %s was asked (it keeps no finer points there, or the metric reports no more often, which isn't replayed yet)", short(e.got), short(e.asked))
 }
 
 func short(d time.Duration) string {
