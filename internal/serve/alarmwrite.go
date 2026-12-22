@@ -351,7 +351,7 @@ func (t alarmTarget) reads(before, after []byte, r, want rules.Rule, kind string
 	if kind == ledger.KindDelete {
 		return nil, len(after) == 0
 	}
-	return rulerTarget{}.reads(before, after, r, want, kind)
+	return rulerTarget{s: t.s}.reads(before, after, r, want, kind)
 }
 
 // backup is what a write of an alarm keeps for undo: the alarm as it was,
