@@ -76,7 +76,7 @@ func TestIncidentFirstNotNoisy(t *testing.T) {
 		t.Errorf("I-1's catches: %+v", line.Catches)
 	}
 	code, body, _ := get(t, s.Handler(), "/incidents/I-1")
-	_, caught, _ := strings.Cut(html.UnescapeString(body), ">Caught by</h2>")
+	_, caught, _ := strings.Cut(html.UnescapeString(body), "rules that caught it</summary>")
 	if code != 200 || strings.Count(body, "(noisy that week)") != 1 || !strings.Contains(caught, "Chatty</bdi></a> +2m <span class=\"quiet\">(noisy that week)</span>") {
 		t.Errorf("I-1's page (%d) doesn't mark Chatty, and only Chatty, noisy that week", code)
 	}

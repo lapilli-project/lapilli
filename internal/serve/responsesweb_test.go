@@ -230,12 +230,11 @@ func TestResponsesRulesList(t *testing.T) {
 	if !rl.Responding || rl.Sort != "actionable" || rl.Sum.Actionable != "25%" || len(rl.Rows) != 1 {
 		t.Fatalf("responding %v, sort %q, sum %q, %d rows", rl.Responding, rl.Sort, rl.Sum.Actionable, len(rl.Rows))
 	}
-	cols := 11 + 1 // and the column
-	if rl.Cols() < cols {
-		t.Errorf("columns %d", rl.Cols())
+	if !rl.AllCols {
+		t.Error("in the order of a column, the column isn't shown")
 	}
 	body := getPage(t, s, "/rules?weeks=12&sort=actionable")
-	for _, want := range []string{`<a class="sort" href="/rules?sort=-actionable&amp;weeks=12">Actionable</a>`, `<td class="n">25%</td>`} {
+	for _, want := range []string{`<a class="sort" href="/rules?sort=-actionable&amp;weeks=12">Actionable</a>`, `<td class="n">25%</td>`, `<span>Actionable <b>25%</b></span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the list lacks %q", want)
 		}

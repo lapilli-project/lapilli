@@ -20,10 +20,11 @@
 {{if .More}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> {{t "Five labels at most: the others are left out."}}</p>{{end}}
 {{if not .SavedRow}}{{template "saved" $}}{{end}}{{with .Bulk.Result}}{{template "bulkresult" (on $ .)}}{{end}}
 
-{{with .Strip}}<figure class="strip hours">
+{{/* A span of one hour draws no chart: one bar says nothing the count
+doesn't. */}}{{with .Strip}}{{if gt (len .Hours) 1}}<figure class="strip hours">
 <figcaption>{{t "By the hour they started"}}</figcaption>
 <div class="hours-chart"><div class="hours-scale" aria-hidden="true"><span>{{.Most}}</span><span>0</span></div>
-<svg class="strip" viewBox="0 0 {{.Total}} 46" role="img" aria-label="{{if $.View.Ranged}}{{t "The firings by the hour they started; the same numbers are in the table below"}}{{else}}{{t "The day's firings by the hour they started; the same numbers are in the table below"}}{{end}}">
+<svg class="strip by-hour" viewBox="0 0 {{.Total}} 46" preserveAspectRatio="none" role="img" aria-label="{{if $.View.Ranged}}{{t "The firings by the hour they started; the same numbers are in the table below"}}{{else}}{{t "The day's firings by the hour they started; the same numbers are in the table below"}}{{end}}">
 <line class="scale" x1="{{.Left}}" x2="{{.Total}}" y1="8" y2="8"/>{{range .Hours}}
 <g class="mk"><title>{{.Hour}}: {{if .Future}}{{t "not yet"}}{{else if .Before}}{{t "not known: before the ledger began"}}{{else if .Unjudged}}{{t "%d fired, %d caught something, %d caught nothing, %d not judged, %d excused" .Firings .White .Nothing .Unjudged .Excused}}{{else}}{{t "%d fired, %d caught something, %d caught nothing, %d excused" .Firings .White .Black .Excused}}{{end}}</title>
 <rect class="hit" x="{{.X}}" y="0" width="20" height="46"/><g class="in">{{- if or .Future .Before}}<rect class="future" x="{{.Cell}}" y="30" width="14" height="14"/>{{else if not .Firings}}<rect class="none" x="{{.Cell}}" y="42" width="14" height="2"/>{{end}}{{- if .BlackH}}<rect class="nothing" x="{{.Cell}}" y="{{.BlackY}}" width="14" height="{{.BlackH}}"/>{{end}}{{- if .UnjudgedH}}<rect class="unjudged" x="{{.Cell}}" y="{{.UnjudgedY}}" width="14" height="{{.UnjudgedH}}"/>{{end}}{{- if .ExcusedH}}<rect class="excused" x="{{.Cell}}" y="{{.ExcusedY}}" width="14" height="{{.ExcusedH}}"/>{{end}}{{- if .WhiteH}}<rect class="hollow" x="{{.Cell}}" y="{{.WhiteY}}" width="14" height="{{.WhiteH}}"/>{{end}}</g></g>{{end}}
@@ -43,7 +44,7 @@
 <thead><tr><th scope="col">{{t "Hour"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th>{{if .Unjudged}}<th scope="col" class="n">{{t "? Not judged"}}</th>{{end}}<th scope="col" class="n">{{t "Excused"}}</th>{{if .Odd}}<th scope="col">{{t "On the clock"}}</th>{{end}}</tr></thead>
 <tbody>{{range .Hours}}<tr><th scope="row">{{.Hour}}</th><td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Nothing}}</td>{{if $.View.Strip.Unjudged}}<td class="n">{{n .Unjudged}}</td>{{end}}<td class="n">{{n .Excused}}</td>{{if $.View.Strip.Odd}}<td>{{if eq .Clock 0}}{{t "not this day: the clocks skipped it"}}{{else if eq .Clock 2}}{{t "twice: the clocks went back"}}{{else}}–{{end}}</td>{{end}}</tr>{{end}}</tbody>
 </table></div></details>
-</figure>{{end}}
+</figure>{{else if .Capped}}<p class="quiet">{{t "Of the day's firings, the latest %d were looked through for the labels picked." 20000}}</p>{{end}}{{end}}
 
 {{if and $b.May .Lines}}<p class="quiet bulk-hint">{{t "Pick firings to act on several at once."}}</p>{{end}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Firings"}}"><table>

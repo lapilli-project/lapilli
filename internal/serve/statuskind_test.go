@@ -247,7 +247,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^● applied`), "ok", []string{"/proposals?state=all"}},
 	{regexp.MustCompile(`^done$`), "ok", []string{"/tasks?status=all", "@task:done"}},
 	{regexp.MustCompile(`^✓ keep$`), "ok", []string{"/rules/Limited"}},
-	{regexp.MustCompile(`^✓ [A-Za-z]+ ([+-]\d+m|\d+m (before|after))$`), "ok", []string{"/incidents", "/clear/incidents"}},
+	{regexp.MustCompile(`^✓ caught$`), "ok", []string{"/incidents", "/clear/incidents"}},
 	{regexp.MustCompile(`^all ran$`), "ok", []string{"/outcomes/outcomes"}},
 	{regexp.MustCompile(`^✓ Last sent from the outbox`), "ok", []string{"/notify/manage", "/notify/settings?tab=notifications"}},
 	{regexp.MustCompile(`^✓ Nothing to look at now`), "ok", []string{"/clear/"}},
@@ -265,7 +265,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^⚠\x{FE0E} An agent proposed this`), "warn", []string{"/proposals/2"}},
 	{regexp.MustCompile(`one event alone (can't|could never) fire it`), "warn", []string{"@proposal:dropped", "/proposals?state=all"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Changes (to the rules )?are paused|On, and paused`), "warn", []string{"/paused/", "/paused/proposals", "/paused/settings?tab=changes"}},
-	{regexp.MustCompile(`^◐ [A-Za-z]+ [+-]\d+m, noisy$`), "warn", []string{"/noisy/incidents"}},
+	{regexp.MustCompile(`^◐ only noisy rules caught it$`), "warn", []string{"/noisy/incidents"}},
 	{regexp.MustCompile(`^⚠\x{FE0E} Some of what the (config )?file declares can't be kept`), "warn", []string{"/settings?tab=status", "/runs", "/manage"}},
 	{regexp.MustCompile(`were given back to the UI`), "warn", []string{"/settings?tab=status"}},
 	{regexp.MustCompile(`^Not sent$`), "warn", []string{"/reports"}},
@@ -283,7 +283,7 @@ var statusWant = []struct {
 	{regexp.MustCompile(`^✕ grafana: 500$`), "bad", []string{"@proposal:failed"}},
 	{regexp.MustCompile(`^✕ failed: prometheus: connection refused$`), "bad", []string{"/runs"}},
 	{regexp.MustCompile(`^✕ The last read failed`), "bad", []string{"/runs"}},
-	{regexp.MustCompile(`^✕ nothing fired$|^✕ Nothing fired\.$`), "bad", []string{"/incidents"}},
+	{regexp.MustCompile(`^✕ missed$|^✕ Nothing fired\.$`), "bad", []string{"/incidents"}},
 	{regexp.MustCompile(`overdue$`), "bad", []string{"/tasks", "@task:overdue", "/"}},
 	{regexp.MustCompile(`^\d+ overdue$`), "bad", []string{"/outcomes"}},
 	{regexp.MustCompile(`^\d+ failed$`), "bad", []string{"/outcomes"}},
@@ -564,7 +564,9 @@ func TestStatusKinds(t *testing.T) {
 		}
 		h := x.s.Handler()
 		for _, name := range none {
-			for _, p := range []string{"/rules?" + x.query, "/rules/" + name + "?" + x.query} {
+			// In a column's order, where each row says how its rule did;
+			// by state, the group says it.
+			for _, p := range []string{"/rules?sort=fired&" + x.query, "/rules/" + name + "?" + x.query} {
 				_, body, _ := get(t, h, p)
 				doc, err := html.Parse(strings.NewReader(body))
 				if err != nil {

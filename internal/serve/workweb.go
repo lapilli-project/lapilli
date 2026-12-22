@@ -676,6 +676,9 @@ type commentsView struct {
 	Saved string
 }
 
+// Count is how many comments there are.
+func (v commentsView) Count() int { return len(v.List) }
+
 // commentsShown is how many comments are in view, the latest: the older
 // are folded behind a line that counts them, so that a thread of a
 // hundred is a page, not a day's reading.

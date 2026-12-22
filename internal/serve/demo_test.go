@@ -388,7 +388,8 @@ func demoServer(t *testing.T) *Server {
 	missed := incs[9]
 	mw := s.l.Midnight(ledger.Week(s.l.Day(missed.Start)))
 	if err := s.l.ReplaceResult(ctx, "near_misses", now, mw, mw.Add(7*24*time.Hour), []verdict.NearMiss{{Incident: missed.ID, Rule: "SearchErrors",
-		Labels: map[string]string{"service": "search"}, From: 2 * time.Minute, Held: 4 * time.Minute, For: 5 * time.Minute, NewFor: 3 * time.Minute, Delay: 5 * time.Minute}}); err != nil {
+		Labels: map[string]string{"service": "search"}, From: 2 * time.Minute, Held: 4 * time.Minute, For: 5 * time.Minute, NewFor: 3 * time.Minute, Delay: 5 * time.Minute,
+		Before: verdict.RuleResult{Rule: "SearchErrors", Firings: 2, White: 1, Black: 1}, After: &verdict.RuleResult{Rule: "SearchErrors", Firings: 5, White: 1, Black: 4}}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -589,7 +590,7 @@ func TestDemoLedger(t *testing.T) {
 		t.Errorf("%d rules", len(perf))
 	}
 	_, body, _ := get(t, s.Handler(), "/incidents?weeks=12")
-	for _, want := range []string{"✕ nothing fired", `◐ <a href="/rules/SearchIndexLag`, ", noisy", "DNS resolution failures", "nearly caught by SearchErrors"} {
+	for _, want := range []string{"✕</span> <span class=\"vh\">missed", `</b><div class="sub"><a href="/rules/SearchIndexLag`, ", noisy", "DNS resolution failures", `<bdi>SearchErrors</bdi></a>: with &#34;for&#34; 3m it would have fired`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/incidents: no %q", want)
 		}

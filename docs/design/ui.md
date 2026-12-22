@@ -61,10 +61,10 @@ what is left.
   already: the overview's ○ and ● (its legends and headers have them), the
   rules list's first paragraph (the bar, the sort and the count say it),
   the Precision chart's definition, and how to make a task where there is
-  none. The line before the rules list's checkboxes stays, shorter ("Pick
-  rules to act on several at once."): until one is picked, the bar is
-  hidden and the column shows no header, so without it nothing says what
-  picking does.
+  none. The line that says what the rules list's checkboxes do stays,
+  shorter ("Pick rules to act on several at once."), under the list
+  ([lists.md](lists.md)): until one is picked, the bar is hidden and the
+  column shows no header, so without it nothing says what picking does.
 - **Controls.** A field, a select and a button are one height (2.25rem)
   and one corner (8px); none is a pill. A pill is a status (a badge, a
   task's state) or a filter in effect (a chip), never a thing to press,
@@ -1096,7 +1096,9 @@ to nothing while it really fired is the case it is most for. A badge with a
 reason (Not replayed, Recorded only) has it in its `title`; the rule's page
 says it in words, a rule that never fired too. The badge partial, `badges`,
 is shared with the rule's page. On the rules list one badge a row is loud:
-how it did. The badges of the other axes (backtest trust, disposition, under
+how it did; in the list's own order a row is in the group of its state, and
+the group's heading says it, in place of the badge (but "Judged by
+nothing", which the heading doesn't say; [lists.md](lists.md)). The badges of the other axes (backtest trust, disposition, under
 way, expectation) carry `q` and are drawn quieter there: smaller, no fill,
 the status colour on the text and the edge (`.rules-main .badge.q`, the
 tokens `TestContrast` holds), with the same signs, words, links and
@@ -1116,10 +1118,12 @@ Near the filters, "What the badges mean", a `<details>`, lists each badge,
 its sign and its name as the facet names it, with a line on what it means,
 facet by facet (`legendOf`, from the facets and `badgeMeans`).
 
-The Severity column is a rule's own `severity` label as the rules in effect
-have it, the ledger's where it has one (`row` sets it from the same value
-the facet uses, as its page's header does). It is left out of the table, head,
-rows and sum, when no rule shown has one; its facet stays.
+A rule's team and severity are said under its name, not in columns of their
+own: said twice, they made the table with every column wider than a laptop's
+screen. The severity is the rule's own `severity` label as the rules in
+effect have it, the ledger's where it has one (`row` sets it from the same
+value the facet uses, as its page's header does); a rule with none says
+none, and the facet stays.
 
 ### Filters
 
@@ -1232,43 +1236,35 @@ rule's at its floor (the demo at 1280 px: 323 px, 396 with the line out
 of the sizing). A label chip breaks after its "=" (`<wbr>`), not inside a
 word ("category=availabilit / y").
 
-Narrower than 1200 CSS px (bundle 62, from the same deployment at 1070
-px, where three label chips two lines each made a row 140 to 210 px
-tall), the 12 weeks' column is left out, as each rule's page has them in
-its strip and its table, and a label chip is a little smaller: the rule's
-column has the room the sparkline took. From 1200 px the table is as it
-was, and fits at 1280, 1440, 1600 and 1920 px as before.
+Narrower than 1200 CSS px the 12 weeks' column is narrower and the
+precision has no gauge; a phone hides the 12 weeks, precision and next
+step, and shows copies of them in the rule's cell, the table still a table
+([lists.md](lists.md)).
 
-### One line a row, the columns that sort
+### The columns, and those that sort
 
-The columns are Rule, Fired, Precision, ○ Caught, ● Nothing, then the rest
-(episodes, not judged, actionable, re-fired, during deploys, incidents, the
-12 weeks), and Team and Severity at the end, so that on a phone, where the
-rule's name stays in view and the table stays a table, the numbers come
-right after it. A row is one line at 1280 px for a rule with no more than
-its main badge: the Team cell is the team alone (how its team was found is
-on the rule's page); a label chip that says `team=` of the team in the
-Team column isn't drawn again; the numbers' columns take what their longest
-word needs, and the rule's the rest; and what a row's notes said, and its
-label chips, are behind a `<details>` in the rule's cell, closed, "7
-notes". A rule with more badges than fit is two lines.
+The list has the pick, Rule, 12 weeks, Fired, Precision and What to do
+next. "More columns" (`cols=all`, kept by every link) adds ○ Caught, ●
+Nothing, not judged, episodes, actionable, re-fired, during deploys
+and incidents, and leaves out the precision's gauge; it fits a laptop's
+screen, and scrolls sideways in its panel on a narrower one. A rule's team
+and severity are under its name, and its label chips and notes are behind a
+`<details>` in the rule's cell. The sums are a line under the list.
 
-The headers of Rule, Fired, Precision, ○ Caught, ● Nothing, Episodes,
-Refired, During deploys, Incidents and, with responses, Actionable are
-links that sort
+The headers of the columns are links that sort
 (`sort=name|fired|precision|caught|nothing|episodes|refired|deploys|incidents|actionable`),
 drawn as links before they are touched: a dotted underline and ↕, which the
-arrow of the order in force replaces. With no order chosen the list is the
-noisiest first, and ● Nothing says so (`aria-sort="descending"`),
-each starting where its numbers matter most (the most first; the least
-precise, the least actionable and A to Z first); the one in force has
-`aria-sort`, and its link reverses it (`sort=-fired`). A rule with no
-number for the order (no judged firing, for precision) is last either way.
-The filters, the team and the period stay in every link, and the old
-orders, the default, `refired`, `deploys` and `actionable`, keep their
-URLs. The 12-week bars are on one scale, the busiest week of any rule
-shown, said in the column's header ("one scale: 39 a week at most"), so a
-quiet rule looks quiet; a rule's own page keeps its own.
+arrow of the order in force replaces. With no order chosen the list is by
+state, the noisiest first in each, grouped before it is cut into pages, and
+no column has the arrow; an order makes one panel of it, and an order by a
+column the list hides shows every column. Each starts where its numbers
+matter most (the most first; the least precise, the least actionable and A
+to Z first); the one in force has `aria-sort`, and its link reverses it
+(`sort=-fired`). A rule with no number for the order (no judged firing, for
+precision) is last either way. The filters, the team and the period stay in
+every link, and the old orders keep their URLs. Each rule's 12-week bars
+are on its own scale, the most of 10 firings and its busiest week, which How
+it works says: the Fired column is what compares rules.
 
 ### The search box
 
@@ -1451,7 +1447,7 @@ editor of its rule's team too), and the answer is shown to everyone else. Its st
 was real" isn't offered on a firing said unrelated. The bulk bar answers
 needed action for the firings picked, white ones among them. Every form
 carries the firing's series and start. An incident's timeline links each
-rule that caught it to its firings that day. The overview's "What to look
+rule that caught it to its firings that day ("Mark unrelated"). The overview's "What to look
 at" counts the verdicts to look at again, and links the Cleanup page,
 which lists them. A rule's panel says, beside its precision, the
 precision as Lapilli judged it when people's word moved it, and its

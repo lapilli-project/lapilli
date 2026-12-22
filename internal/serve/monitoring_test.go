@@ -161,7 +161,7 @@ func TestIncidentPageVerdictAndAxis(t *testing.T) {
 	if strings.Contains(list, ">Lead</th>") || strings.Contains(list, "Of the ") && strings.Contains(list, " judged against:") {
 		t.Error("the list repeats the lead, or the counts")
 	}
-	if !strings.Contains(list, `✓</span> <a href="/rules/`) {
+	if !strings.Contains(list, `</b><div class="sub"><a href="/rules/`) {
 		t.Error("the rule that caught it isn't a link")
 	}
 }

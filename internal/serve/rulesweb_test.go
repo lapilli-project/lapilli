@@ -307,6 +307,15 @@ func TestRulesSameData(t *testing.T) {
 				l.Spark = nil
 				api = append(api, l)
 			}
+			// With no column's order chosen the list is by state, and each
+			// state's rules in the order the API has them.
+			if v.Sort == "" {
+				rank := map[string]int{}
+				for _, row := range v.Rows {
+					rank[row.Name] = stateRank(row.Perf)
+				}
+				slices.SortStableFunc(api, func(a, b ruleLine) int { return rank[a.Name] - rank[b.Name] })
+			}
 			if !reflect.DeepEqual(lines, api) {
 				t.Errorf("%s /rules?%s: rows %q, the API's %d lines", name, q, rowNames(v.Rows), len(rv.Lines))
 			}

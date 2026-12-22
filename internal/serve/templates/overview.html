@@ -290,13 +290,16 @@ saying better or worse. */}}
 
 {{/* A card of What to fix first, on the overview (li) and, as What to do
 first, on a rule's page. */}}
+{{/* A heap of stones, of a card here and of an incident's (heapStone). */}}
+{{define "heap"}}<div class="heap" aria-hidden="true">{{range .}}<i class="{{if .Gone}}gone{{else if .New}}new{{else}}keep{{end}} d{{.Group}}"><b class="st b"></b></i>{{end}}</div>{{end}}
+
 {{define "fixcard"}}{{if .OnRule}}<section class="fix card todo" id="first">{{else}}<li class="fix">{{end}}
   <div class="fix-head">{{if .OnRule}}<h2>{{t "What to do first"}}</h2>{{else}}<h3><a href="{{.P.Link .C.Href}}"><bdi>{{.C.Name}}</bdi></a></h3>{{end}}
     <p class="fix-change">{{with .C.Test}}{{if .Keep}}{{if .From}}{{t "Raise keep_firing_for: %s → %s" .From .To}}{{else}}{{t "Set keep_firing_for: %s" .To}}{{end}}{{else if .From}}{{t "Raise for: %s → %s" .From .To}}{{else}}{{t "Add a for: %s" .To}}{{end}}{{else}}{{$.C.Lead.Do}}{{end}}</p></div>
   <div class="fix-body">{{with .C.Test}}
     <p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{else}}{{if .C.Lead.Count}}
     <p class="fix-num"><span>{{t "Firings"}}</span> <span class="plain">{{n .C.Lead.Count}}</span></p>{{end}}{{end}}
-    {{with .C.Stones}}<div class="heap" aria-hidden="true">{{range .}}<i class="{{if .Gone}}gone{{else}}keep{{end}} d{{.Group}}"><b class="st b"></b></i>{{end}}</div>{{end}}
+    {{with .C.Stones}}{{template "heap" .}}{{end}}
     {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
     {{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}
     <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "up to %s later" .}}</p>{{end}}{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "it caught no incident then, so what this would miss isn't known"}}</p>{{end}}{{end}}

@@ -114,8 +114,8 @@ func TestIncidentTimeline(t *testing.T) {
 	// The page draws it, and says it as a table; a caught incident has no
 	// rule that nearly caught it, as its page has none.
 	_, body, _ := get(t, s.Handler(), "/incidents/I-1")
-	for _, want := range []string{`<section class="card timeline" id="timeline">`, `<rect class="span" x="91" y="0" width="178" height="16"/>`,
-		`<circle class="caught" cx="61.3" cy="8" r="4"/>`, `<circle class="excused" cx="13.9" cy="8" r="4"/>`,
+	for _, want := range []string{`<section class="card timeline" id="timeline">`, `<rect class="span" x="25.3%" y="0" width="49.4%" height="100%"/>`,
+		`<rect class="caught" x="17%" y="23" width="`, `<rect class="excused" x="3.9%" y="23" width="`,
 		`aria-label="60 firings: 0 caught something, 60 caught nothing, 0 excused; the same are in the table below"`,
 		`<tr><th scope="row"><bdi>Busy</bdi></th><td class="n">60</td><td class="n">0</td><td class="n">60</td><td class="n">0</td><td>09:45 ●`,
 		"and 10 more", "11 more rules fired around it, not drawn.", "caught it, 5m before"} {
@@ -129,7 +129,7 @@ func TestIncidentTimeline(t *testing.T) {
 	// One nothing caught, a rule nearly did: its diamond where it would
 	// have fired, at the incident's start.
 	_, body, _ = get(t, pagesServer(t).Handler(), "/incidents/impact-20261103T0600Z")
-	for _, want := range []string{`<tr class="tl-near"><th scope="row"><a href="/rules/Errors"><bdi>Errors</bdi></a></th>`, `<path class="near" d="M132.2 2L137.2 8L132.2 14L127.2 8Z"/>`,
+	for _, want := range []string{`<tr class="tl-near`, `<th scope="row"><a href="/rules/Errors"><bdi>Errors</bdi></a>`, `<svg x="36.7%" y="0" overflow="visible" aria-hidden="true"><path class="near" d="M0 24L6 30L0 36L-6 30Z"/></svg>`,
 		"it would have fired at 06:00", "when it would have fired</li>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("impact: no %s", want)

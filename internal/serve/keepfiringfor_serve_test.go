@@ -148,14 +148,15 @@ func TestRuleLineHasBothSuggestions(t *testing.T) {
 		t.Fatalf("the rule's line: %+v", l)
 	}
 	body := httptestGet(s, "/rules", "en")
-	if !strings.Contains(body, "keep_firing_for 0s → 10m: fired 24 → 1; it caught no incident then, so what this would miss isn&#39;t known") || !strings.Contains(body, `&#34;for&#34; 2m →`) {
+	if !strings.Contains(body, "<b>keep_firing_for 10m<") || !strings.Contains(body, "<span>Fired 24 → 1</span>") ||
+		!strings.Contains(body, "it caught no incident then, so what this would miss isn&#39;t known") || !strings.Contains(body, "<b>for 2m →") {
 		t.Errorf("the rules page:\n%s", body)
 	}
 	// The rule's first card has a longer "for" too: the keep is said under it.
 	if !strings.Contains(httptestGet(s, "/rules/Errors", "en"), "keep_firing_for 0s → 10m: fired 24 → 1; it caught no incident then, so what this would miss isn&#39;t known") {
 		t.Errorf("the rule's page has no keep_firing_for")
 	}
-	if ko := httptestGet(s, "/rules", "ko"); !strings.Contains(ko, "keep_firing_for를 0s → 10m로 두면: 알림 24 → 1, 이 기간에 탐지한 인시던트가 없어, 놓칠 위험은 알 수 없어요") {
+	if ko := httptestGet(s, "/rules", "ko"); !strings.Contains(ko, "<b>keep_firing_for 10m<") || !strings.Contains(ko, "<span>알림 24 → 1</span>") {
 		t.Errorf("the rules page in Korean:\n%s", ko)
 	}
 

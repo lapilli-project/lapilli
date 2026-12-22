@@ -55,7 +55,7 @@ func TestCaughtNothingShown(t *testing.T) {
 	if got := rulesFor(t, s, "weeks=4&perf=nothing"); len(got.Rows) != 11 {
 		t.Errorf("perf=nothing: %d rules, want 11", len(got.Rows))
 	}
-	_, list, _ := get(t, h, "/rules?weeks=4")
+	_, list, _ := get(t, h, "/rules?weeks=4&sort=fired")
 	if !strings.Contains(list, "Caught nothing") || !strings.Contains(list, `title="noisy at 10 firings or more with under 20% caught"`) {
 		t.Errorf("the list: no badge or no bar")
 	}

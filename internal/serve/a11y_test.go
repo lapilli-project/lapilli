@@ -687,7 +687,10 @@ func a11yProblems(doc *html.Node, lang string) []string {
 	if count[atom.H1] != 1 {
 		bad("%d h1, not one", count[atom.H1])
 	}
-	if title == nil || h1 == nil || !strings.Contains(squashed(nodeText(title)), squashed(nodeText(h1))) || squashed(nodeText(title)) == squashed(nodeText(h1)) {
+	// A heading that is what the page shows (class "say") doesn't repeat
+	// the page's name, which the title keeps (docs/design/lists.md).
+	said := h1 != nil && slices.Contains(strings.Fields(nodeAttr(h1, "class")), "say")
+	if title == nil || h1 == nil || !said && !strings.Contains(squashed(nodeText(title)), squashed(nodeText(h1))) || squashed(nodeText(title)) == squashed(nodeText(h1)) {
 		bad("the title doesn't name the page and the site: %q, h1 %q", nodeText(title), nodeText(h1))
 	}
 	if body != nil {

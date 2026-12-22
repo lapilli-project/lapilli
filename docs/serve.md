@@ -196,7 +196,10 @@ reports, Activity log, Settings, Cleanup, as the reader's role has them), a
 menu on a narrow screen, each with a breadcrumb and a bar to pick the team
 and the period, which every link carries; a reader who edits one team sees
 it first. The bar's search finds rules, incidents and teams, and opens the
-one it finds. The rules list gives each rule a badge on three axes (Noisy,
+one it finds. The rules and incidents lists are headed by what they find,
+the rules grouped by state with what to do next and the missed incidents
+first; an incident's page says why it was missed and what to change
+([design/lists.md](design/lists.md)). The rules list gives each rule a badge on three axes (Noisy,
 Caught nothing, No record, OK, Silent, Spare; Differs, Not replayed, Recorded only; keep, tune,
 retire), filters by each, counted, and a search box that takes words of a
 name and `is:noisy`, `noisy:episodes`, `is:unrecorded`, `severity:critical`, `status:tune`, `has:proposal`,

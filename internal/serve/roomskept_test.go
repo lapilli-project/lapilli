@@ -191,7 +191,7 @@ func TestRoomsKeptShown(t *testing.T) {
 	h := s.Handler()
 	incident := getIn(t, h, "/incidents/INC-1", "en")
 	for _, want := range []string{"Room in the catch", "Caught barely: a small change to a rule&#39;s for or number would lose it.", "as the rules stood",
-		"could have been 40m at most and still caught it", "<strong>little room</strong>", `class="status-warn"><span aria-hidden="true">◐</span>`} {
+		"could have been 40m at most and still caught it", "<strong>little room</strong>", `class="safe k-warn"><span aria-hidden="true">◐</span>`} {
 		if !strings.Contains(incident, want) {
 			t.Errorf("incident: no %q:\n%s", want, incident)
 		}

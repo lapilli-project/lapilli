@@ -3,7 +3,6 @@ package serve
 import (
 	"context"
 	"fmt"
-	"html"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,7 +67,7 @@ func TestStoredSuggestionsFollowTheRecord(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := []bool{strings.Contains(html.UnescapeString(body), `"for" 2m → 1h`), strings.Contains(page, `value="1h"`), len(rep.Suggestions) > 0,
+		got := []bool{strings.Contains(body, `<b>for 2m → 1h<`), strings.Contains(page, `value="1h"`), len(rep.Suggestions) > 0,
 			strings.Contains(line, "Errors, for 2m → 1h"), fors["Errors"] == "1h"}
 		for i, g := range got {
 			if g != shown {

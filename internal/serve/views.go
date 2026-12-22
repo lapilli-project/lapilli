@@ -291,7 +291,7 @@ type spark struct {
 	UnjudgedY, UnjudgedH              float64
 	Title                             string
 	// white, black and unjudged are the week's stones, black those judged,
-	// for drawing it again on another scale (rescale).
+	// for drawing it on the rules list's own scale (trendOf).
 	white, black, unjudged int
 }
 
@@ -319,31 +319,6 @@ func (s *Server) sparkOf(l string, t *tallies, id int64) []spark {
 			UnjudgedY: h - wh - bh - uh, UnjudgedH: uh, Title: title, white: x.White, black: x.Black() - un, unjudged: un})
 	}
 	return out
-}
-
-// sparkMost is the most stones any week of any of the sparks has.
-func sparkMost(rows ...[]spark) int {
-	most := 0
-	for _, sp := range rows {
-		for _, w := range sp {
-			most = max(most, w.white+w.black+w.unjudged)
-		}
-	}
-	return most
-}
-
-// rescale draws the sparks again with most stones as their height, a
-// scale the rules beside it share: a rule that fired twice in its busiest
-// week doesn't look as busy as one that fired ninety.
-func rescale(sp []spark, most int) {
-	const h = 18.0
-	most = max(most, 1)
-	for i, w := range sp {
-		wh, bh, uh := h*float64(w.white)/float64(most), h*float64(w.black)/float64(most), h*float64(w.unjudged)/float64(most)
-		sp[i].WhiteY, sp[i].WhiteH = h-wh, wh
-		sp[i].BlackY, sp[i].BlackH = h-wh-bh, bh
-		sp[i].UnjudgedY, sp[i].UnjudgedH = h-wh-bh-uh, uh
-	}
 }
 
 type ruleLine struct {
@@ -2115,6 +2090,8 @@ type incidentLine struct {
 	Lead       string
 	Nearly     string
 	NearlyMore int
+	// near is that near miss, for the list to draw how long it held.
+	near *verdict.NearMiss
 	// CaughtBarely is, of one caught, whether each rule that caught it
 	// (the noisy ones apart) had little room, by the rooms kept with the
 	// weekly digest (docs/design/room.md); nil when none was looked at, or
@@ -2471,6 +2448,10 @@ type incidentsView struct {
 	Of     int     `json:"-"`
 	// Back is the form to write one down, as it came back with mistakes.
 	Back formBack `json:"-"`
+	// Finding is the list's heading, and Rows its lines as it draws them
+	// (incidentsList).
+	Finding finding       `json:"-"`
+	Rows    []incidentRow `json:"-"`
 }
 
 // leadText says how long before an incident's start its first alert came,
@@ -2615,7 +2596,7 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 			}
 			if line.Status != "caught" {
 				if nms := near[in.ID]; len(nms) > 0 {
-					line.Nearly, line.NearlyMore = nms[0].Rule, len(nms)-1
+					line.Nearly, line.NearlyMore, line.near = nms[0].Rule, len(nms)-1, &nms[0]
 				}
 			}
 		}
@@ -2649,7 +2630,10 @@ type incidentView struct {
 	// its labels and didn't fire for it (CandidatesMore, how many more),
 	// and MayPropose whether the reader may propose a rule or a change:
 	// an editor, or an editor of a team that owns it.
-	Retro          bool
+	Retro bool
+	// Looked says the near misses of its week were worked out with it as it
+	// is written down now, so that none kept means none was found.
+	Looked         bool
 	Candidates     []string
 	CandidatesMore int
 	MayPropose     bool
@@ -2658,6 +2642,11 @@ type incidentView struct {
 	TeamName string
 	// Timeline is when the rules fired around it.
 	Timeline *timelineView
+	// Long is how long it lasted, "" with no end written down; Since, when
+	// the alert its state rests on came; Replaying, that this server reads
+	// rules of its own, so that a change may be proposed.
+	Long, Since string
+	Replaying   bool
 	// Signal is, of a named signal's window, or an incident a confirmation
 	// of one wrote, its signal as it judges (docs/design/signals.md).
 	Signal *signalOfView
@@ -2693,6 +2682,49 @@ type nearLine struct {
 	// editor of its team).
 	NewFor, Team string
 	May          bool
+	// N is its place on the page. Gone says no rule of its name is in effect
+	// now, and NowFor, when it is as short as NewFor or shorter, its "for"
+	// now: either way there is nothing left to propose.
+	N      int
+	Gone   bool
+	NowFor string
+	nearCard
+}
+
+// forsNow are the "for"s of the rules in effect by the names the ledger
+// judges them under, when want; false when this server reads no rules of its
+// own, or hasn't yet, so that nothing is known of them.
+func (s *Server) forsNow(ctx context.Context, want bool) (map[string]time.Duration, bool, error) {
+	if !want || !s.replaying() {
+		return nil, false, nil
+	}
+	latest, ok, err := s.l.Latest(ctx)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	all, names, err := s.named(ctx, latest.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	out := map[string]time.Duration{}
+	for i, n := range names {
+		out[n] = all[i].For
+	}
+	return out, true, nil
+}
+
+// nearLooked says whether an incident's near misses were worked out: as it
+// was last written down, and with the ledger's firings past its end.
+func (s *Server) nearLooked(ctx context.Context, in ledger.Incident, unknown time.Duration) (bool, error) {
+	x, ok, err := s.nearSeen(ctx, ledger.Week(s.l.Day(in.Start)))
+	if err != nil || !ok || x.Failed != "" || x.Cursor < in.EndOr(unknown).Unix() {
+		return false, err
+	}
+	if x.Incidents == nil {
+		return in.Updated.Unix() <= x.Updated, nil
+	}
+	at, had := x.Incidents[in.ID]
+	return had && at == in.Updated.Unix(), nil
 }
 
 // nearMisses are the rules that nearly caught each incident, over the
@@ -2790,11 +2822,27 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 			return nil, err
 		}
 		nms = near[in.ID]
-		for _, nm := range nms {
+		waits, err := s.unfinished(ctx)
+		if err != nil {
+			return nil, err
+		}
+		fors, read, err := s.forsNow(ctx, len(nms) > 0)
+		if err != nil {
+			return nil, err
+		}
+		for i, nm := range nms {
 			x := nearText(lang(r), nm)
+			x.N = i
+			if now, ok := fors[nm.Rule]; read && !ok {
+				x.Gone = true
+			} else if read && nm.Value == nil && now <= nm.NewFor {
+				x.NowFor = verdict.Duration(now)
+			}
 			if nm.Value == nil {
 				x.NewFor = verdict.Duration(nm.NewFor)
 			}
+			x.nearCard = nearCardOf(lang(r), nm)
+			x.Waiting = waits[nm.Rule]
 			x.Team = o.teamOf(nm.Rule)
 			x.May = s.role(r) >= editor
 			if !x.May {
@@ -2812,6 +2860,13 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 		if b := caughtBarely(v.CaughtBy, kept[in.ID]); b != nil {
 			v.CaughtBarely, v.Barely = b, *b
 		}
+	}
+	v.Replaying = s.replaying()
+	if !in.End.IsZero() {
+		v.Long = verdict.Duration(in.End.Sub(in.Start))
+	}
+	if v.FirstRule != "" {
+		v.Since = sinceStart(lang(r), -v.lead)
 	}
 	v.MayPropose = s.role(r) >= editor
 	for _, id := range s.editsTeams(r) {
@@ -2831,6 +2886,9 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 	// for: not a window found from user impact that no one has confirmed.
 	v.Retro = v.Status == "missed" && in.Counts && len(v.Nearly) == 0 && (in.Origin != "impact" || in.State == "confirmed")
 	if v.Retro {
+		if v.Looked, err = s.nearLooked(ctx, in, t.o.UnknownLen); err != nil {
+			return nil, err
+		}
 		if v.Candidates, v.CandidatesMore, err = s.candidates(ctx, o, in, t.o.Match); err != nil {
 			return nil, err
 		}
@@ -4060,6 +4118,7 @@ var funcs = template.FuncMap{
 	"respLabel": func(kind string) string { return responseLabel[kind] },
 	// actionable is a rule's share of useful firings, as precision is shown.
 	"actionable": actionableText,
+	"wpct":       pctText,
 	// navOf is the sidebar of a page, as the menu or the sidebar draws it.
 	"navOf":      func(p page, kind string) navView { return navView{p, kind} },
 	"navEntry":   func(n navView, i navItem) navEntry { return navEntry{n.P, i} },

@@ -320,7 +320,13 @@ async function layers(lang) {
           if (over.size) out.push(`${d.className}: under ${[...over].slice(0, 3).join(', ')}`);
           d.open = false;
         }
-        const starts = new Set([...document.querySelectorAll('.instant:has(+ .instant) > ul, .instant + .instant > ul')].map((u) => Math.round(u.getBoundingClientRect().left)));
+        // Rows one under the other; two beside each other are one row.
+        const rows = new Map();
+        for (const u of document.querySelectorAll('.instant:has(+ .instant) > ul, .instant + .instant > ul')) {
+          const { left, top } = u.getBoundingClientRect();
+          rows.set(Math.round(top), Math.min(rows.get(Math.round(top)) ?? Infinity, Math.round(left)));
+        }
+        const starts = new Set(rows.values());
         if (starts.size > 1) out.push(`the quick filters start at ${[...starts].join(', ')}px`);
         return out;
       });

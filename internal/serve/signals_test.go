@@ -1770,7 +1770,7 @@ func TestSignalPages(t *testing.T) {
 		t.Errorf("the probe's windows alone:\n%s", body)
 	}
 	body = page("/incidents/impact-probe-20261102T0600Z")
-	for _, want := range []string{`<h2 id="signal">Impact signal</h2>`, "Found by <bdi>probe</bdi>: a window once a series returns something for <bdi>2m</bdi>, matched on <bdi>service</bdi>.",
+	for _, want := range []string{`<section id="signal"><h2 class="vh">Impact signal</h2>`, "Found by <bdi>probe</bdi>: a window once a series returns something for <bdi>2m</bdi>, matched on <bdi>service</bdi>.",
 		`impact-errors-20261102T0600Z</a> <bdi>errors</bdi>`, "caught by Errors", `name="together" value="1"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the probe's window's page has no %s", want)

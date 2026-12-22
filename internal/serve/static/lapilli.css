@@ -1095,36 +1095,34 @@ table.occ thead th { white-space: normal; font-size: var(--fs-xs); vertical-alig
 table.occ td.t { white-space: nowrap; }
 /* A column of words after the numbers' stands off from them. */
 table.occ :is(th, td).n + :is(th, td):not(.n) { padding-left: var(--sp-6); }
-table.timeline { table-layout: fixed; width: 100%; min-width: 43.5rem; }
-table.timeline th.tlr { width: 9rem; }
-table.timeline th.tld { width: 11rem; }
-@media (min-width: 1200px) { table.timeline th.tlr { width: 11rem; } table.timeline th.tld { width: 13rem; } }
-table.timeline th.tl, table.timeline td.tl { width: auto; min-width: 0; }
-table.timeline thead th.tl { padding-bottom: 0; }
-svg.tl-axis { display: block; width: 100%; height: auto; overflow: visible; }
-/* The axis is drawn 360 wide and never narrower than that on the screen (the
-   table's floor below, and the box it is in scrolls), so its words are
-   12 CSS px at least; from 1200 CSS px it has room for more, and they are
-   9.5 units. */
+/* When the rules fired (docs/design/lists.md): a panel whose plot column is
+   one axis. The bars are drawn in percents, so they keep their shape at any
+   width; the incident's span runs through every row unbroken. */
+.panel table.timeline { table-layout: fixed; }
+.panel table.timeline th.tlr { width: 16rem; }
+.panel table.timeline th[scope=row] { white-space: normal; overflow-wrap: anywhere; }
+.panel table.timeline th.act { width: 8rem; }
+.panel table.timeline :is(th, td).tl { padding: 0; }
+.panel table.timeline tbody tr { height: 60px; }
+.panel table.timeline td.tl { position: relative; border-top-color: transparent; }
+.panel table.timeline td.act { text-align: right; }
+.panel table.timeline tr.tl-noisy :is(th a, th .sub) { color: var(--dim); }
+.panel table.timeline tr.tl-noisy svg.tl :is(rect.caught, rect.nothing) { opacity: .55; }
+svg.tl-axis { display: block; width: 100%; height: 38px; overflow: visible; }
 svg.tl-axis text { font-size: 12px; fill: var(--viz-muted); font-variant-numeric: tabular-nums; }
-@media (min-width: 1200px) { svg.tl-axis text { font-size: 9.5px; } }
 svg.tl-axis text.mark { fill: var(--ink); font-weight: 600; }
-svg.tl-axis line.edge { stroke: var(--accent); stroke-width: 1.5; }
-svg.tl-axis line.tick, svg.tl line.tick { stroke: var(--viz-base); stroke-width: 1; }
-svg.tl line.tick { stroke: var(--viz-grid); }
-p.primary-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-table.timeline th[scope=row] { white-space: nowrap; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
-table.timeline .strip-ends { margin: 0; }
-svg.tl { display: block; width: 100%; height: auto; }
-svg.tl rect.span, svg.sym rect.span { fill: var(--accent-wash); }
-svg.tl line { stroke-width: 2; }
-svg.tl line.caught { stroke: var(--viz-caught); }
-svg.tl line.nothing, svg.tl line.excused { stroke: var(--viz-nothing); }
-svg.tl line.excused { stroke-dasharray: 2 2; }
-svg.tl circle.caught, svg.sym circle.caught { fill: var(--card); stroke: var(--viz-caught); stroke-width: 2; }
-svg.tl circle.nothing, svg.sym circle.nothing { fill: var(--viz-nothing); }
-svg.tl circle.excused, svg.sym circle.excused { fill: var(--card); stroke: var(--viz-nothing); stroke-width: 1.5; stroke-dasharray: 2 1.5; }
+svg.tl line.tick { stroke: var(--viz-grid); stroke-width: 1; }
+svg.tl { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+svg.tl text.bar-label { font-size: 12px; font-weight: 600; fill: var(--ink); }
+rect.span { fill: var(--accent-wash); }
+rect.run { fill: var(--viz-caught); }
+rect.run.noisy { fill: var(--warn-line); }
+rect.ghost { fill: none; stroke: var(--bad-line); stroke-width: 2; stroke-dasharray: 5 3; }
+svg.tl rect.caught, svg.sym rect.caught { fill: var(--viz-caught); }
+svg.tl rect.nothing, svg.sym rect.nothing { fill: var(--viz-nothing); }
+svg.tl rect.excused, svg.sym rect.excused { fill: var(--card); stroke: var(--viz-nothing); stroke-width: 1.5; stroke-dasharray: 2 1.5; }
 svg.tl path.near, svg.sym path.near { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+a.mini { display: inline-block; min-height: 24px; font-size: var(--fs-xs); line-height: 24px; }
 
 /* A rule's page: its name and badges, what can be done, the facts of it and
    what to check; five numbers over the period, each with a definition to
@@ -1165,6 +1163,11 @@ details.def p { margin: var(--sp-1) 0 var(--sp-1); font-size: var(--fs-s); color
 figure.strip { margin: 0 0 var(--sp-5); background: var(--card); border: 1px solid var(--line); }
 figure.strip figcaption { font-size: var(--fs-s); color: var(--dim); margin-bottom: var(--sp-2); }
 svg.strip { display: block; width: 100%; height: auto; }
+/* The chart by the hour keeps its height whatever the width, and a bar is
+   never wider than 48 px: its width follows from that height, 3 px a unit,
+   and the page narrows it. */
+svg.strip.by-hour { width: auto; max-width: 100%; height: 140px; }
+svg.strip.by-hour * { vector-effect: non-scaling-stroke; }
 /* Alert history's hour chart: a scale, and the hours not yet come drawn
    apart from quiet ones (design review, monitoring pages). */
 svg.strip line.scale { stroke: var(--viz-grid); stroke-width: 1; }
@@ -1174,6 +1177,7 @@ svg.strip rect.future, svg.sym rect.future { fill: none; stroke: var(--viz-base)
 .hours-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-1); }
 .hours-scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; padding-block: 0 0; font-size: var(--fs-xs); line-height: 1; color: var(--viz-muted); font-variant-numeric: tabular-nums; }
 .hours-chart > p.strip-ends { grid-column: 2; }
+.hours-chart:has(svg.by-hour) { grid-template-columns: auto minmax(0, max-content); }
 td.rule.firing-rule bdi, th.rule.firing-rule bdi { overflow-wrap: break-word; }
 svg.strip rect.caught, svg.sym rect.caught { fill: var(--viz-caught); }
 svg.strip circle.hole, svg.sym circle.hole { fill: var(--card); }
@@ -1637,11 +1641,11 @@ svg.spark, svg.tile-spark { overflow: visible; } /* what grows isn't cut at the 
       figure.card:has(.legend li:hover .quiet) svg.chart :is(path, rect, circle, line):not(.quiet, .grid, .base, .hit),
       figure.card:has(.legend li:hover .partial) svg.chart :is(path, rect, circle, line):not(.partial, .grid, .base, .hit),
       figure.card:has(.legend li:hover .noisy) svg.chart :is(path, rect, circle, line):not(.noisy, .grid, .base, .hit),
-      section.timeline:has(.legend li:hover .caught) svg.tl :is(line, circle, path):not(.caught, .tick),
-      section.timeline:has(.legend li:hover .nothing) svg.tl :is(line, circle, path):not(.nothing, .tick),
-      section.timeline:has(.legend li:hover .excused) svg.tl :is(line, circle, path):not(.excused, .tick),
-      section.timeline:has(.legend li:hover .near) svg.tl :is(line, circle, path):not(.near, .tick),
-      section.timeline:has(.legend li:hover .span) svg.tl :is(line, circle, path):not(.tick) { opacity: .3; }
+      section.timeline:has(.legend li:hover .caught) svg.tl :is(rect, path):not(.caught, .tick),
+      section.timeline:has(.legend li:hover .nothing) svg.tl :is(rect, path):not(.nothing, .tick),
+      section.timeline:has(.legend li:hover .excused) svg.tl :is(rect, path):not(.excused, .tick),
+      section.timeline:has(.legend li:hover .near) svg.tl :is(rect, path):not(.near, .tick),
+      section.timeline:has(.legend li:hover .span) svg.tl :is(rect, path):not(.tick) { opacity: .3; }
     }
   }
 }
@@ -1663,10 +1667,10 @@ svg.spark, svg.tile-spark { overflow: visible; } /* what grows isn't cut at the 
     transition: background-size var(--dur-2) var(--ease);
   }
   svg g.mk, svg.tl > g,
-  svg.strip :is(rect, path, circle), svg.chart :is(path, rect, circle, line), svg.tl :is(line, circle, path) { transition: opacity var(--dur-2) var(--ease); }
-  svg.chart > g > path, svg.tl > g > :is(line, circle, path), svg.chart circle.pt, g.mk > g.in { transform-box: fill-box; transform-origin: center; }
+  svg.strip :is(rect, path, circle), svg.chart :is(path, rect, circle, line), svg.tl :is(rect, path) { transition: opacity var(--dur-2) var(--ease); }
+  svg.chart > g > path, svg.tl > g > rect, svg.chart circle.pt, g.mk > g.in { transform-box: fill-box; transform-origin: center; }
   svg.chart > g > path { transform-origin: 50% 100%; transition: opacity var(--dur-2) var(--ease), scale var(--dur-2) var(--spring); }
-  svg.tl > g > :is(line, circle, path), svg.chart circle.pt { transition: opacity var(--dur-2) var(--ease), scale var(--dur-2) var(--spring); }
+  svg.tl > g > rect, svg.chart circle.pt { transition: opacity var(--dur-2) var(--ease), scale var(--dur-2) var(--spring); }
   g.mk > g.in { transform-origin: 50% 100%; transition: scale var(--dur-2) var(--spring); }
   table.heat td.hc { transition: scale var(--dur-2) var(--spring); }
   .tile, .linkcards > .card {
@@ -1693,9 +1697,7 @@ svg.spark, svg.tile-spark { overflow: visible; } /* what grows isn't cut at the 
     svg.chart > g:hover > path:not(.deploy) { scale: 1.12 1; }
     svg.chart circle.pt:hover { scale: 1.3; }
     /* A firing's stone swells and its line thickens. */
-    svg.tl > g:hover > circle { scale: 1.4; }
-    svg.tl > g:hover > path.near { scale: 1.3; }
-    svg.tl > g:hover > line { scale: 1 1.7; }
+    svg.tl > g:hover > rect:not(.ghost) { scale: 1 1.3; }
     /* A heat map's cell swells over its neighbours (it keeps its shade). */
     table.heat td.hc:hover { scale: 1.2; }
   }
@@ -2046,6 +2048,180 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
     --edge-ok: #8fbaf0; --edge-warn: #e6b450; --edge-bad: #ffb3a8; --edge-unk: #bdbbb4;
   }
 }
+/* Lists that are read at a glance (docs/design/lists.md): a panel is a card
+   whose table has fixed columns, rows with air, and a quiet header. It stays
+   a table at every width: a phone hides columns, and their copies in the
+   name's cell are shown. */
+div.panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-1); margin: 0 0 var(--sp-6); overflow: hidden; }
+div.panel.scroll { overflow-x: auto; }
+.panel table { width: 100%; margin: 0; }
+.panel table.list { table-layout: fixed; }
+.panel table.rules-table { table-layout: auto; }
+.panel table.rules-table svg.trend { min-width: 4.25rem; }
+.panel table.rules-table th.rule { min-width: 13rem; }
+.panel table.rules-table a.do { min-width: 6.5rem; padding-inline: .5rem; }
+.panel table.rules-table :is(th, td).n { padding-inline: .15rem; }
+.panel table.rules-table .meter b { min-width: 0; }
+.panel table :is(th, td) { padding: .5rem .6rem; border: 0; vertical-align: middle; text-align: left; }
+.panel table :is(th, td).n { text-align: right; }
+.panel table thead td { border-bottom: 1px solid var(--line); }
+.panel table thead th { font-size: var(--fs-xs); font-weight: 400; color: var(--dim); border-bottom: 1px solid var(--line); white-space: normal; }
+.panel table tbody tr + tr > * { border-top: 1px solid var(--line); }
+.panel table.list tbody tr { height: 60px; }
+.panel table tbody tr:hover > * { background: var(--accent-soft); }
+.panel table tbody tr:hover > :is(th, td).rule { background: var(--accent-soft); }
+.panel table.list th.rule, .panel table.list th.id { position: static; min-width: 0; max-width: none; box-shadow: none; background: transparent; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.panel table.list th.rule > a, .panel table.list th.id > a, .panel table.timeline th > a { color: var(--ink); font-weight: 600; font-size: .9375rem; text-decoration: none; overflow-wrap: anywhere; }
+.panel table :is(th > a):is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.panel .sub .badges + .row-more:not([open]) { margin-left: var(--sp-2); }
+.panel .sub .row-more > summary { min-height: 1.5rem; }
+.panel .sub { display: block; margin-top: 2px; font-size: .8125rem; font-weight: 400; color: var(--dim); line-height: 1.5; }
+.panel th .sub > span:not(.badges) + span:not(.badges)::before { content: "· "; content: "· " / ""; }
+.panel table .go { width: 2rem; padding-inline: 0; text-align: center; color: var(--dim); font-size: var(--fs-l); }
+.panel table.rules-list th.rule { width: 30%; }
+.panel table.rules-list th.trend-col { width: 14.75rem; }
+.panel table.rules-list th.fired { width: 6rem; }
+.panel table.rules-list th.prec { width: 11rem; }
+.panel table.rules-list .pick { width: 3rem; padding-left: 1rem; }
+.panel table.list td.fired { font-size: var(--fs-l); font-weight: 600; }
+.panel table.list th.fired { text-align: right; }
+.narrow-only { display: none; }
+
+h2.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem var(--sp-2); margin: var(--sp-5) 0 var(--sp-2); font-size: 1.0625rem; }
+.group-head .sign { color: var(--s); }
+.group-head .count-n { color: var(--dim); font-weight: 500; }
+.group-head .group-means { font-size: var(--fs-s); font-weight: 400; color: var(--dim); letter-spacing: 0; }
+
+.head h1.say:has(.mark) { color: var(--ink); }
+.head h1.say .mark { color: var(--k); }
+
+.listbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0; }
+.listbar > * { min-width: 0; max-width: 100%; }
+.listbar > .toolbar, .listbar > .pills { margin: 0; }
+.listbar > .pills { flex: 1 1 auto; align-items: center; }
+.listbar:has(> .pills > details[open]) > .pills { flex-basis: 100%; }
+.listbar > .actions { margin: 0 0 0 auto; }
+.listbar .instant .bar-k { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pills > a.pill-link { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 var(--sp-3); border: 1px solid var(--line-ui); border-radius: var(--r-pill); color: var(--dim); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }
+.pills > a.pill-link:hover { background: var(--panel); color: var(--ink); }
+
+/* The 12 weeks of a rule, on its own scale. What a phone draws again is a
+   copy, which only class names and inherited properties reach. */
+svg.trend { display: block; width: 212px; max-width: 100%; height: 37px; overflow: visible; }
+rect.t-base { fill: var(--viz-base); }
+rect.t-yes, rect.t-no, rect.t-unjudged { rx: 2.5px; }
+rect.t-yes { fill: var(--viz-caught); }
+rect.t-no { fill: color-mix(in srgb, var(--viz-nothing) 42%, var(--card)); }
+rect.t-no.now { fill: var(--t-no, var(--viz-nothing)); }
+rect.t-unjudged { fill: var(--viz-unjudged); stroke: var(--viz-nothing); stroke-width: 1; }
+rect.t-yes:not(.now) { opacity: .5; }
+.panel tr.noisy { --t-no: var(--warn-line); }
+
+.meter { display: flex; align-items: center; gap: var(--sp-3); }
+.meter b { min-width: 2.8em; font-weight: 600; }
+svg.gauge { flex: 1; min-width: 0; height: 6px; }
+svg.gauge rect.track { fill: var(--panel); }
+svg.gauge rect.fill { fill: var(--viz-caught); }
+.meter.low svg.gauge rect.fill { fill: var(--warn-line); }
+
+a.do { display: inline-flex; flex-direction: column; max-width: 100%; padding: .3rem .85rem; border-radius: 10px; background: var(--accent-wash); color: var(--ink); text-decoration: none; line-height: 1.4; }
+a.do + a.do { margin-top: var(--sp-1); }
+a.do b { font-weight: 600; }
+a.do span { font-size: var(--fs-xs); }
+a.do span.safe { color: var(--ink); }
+a.do.wait { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+a.do:hover { box-shadow: var(--shadow-2); }
+
+.list-sum { margin: 0 0 var(--sp-4); font-size: var(--fs-s); color: var(--dim); }
+.list-sum > p > span { display: inline-block; margin-right: var(--sp-3); white-space: nowrap; }
+.list-sum b { color: var(--ink); font-weight: 600; }
+
+/* The incidents list: a state, the incident, when an alert came, the first
+   alert. */
+.panel table.inc-list th.state { width: 4.25rem; }
+.panel table.inc-list th.what { width: 30%; }
+.panel table.inc-list th.first { width: 25%; }
+.panel table.inc-list th.go { width: 2rem; }
+.panel table.inc-list :is(th, td).state { padding-left: 1.1rem; }
+.panel table.inc-list :is(th, td).when { padding: 0; }
+.panel table.inc-list :is(th, td).first { padding-left: 1.5rem; }
+.sq { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--k-wash); color: var(--k); font-weight: 700; font-size: 1.1rem; }
+.first > b, .first-copy > b { font-weight: 600; font-size: 1.0625rem; color: var(--k); }
+.panel table.inc-list td.when { position: relative; }
+svg.when { position: absolute; inset: 0; height: 100%; }
+svg.when, svg.when-copy, svg.when-axis { width: 100%; }
+svg.when-axis { display: block; overflow: visible; }
+svg.when-axis text { font-size: 12px; fill: var(--dim); }
+
+/* An incident's one card. */
+section.card.verdict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, auto); gap: var(--sp-3) var(--sp-6); margin: var(--sp-4) 0 var(--sp-5); box-shadow: var(--shadow-1), inset 4px 0 0 var(--k-line); padding-left: calc(var(--sp-5) + 4px); border-color: var(--line); border-radius: 14px; }
+.verdict h2 { margin: 0; font-size: var(--fs-s); font-weight: 600; color: var(--dim); letter-spacing: 0; }
+.verdict .v-change { margin: var(--sp-2) 0 0; font-size: var(--fs-l); font-weight: 600; line-height: var(--lh-l); overflow-wrap: anywhere; }
+.verdict .v-body > :first-child { margin-top: 0; }
+.verdict .v-body p { margin: var(--sp-1) 0; }
+.verdict .v-do { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.verdict .v-do:empty { display: none; }
+.verdict .v-do form { margin: 0; }
+.verdict .v-more { grid-column: 1 / -1; }
+.verdict li > .v-do { flex-direction: row; flex-wrap: wrap; margin-top: var(--sp-1); }
+.verdict pre { max-width: 100%; overflow-x: auto; }
+.heap i.new .st { outline: 2px solid var(--warn-line); outline-offset: 1px; }
+a.text-link { display: inline-flex; align-items: center; min-height: 24px; font-size: var(--fs-s); }
+section.decide { margin: 0 0 var(--sp-5); }
+section.card.timeline { padding: 0; border: 0; background: none; box-shadow: none; }
+h2.layer { font-size: 1.0625rem; margin: var(--sp-6) 0 var(--sp-2); }
+div.panel.folds > details { padding: 0 var(--sp-4); margin: 0; }
+div.panel.folds > details + details { border-top: 1px solid var(--line); }
+div.panel.folds > details > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+div.panel.folds > details > summary::before { content: "▸"; content: "▸" / ""; margin-right: var(--sp-2); color: var(--dim); }
+div.panel.folds > details[open] > summary::before { content: "▾"; content: "▾" / ""; }
+div.panel.folds > details > :last-child { margin-bottom: var(--sp-4); }
+div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  g.mk > g.in > rect:not(.t-base) { animation: rise .32s var(--ease) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
+  g.mk.w1 > g.in > rect { animation-delay: 10ms; } g.mk.w2 > g.in > rect { animation-delay: 20ms; } g.mk.w3 > g.in > rect { animation-delay: 30ms; }
+  g.mk.w4 > g.in > rect { animation-delay: 40ms; } g.mk.w5 > g.in > rect { animation-delay: 50ms; } g.mk.w6 > g.in > rect { animation-delay: 60ms; }
+  g.mk.w7 > g.in > rect { animation-delay: 70ms; } g.mk.w8 > g.in > rect { animation-delay: 80ms; } g.mk.w9 > g.in > rect { animation-delay: 90ms; }
+  g.mk.w10 > g.in > rect { animation-delay: 100ms; } g.mk.w11 > g.in > rect { animation-delay: 110ms; }
+  rect.run { animation: run .36s var(--ease) backwards; transform-box: fill-box; transform-origin: 0 50%; }
+  @keyframes rise { from { transform: scaleY(0); } }
+  @keyframes run { from { transform: scaleX(0); } }
+}
+
+@media (max-width: 1199.98px) {
+  .panel table.rules-list th.trend-col { width: 9.5rem; }
+  .panel table.rules-list th.prec { width: 5.5rem; }
+  .panel table.rules-list svg.gauge { display: none; }
+  .panel table.rules-list th.fired { width: 4.5rem; }
+  section.card.verdict { grid-template-columns: minmax(0, 1fr); }
+  section.card.verdict .v-do { flex-direction: row; flex-wrap: wrap; align-items: center; }
+}
+@media (max-width: 760px) {
+  .listbar > .toolbar { flex: 1 1 100%; }
+  .group-head .group-means { display: none; }
+  .panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go), .panel table.inc-list :is(th, td):is(.when, .first, .go) { display: none; }
+  .panel table.rules-list th.rule, .panel table.inc-list th.what { width: auto; }
+  .panel table.rules-list th.fired { width: 4rem; }
+  .panel table :is(th, td) { padding: .6rem .4rem; }
+  .panel table.rules-list .pick { width: 2.4rem; padding-left: .7rem; }
+  .panel table.inc-list th.state { width: 3.4rem; }
+  .panel table.inc-list :is(th, td).state { padding-left: .7rem; vertical-align: top; }
+  .panel table.list tbody td { vertical-align: top; }
+  .narrow-only { display: block; margin-top: var(--sp-2); }
+  .narrow-only .trend-copy { display: inline-block; vertical-align: middle; width: 60%; max-width: 212px; height: 32px; }
+  .prec-copy { display: inline-block; margin-left: var(--sp-2); font-size: .8125rem; color: var(--dim); }
+  .prec-copy b { color: var(--ink); }
+  .next-copy { margin-top: var(--sp-2); }
+  svg.when-copy { display: block; border-radius: 8px; background: var(--panel); }
+  .first-copy { margin-top: var(--sp-1); }
+  .panel table.timeline th.tlr { width: 46%; }
+  .panel table.timeline th.act { width: 0; }
+  .panel table.timeline :is(th, td).act { display: none; }
+  .panel table.timeline th[scope=row] { padding-inline: .7rem .4rem; }
+  svg.tl-axis text.t { display: none; }
+}
+
 /* The page leads with the sentence; the board's own is smaller. */
 .board-card { margin: var(--sp-1) 0 var(--sp-10); }
 .board-say { margin: var(--sp-2) 0 0; font-size: var(--fs-l); line-height: var(--lh-l); font-weight: 600; text-wrap: balance; }

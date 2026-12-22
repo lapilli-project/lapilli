@@ -60,6 +60,16 @@ type ruleRow struct {
 	// ledger hasn't them.
 	labels     map[string]string
 	sev, group string
+	// N is its place on the page, for what a phone draws of it again; Bars,
+	// its 12 weeks; Gauge, its precision as a width of 100; Next, what to do
+	// about it; NoPerf, that its group says its state.
+	N     int
+	Bars  []trendBar
+	Gauge int
+	// Judged says some of its firings were judged, so that it has a gauge.
+	Judged bool
+	Next   []ruleNext
+	NoPerf bool
 }
 
 // facetOption is a value of a facet: Label a text to translate, or, Raw,
@@ -106,6 +116,12 @@ type rulesList struct {
 	// QuietOlder says some of those fired before the weeks shown.
 	Rows  []ruleRow
 	Quiet []ruleRow
+	// Finding is the heading; Groups, Rows as their sections; AllCols says
+	// every column is shown, and ColsHref is the page with the others.
+	Finding  finding
+	Groups   []ruleGroup
+	AllCols  bool
+	ColsHref string
 	// QuietSince is the day the rules replayed from, when it is later than
 	// the weeks shown begin: they are said not to have fired since it, not in
 	// twelve weeks.
@@ -133,18 +149,12 @@ type rulesList struct {
 	// refired, deploys and actionable columns).
 	SortLinks []sortLink
 	Heads     map[string]sortHead
-	// SparkMost is the most firings any rule shown has in a week: the
-	// 12-week bars share that scale.
-	SparkMost int
 	// Hidden are the form's context: team, weeks, sort, and the week
 	// asked for. Clear is the same page without a filter but the team and
 	// the weeks.
 	Hidden []field
 	Clear  string
 	Active bool
-	// SevCol is whether the table has a Severity column: some rule shown
-	// has one.
-	SevCol bool
 	Empty  *emptyView
 	// Teamless is, where no team is kept, how many the labels suggest.
 	Teamless *teamless
@@ -163,27 +173,6 @@ type rulesList struct {
 	// team, most of whose firings in the last digest's week came from what
 	// it owns.
 	FiredOn []firedOnView
-}
-
-// Cols are how many columns the list has after the one to pick a rule
-// by: what the line of notes under a row spans. Eleven, and a column each
-// for the firings not judged, those during deploys and the actionable share,
-// when shown.
-func (v rulesList) Cols() int {
-	n := 11 // rule, team, severity, fired, episodes, ○, ●, precision, refired, incidents, 12 weeks
-	if !v.SevCol {
-		n--
-	}
-	if v.Sum.Unjudged > 0 {
-		n++
-	}
-	if v.Deploys {
-		n++
-	}
-	if v.Responding {
-		n++
-	}
-	return n
 }
 
 // ruleSum is the rules shown, all told: the overview's tiles link to the
@@ -325,6 +314,8 @@ type rulesAsk struct {
 	// the one a link without page= goes to, so that every link that changes
 	// what the list is (a filter, an order, the weeks) starts at it.
 	page int
+	// cols says every column is asked for (cols=all).
+	cols bool
 }
 
 // rulesPerPage is how many rules a page of the list shows: the most one
@@ -346,6 +337,9 @@ func (a rulesAsk) url() string {
 	}
 	if a.sort != "" {
 		q.Set("sort", a.sort)
+	}
+	if a.cols {
+		q.Set("cols", "all")
 	}
 	if a.week != "" {
 		q.Set("week", a.week)
@@ -602,7 +596,8 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 			spell[l] = append(spell[l], sev)
 		}
 	}
-	a := rulesAsk{c: c, sort: v.Sort, picks: picks{}, week: v.Week}
+	a := rulesAsk{c: c, sort: v.Sort, picks: picks{}, week: v.Week, cols: asked.Get("cols") == "all"}
+	v.AllCols = a.cols || slices.Contains(extraSorts, strings.TrimPrefix(v.Sort, "-"))
 	a.during, a.outside = markedAsked(asked)
 	for _, f := range facetsOf {
 		for _, x := range asked[f.param] {
@@ -690,6 +685,16 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 			v.QuietSince = from.In(s.cfg.Loc).Format("2006-01-02")
 		}
 	}
+	v.Finding = rulesFinding(lang(r), all, v.NoRecord, v.TeamNoRules)
+	// In the order with none chosen, by state, then as they are: the
+	// noisiest first. Before the list is cut into pages.
+	states := map[string]int{}
+	for _, row := range v.Rows {
+		states[stateOf(row)]++
+	}
+	if v.Sort == "" {
+		slices.SortStableFunc(v.Rows, func(x, y ruleRow) int { return stateRank(stateOf(x)) - stateRank(stateOf(y)) })
+	}
 	v.Shown = len(v.Rows)
 	v.Sum.EpisodesCounted = true
 	// How each row's team was found, under its name (docs/design/ui.md,
@@ -705,9 +710,6 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 				}
 			}
 		}
-	}
-	for _, row := range v.Rows {
-		v.SevCol = v.SevCol || row.Severity != ""
 	}
 	for _, row := range v.Rows {
 		x := &v.Sum
@@ -871,13 +873,8 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		if k != "name" && k != "precision" && k != "actionable" {
 			first = "descending"
 		}
-		cur := v.Sort
-		if cur == "" && k == "nothing" {
-			// With none chosen the list is the noisiest first: the firings
-			// that caught nothing, the most first.
-			cur = "nothing"
-		}
-		switch cur {
+		// With none chosen the list is by state, which no column says.
+		switch v.Sort {
 		case k:
 			b.sort, h.Dir = "-"+k, first
 		case "-" + k:
@@ -902,12 +899,29 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		v.Chips = append(v.Chips, chip{Group: g, Value: sortLabels[key], Href: b.url()})
 	}
 	v.Clear = c.Link("/rules")
+	if a.cols {
+		b := rulesAsk{c: c, cols: true}
+		v.Clear = b.url()
+	}
+	{
+		// The other columns, keeping the filters, the order and the page;
+		// an order by one of them is given up with them.
+		b := a
+		b.cols = !v.AllCols
+		if v.AllCols && slices.Contains(extraSorts, strings.TrimPrefix(v.Sort, "-")) {
+			b.sort, b.page = "", 0
+		}
+		v.ColsHref = b.url()
+	}
 	v.Hidden = c.hidden()
 	if v.Sort != "" {
 		v.Hidden = append(v.Hidden, field{"sort", v.Sort})
 	}
 	if a.week != "" {
 		v.Hidden = append(v.Hidden, field{"week", a.week}) // its chip takes it away
+	}
+	if a.cols {
+		v.Hidden = append(v.Hidden, field{"cols", "all"})
 	}
 	// A marked window picked when the form has no choice of them to say it.
 	if len(v.Kinds) == 0 {
@@ -926,15 +940,9 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 			}
 		}
 	}
-	// The bars on one scale: the busiest week of any rule listed, on every
-	// page of it. The page is cut from the order asked for, after the sums
-	// and the columns, which are of every rule listed, so that a page's
-	// numbers and columns are what the list's are.
-	var bars [][]spark
-	for _, row := range v.Rows {
-		bars = append(bars, row.Spark)
-	}
-	v.SparkMost = sparkMost(bars...)
+	// The page is cut from the order asked for, after the sums and the
+	// columns, which are of every rule listed, so that a page's numbers and
+	// columns are what the list's are.
 	v.Page, v.Pages = 1, (len(v.Rows)+rulesPerPage-1)/rulesPerPage
 	if n, err := strconv.Atoi(asked.Get("page")); err == nil && n > 1 {
 		v.Page = min(n, v.Pages)
@@ -963,11 +971,25 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		}
 		v.Rows[i].Chips, v.Rows[i].More = a.chipsOf(ls)
 	}
-	if v.SparkMost > 0 {
-		for i := range v.Rows {
-			v.Rows[i].Spark = slices.Clone(v.Rows[i].Spark) // the rule's own, drawn on its own scale, as the API has it, is left as it is
-			rescale(v.Rows[i].Spark, v.SparkMost)
+	waits, err := s.unfinished(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range v.Rows {
+		row := &v.Rows[i]
+		row.N, row.NoPerf = i, v.Sort == ""
+		row.Bars = trendOf(row.Spark, v.Weeks)
+		row.Next = nextSteps(row.ruleLine, waits[row.Name])
+		if judged := row.Firings - row.Unjudged; judged > 0 {
+			row.Judged = true
+			if row.White > 0 {
+				row.Gauge = max(2, row.White*100/judged)
+			}
 		}
+	}
+	v.Groups = []ruleGroup{{Rows: v.Rows}}
+	if v.Sort == "" {
+		v.Groups = groupRules(v.Rows, states)
 	}
 	allTeams := a
 	allTeams.c.Team, allTeams.c.TeamSet, allTeams.page = "", true, 0

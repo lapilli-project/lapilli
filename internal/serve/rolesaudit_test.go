@@ -289,18 +289,18 @@ func TestMissedIncidentRetro(t *testing.T) {
 		}
 	}
 	h := s.Handler()
-	propose := `href="/rules/SearchErrors?for=3m&amp;incident=INC-110&amp;tab=proposals#propose">Propose &#34;for&#34; 3m on SearchErrors</a>`
-	task := `href="/tasks?incident=INC-110&amp;kind=tune&amp;rule=SearchErrors&amp;team=search&amp;title=Make&#43;SearchErrors&#43;catch&#43;INC-110#add">Add a task: make SearchErrors catch it</a>`
+	propose := `<input type="hidden" name="from" value="near miss"><input type="hidden" name="incident" value="INC-110"><input type="hidden" name="for" value="3m"><button>Propose it<span class="vh">: <bdi>SearchErrors</bdi></span></button>`
+	task := `href="/tasks?incident=INC-110&amp;kind=tune&amp;rule=SearchErrors&amp;team=search&amp;title=Make&#43;SearchErrors&#43;catch&#43;INC-110#add">Make a task<span class="vh">: make SearchErrors catch INC-110</span></a>`
 	for _, who := range []string{"boss@example.com", "sam@example.com"} {
 		_, body := getAs(t, h, "/incidents/INC-110", who)
 		if !strings.Contains(body, propose) || !strings.Contains(body, task) {
-			t.Errorf("%s: the missed incident doesn't offer to propose the for, or a task of the rule's team:\n%s", who, between(body, `class="primary-next"`, "</p>"))
+			t.Errorf("%s: the missed incident doesn't offer to propose the for, or a task of the rule's team:\n%s", who, between(body, `class="v-do"`, "</div>"))
 		}
 	}
 	for _, who := range []string{"pia@example.com", "vi@example.com"} {
 		_, body := getAs(t, h, "/incidents/INC-110", who)
-		if strings.Contains(body, propose) || !strings.Contains(body, `disabled aria-describedby="near-why">Propose a change`) {
-			t.Errorf("%s: proposing a change to another team's rule isn't disabled:\n%s", who, between(body, `class="primary-next"`, "</p>"))
+		if strings.Contains(body, propose) || !strings.Contains(body, `disabled aria-describedby="near-why-0">Propose it`) {
+			t.Errorf("%s: proposing a change to another team's rule isn't disabled:\n%s", who, between(body, `class="v-do"`, "</div>"))
 		}
 	}
 	// The link goes where the form is begun, and keeps the incident.
