@@ -281,7 +281,7 @@ first, so that Enter in a field writes nothing. */}}
 {{with .Fresh}}<div class="notice status-ok" role="status" id="notice" tabindex="-1" autofocus><p><span class="sign" aria-hidden="true">✓</span> {{t "Token made for %s. Copy it now: it is shown this once, and Lapilli keeps only its last four characters." .Account}}</p>
 <p><code class="secret" id="fresh-token">{{.Token}}</code></p>
 <p>{{t "Send it in this header:"}} <code class="secret">{{.Header}}</code></p></div>{{end}}
-<div class="scroll"><table>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Service accounts"}}"><table>
 <thead><tr><th scope="col">{{t "Name"}}</th><th scope="col">{{t "Role"}}</th><th scope="col">{{t "Ends"}}</th><th scope="col">{{t "Made by"}}</th><td></td></tr></thead>
 <tbody>{{range .Services}}<tr><td><code>{{.Name}}</code></td><td>{{if eq .Role "viewer"}}{{t "viewer"}}{{else if .TeamID}}{{t "editor of %s" .Team}}{{else}}{{t "editor of every team"}}{{end}}</td>
   <td>{{template "ends" (endOf $loc .Expires .Ended)}}</td>
@@ -290,7 +290,7 @@ first, so that Enter in a field writes nothing. */}}
 {{else}}<tr><td colspan="5" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{range .Services}}<h3 id="tokens-{{.ID}}">{{t "Tokens"}}: <code>{{.Name}}</code></h3>
-<div class="scroll"><table>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Tokens"}}: {{.Name}}"><table>
 <thead><tr><th scope="col">{{t "Token"}}</th><th scope="col">{{t "Made by"}}</th><th scope="col">{{t "Ends"}}</th><th scope="col">{{t "Last used"}}</th><td></td></tr></thead>
 <tbody>{{range .Tokens}}<tr><td><code>…{{.Hint}}</code></td><td>{{template "who" .By}}, {{at $loc .Created}}</td>
   <td>{{if .Back}}<span class="quiet">{{t "taken back %s" (at $loc .Revoked)}}</span>{{else}}{{template "ends" (endOf $loc .Expires .Ended)}}{{end}}</td>
@@ -328,7 +328,7 @@ first, so that Enter in a field writes nothing. */}}
 <p class="quiet"><a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#who-may-change-what" rel="noopener noreferrer">{{t "Who may change what, in the docs"}}</a></p>
 <h2>{{t "Given here"}}</h2>
 {{if .Declared}}<p{{if .Kept}} id="declared-why" class="why"{{else}} class="quiet"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
-<div class="scroll"><table>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Given here"}}"><table>
 <thead><tr><th scope="col">{{t "Who"}}</th><th scope="col">{{t "Role"}}</th><th scope="col">{{t "Ends"}}</th><th scope="col">{{t "Given by"}}</th><td></td></tr></thead>
 <tbody>{{range .Lines}}<tr><td><code>{{.Who}}</code>{{if .Declared}} {{template "declared"}}{{end}}</td><td>{{if .TeamID}}{{t "editor of %s" .Team}}{{else}}{{t "editor of every team"}}{{end}}</td>
   <td>{{template "ends" (endOf $loc .Expires .Ended)}}</td>

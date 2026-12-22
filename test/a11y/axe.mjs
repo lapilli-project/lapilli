@@ -33,8 +33,10 @@ const found = []; // one per rule, page, language and scheme
 // measured open, and wholly: what is still unfolding is cut short, and its
 // controls measure less than they are.
 const openMore = (page) => page.evaluate(() => {
+  const still = new CSSStyleSheet();
+  still.replaceSync('details::details-content { transition: none !important; }');
+  document.adoptedStyleSheets.push(still);
   document.querySelectorAll('.deeper > details').forEach((d) => { d.open = true; });
-  document.getAnimations().filter((a) => a.effect?.pseudoElement === '::details-content').forEach((a) => a.finish());
 });
 
 async function check(lang, scheme) {
