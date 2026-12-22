@@ -399,7 +399,7 @@ func (p *run) readAlarms(ctx context.Context, src, raw string) ([]rules.Rule, er
 		return nil, err
 	}
 	a.Warn = func(string) {}
-	kind := map[string]string{source.AlarmsAWS: "aws", source.AlarmsAzure: "azure", source.AlarmsGoogle: "google", source.AlarmsOCI: "oci"}[a.Kind]
+	kind := source.AlarmsCredentials(a.Kind)
 	each, cancel := context.WithTimeout(ctx, eachTime)
 	defer cancel()
 	if a.Reads.Sign, err = cloud.Request(each, kind, a.URL, ""); err != nil {

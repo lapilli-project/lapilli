@@ -3556,7 +3556,7 @@ var newAlarms = func(ctx context.Context, at alarmsFlag) (*source.Alarms, error)
 	if a.Kind == source.AlarmsNewRelic {
 		return a, nil
 	}
-	kind := map[string]string{source.AlarmsAWS: "aws", source.AlarmsAzure: "azure", source.AlarmsGoogle: "google", source.AlarmsOCI: "oci"}[a.Kind]
+	kind := source.AlarmsCredentials(a.Kind)
 	if a.Reads.Sign, err = cloud.Request(ctx, kind, a.URL, ""); err != nil {
 		return nil, fmt.Errorf("--alarms %s: %w", a.Source, err)
 	}
