@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/signin"
 )
 
@@ -774,6 +775,10 @@ func issuerWhy(u string) string {
 // here sent there.
 func defaultAudience(aud, issuer string) string {
 	a := strings.ToLower(strings.TrimSpace(aud))
+	// The host of an audience that is a URL, or a bare host's name.
+	host := strings.TrimPrefix(strings.TrimPrefix(a, "https://"), "http://")
+	host, _, _ = strings.Cut(host, "/")
+	host, _, _ = strings.Cut(host, ":")
 	switch {
 	case a == "https://github.com" || strings.HasPrefix(a, "https://github.com/"):
 		return "GitHub's default, its repository owner's URL"
@@ -785,7 +790,7 @@ func defaultAudience(aud, issuer string) string {
 		return "Buildkite's default, its organization's URL"
 	case a == "sigstore":
 		return "sigstore's"
-	case a == "sts.amazonaws.com" || strings.HasSuffix(a, ".amazonaws.com"):
+	case cloud.UnderAWS(host) || cloud.UnderAWS(a):
 		return "the audience AWS STS takes"
 	case a == "api://azureadtokenexchange":
 		return "the audience Microsoft Entra's token exchange takes"

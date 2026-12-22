@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/report"
@@ -1892,13 +1893,13 @@ func badChangesIn(in []string, f *verdictFlags) string {
 }
 
 // iamRole is an IAM role's ARN, in any partition.
-var iamRole = regexp.MustCompile(`^arn:aws(-cn|-us-gov)?:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
+var iamRole = regexp.MustCompile(`^` + cloud.ARNStart + `iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
 
 // clientID is a Microsoft Entra application's client ID.
 var clientID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // snsTopic is an SNS topic's ARN, in any partition.
-var snsTopic = regexp.MustCompile(`^arn:aws(-cn|-us-gov)?:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
+var snsTopic = regexp.MustCompile(`^` + cloud.ARNStart + `sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
 
 // labelName is a Prometheus label's name.
 var labelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,127}$`)

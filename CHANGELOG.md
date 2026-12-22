@@ -42,6 +42,17 @@
 
 ### Fixed
 
+- CloudWatch and Amazon Managed Service for Prometheus in the European
+  Sovereign Cloud (`amazonaws.eu`, partition `aws-eusc`) are taken by
+  `--alarms`, `--ruler`, `--auth aws`, the flags that name a role or an SNS
+  topic by its ARN, and the chart, as SNS notifications already were; China's
+  dual-stack hosts (`api.amazonwebservices.com.cn`) too. `lapilli preflight`
+  says that what a role there may write isn't known. A backtest job's
+  audience and serve's trust file refuse a host of any partition. An Azure
+  query endpoint in Azure China (`prometheus.monitor.azure.cn`) or Azure
+  Government (`prometheus.monitor.azure.us`) is asked a token of that cloud's
+  audience, not the public cloud's. These paths are held to the SDKs' values
+  and not tried against a real account.
 - `lapilli serve`: the account's list opens over the page. The team's picker
   and the board were drawn over it, on every page with either. The team's
   list opens inside the window too, where it ran off its right edge.

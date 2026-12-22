@@ -39,14 +39,13 @@ var (
 // iamOf is IAM's API for a role's partition, and the region its requests
 // are signed for (https://docs.aws.amazon.com/general/latest/gr/iam-service.html):
 // IAM is one endpoint a partition. ok is false for what isn't a role's
-// ARN.
+// ARN, and for a partition whose endpoint isn't confirmed (aws-eusc).
 func iamOf(role string) (host, region string, ok bool) {
-	parts := strings.SplitN(role, ":", 6)
-	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" || parts[3] != "" || !awsAccountID.MatchString(parts[4]) ||
-		!strings.HasPrefix(parts[5], "role/") {
+	partition, ok := rolePartition(role)
+	if !ok {
 		return "", "", false
 	}
-	switch parts[1] {
+	switch partition {
 	case "aws":
 		return "https://iam.amazonaws.com", "us-east-1", true
 	case "aws-us-gov":
@@ -55,6 +54,17 @@ func iamOf(role string) (host, region string, ok bool) {
 		return "https://iam.cn-north-1.amazonaws.com.cn", "cn-north-1", true
 	}
 	return "", "", false
+}
+
+// rolePartition is the partition a role's ARN names; ok is false for what
+// isn't a role's ARN.
+func rolePartition(role string) (string, bool) {
+	parts := strings.SplitN(role, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" || parts[3] != "" || !awsAccountID.MatchString(parts[4]) ||
+		!strings.HasPrefix(parts[5], "role/") {
+		return "", false
+	}
+	return parts[1], true
 }
 
 var awsAccountID = regexp.MustCompile(`^[0-9]{12}$`)
@@ -242,7 +252,7 @@ func addedUnder(prefix string, read []string) string {
 }
 
 // cloudwatchARN is a CloudWatch alarm's ARN: its region, account, name.
-var cloudwatchARN = regexp.MustCompile(`^arn:aws(?:-cn|-us-gov)?:cloudwatch:([a-z0-9-]+):([0-9]{12}):alarm:(.{1,255})$`)
+var cloudwatchARN = regexp.MustCompile(`^` + cloud.ARNStart + `cloudwatch:([a-z0-9-]+):([0-9]{12}):alarm:(.{1,255})$`)
 
 // alarmsEntry reports whether an entry of --changes-in is an --alarms
 // source's, SOURCE:PATTERN, as serve tells them apart.
@@ -281,6 +291,10 @@ type simResource struct {
 func (p *run) awsWrites(ctx context.Context, w writer) Item {
 	id := w.id
 	host, _, ok := iamOf(w.who)
+	if partition, role := rolePartition(w.who); role && !ok {
+		return Item{ID: id, State: Unknown, What: "whether " + w.flag + " may write isn't known: where IAM's policy simulator answers in the partition " + partition + " isn't confirmed, so it isn't asked",
+			Fix: "look at the role's policies in IAM: they should allow what serve writes on what --changes-in names"}
+	}
 	if !ok || w.iam == nil {
 		return Item{ID: id, State: Unknown, What: "whether " + w.flag + " may write isn't asked: it isn't a role's ARN, so IAM's policy simulator can't be asked of it"}
 	}

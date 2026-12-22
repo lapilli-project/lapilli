@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/source"
@@ -311,7 +312,7 @@ func (t alarmTarget) ready(ctx context.Context, u apiUnit, p ledger.Proposal) er
 // Lambda functions, Systems Manager's OpsItems and Incident Manager's
 // response plans. An alarm with any other is automation, and isn't changed
 // (offered).
-var telling = regexp.MustCompile(`^arn:aws(?:-cn|-us-gov)?:(?:sns|lambda|ssm|ssm-incidents):`)
+var telling = regexp.MustCompile(`^` + cloud.ARNStart + `(?:sns|lambda|ssm|ssm-incidents):`)
 
 // tellsOnly are the actions a rule added to CloudWatch may take, of those
 // the alarms there take: an SNS topic, a Systems Manager OpsItem, an
@@ -319,7 +320,7 @@ var telling = regexp.MustCompile(`^arn:aws(?:-cn|-us-gov)?:(?:sns|lambda|ssm|ssm
 // writes its ARN, and nothing else. A Lambda function or a Systems Manager
 // automation is code the alarm runs, not someone told, so a rule added
 // never takes one, whatever the alarms there take.
-var tellsOnly = regexp.MustCompile(`^arn:aws(?:-cn|-us-gov)?:(?:` +
+var tellsOnly = regexp.MustCompile(`^` + cloud.ARNStart + `(?:` +
 	`sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}(?:\.fifo)?|` +
 	`ssm:[a-z0-9-]+:[0-9]{12}:opsitem:[1-4](?:#CATEGORY=[A-Za-z]+)?|` +
 	`ssm-incidents::[0-9]{12}:response-plan/[A-Za-z0-9_-]{1,200})$`)

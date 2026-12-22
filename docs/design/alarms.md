@@ -673,7 +673,10 @@ within 30 seconds, as rulers.md's; an error answer is said without what
 the request was signed with.
 
 - Hosts: AWS, `monitoring` in a region, by `awsHost` (FIPS, dual-stack,
-  VPC endpoints), the region signed for being the host's. Azure, Resource
+  VPC endpoints) in the partitions of `cloud.Partitions` (`amazonaws.com`,
+  China's `amazonaws.com.cn`, the European Sovereign Cloud's
+  `amazonaws.eu`; the last held to the AWS SDK's values and not tried against
+  a real account), the region signed for being the host's. Azure, Resource
   Manager's, as rulers.md. Google, `monitoring.googleapis.com`. OCI,
   `telemetry.REGION` in one of Oracle's realms, as `ociHost` knows them
   for Notifications.

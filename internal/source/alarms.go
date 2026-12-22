@@ -55,7 +55,7 @@ var (
 	// of Oracle's realms, as the notifications' host is.
 	ociTelemetry  = regexp.MustCompile(`^telemetry\.[a-z]{2}(?:-[a-z]+){1,2}-[0-9]{1,2}\.(?:oraclecloud(?:[1-9][0-9]?)?\.com|oraclegovcloud\.(?:com|uk)|oraclecloud\.eu)$`)
 	ociOCID       = regexp.MustCompile(`^ocid1\.([a-z]+)\.[a-z0-9]+\.[a-z0-9-]*(?:\.[a-z0-9-]*)?\.[a-z0-9]{1,200}$`)
-	cloudwatchARN = regexp.MustCompile(`^arn:aws(?:-cn|-us-gov)?:cloudwatch:([a-z0-9-]+):([0-9]{12}):alarm:(.{1,255})$`)
+	cloudwatchARN = regexp.MustCompile(`^` + cloud.ARNStart + `cloudwatch:([a-z0-9-]+):([0-9]{12}):alarm:(.{1,255})$`)
 	azureAlertRes = regexp.MustCompile(`(?i)^/subscriptions/([0-9A-Za-z-]{1,64})/resourceGroups/([-\w.()]{1,90})/providers/Microsoft\.Insights/(metricAlerts|scheduledQueryRules|activityLogAlerts)/([^/]{1,260})$`)
 )
 

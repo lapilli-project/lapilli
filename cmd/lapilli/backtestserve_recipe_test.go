@@ -591,6 +591,7 @@ func TestBacktestServeRecipeAudience(t *testing.T) {
 	ask := []string{"PATHS=alerts", "LAPILLI_SERVE=" + srv.url, "SERVE_POLL=0",
 		"ACTIONS_ID_TOKEN_REQUEST_URL=https://token.example.com/idtoken?api-version=2.0", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=request-token-0123456789"}
 	for _, aud := range []string{"sts.amazonaws.com", "https://sts.amazonaws.com", "sts.us-east-1.amazonaws.com", "STS.AmazonAWS.com",
+		"sts.amazonaws.com.cn", "sts.cn-north-1.amazonaws.com.cn", "https://sts.eusc-de-east-1.amazonaws.eu/", "amazonaws.eu",
 		"api://AzureADTokenExchange", "API://azureadtokenexchange", "api://AzureADTokenExchangeUSGov",
 		"//iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/ci/providers/github",
 		"https://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/ci/providers/github",
@@ -606,7 +607,7 @@ func TestBacktestServeRecipeAudience(t *testing.T) {
 	}
 	// Another than serve's own URL is refused, those a list of others'
 	// misses among them, unless SERVE_AUDIENCE_ANY=1.
-	for _, aud := range []string{"https://lapilli-ci.example.com", "sts.amazonaws.com.cn", "pypi", "npm:registry.npmjs.org", "https://github.example.com/example"} {
+	for _, aud := range []string{"https://lapilli-ci.example.com", "sts.amazonaws.eu.example.com", "pypi", "npm:registry.npmjs.org", "https://github.example.com/example"} {
 		out, err := rr.run(append(slices.Clone(ask), "LAPILLI_SERVE_AUDIENCE="+aud))
 		if err == nil || !strings.Contains(out, "SERVE_AUDIENCE_ANY=1 for a trust file that names another") {
 			t.Errorf("%s: %v\n%s", aud, err, out)

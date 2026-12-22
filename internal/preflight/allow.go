@@ -387,7 +387,7 @@ func (p *run) historyBase() string {
 // when its credentials are used: --auth, --ruler, --alarms or
 // --changes-*.
 var (
-	stsHost   = regexp.MustCompile(`^https://sts(-fips)?(\.[a-z0-9-]+)?\.amazonaws\.com(\.cn)?$`)
+	stsHost   = regexp.MustCompile(`^https://sts(-fips)?(\.[a-z0-9-]+)?\.` + cloud.DNSSuffixPattern + `$`)
 	stsAction = []string{"AssumeRole", "AssumeRoleWithWebIdentity", "GetCallerIdentity"}
 	entraHost = []string{"https://login.microsoftonline.com", "https://login.microsoftonline.us", "https://login.chinacloudapi.cn"}
 	entraPath = regexp.MustCompile(`^/[A-Za-z0-9.-]+/(oauth2/(v2\.0/)?token|v2\.0/\.well-known/openid-configuration)$`)
