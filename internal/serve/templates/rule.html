@@ -49,9 +49,9 @@
 {{with $v.StillMore}}<p class="quiet">{{t "and %d more" .}}</p>{{end}}
 </section>
 {{end}}{{with .Panel}}<dl class="panel">
-<div class="k-{{.PrecisionState}}"><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
+<div{{with .PrecisionState}} class="k-{{.}}"{{end}}><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
 <dd class="big">{{n .Precision}}{{template "delta" .PrecisionBy}}</dd>
-<dd class="state">{{template "statesign" .PrecisionState}}</dd>
+{{with .PrecisionState}}<dd class="state">{{template "statesign" .}}</dd>{{end}}
 <dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
 {{- if .Few}}<dd class="quiet">{{t "Only %d judged firings: its precision could be anywhere from %d%% to %d%%." .FewJudged .FewLow .FewHigh}}</dd>{{end}}
 {{- if .PrecisionUnder}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}

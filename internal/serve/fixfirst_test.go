@@ -98,32 +98,70 @@ func TestStatusStates(t *testing.T) {
 	}
 }
 
-// Whatever the week's tiles say, the sentence doesn't say all is well over a
-// board's missed incident, a failed or late run, or no record.
+// Whatever the week's tiles say, the sentence doesn't say all is well over
+// what is missed, late, failed, or known only in part.
 func TestNotAllIsWell(t *testing.T) {
 	s := demoServer(t)
-	good := weekView{Kept: true, Start: now.AddDate(0, 0, -7)}
-	tiles := []tile{{key: "Incidents missed"}, {key: "Noisy rules"}}
-	say := func(w weekView, v dashboard) string {
-		v.TilesFirst = tiles
+	good := weekView{Kept: true, Start: now.AddDate(0, 0, -7), Firings: 4, White: 4}
+	tiles := []tile{{key: "Incidents missed"}, {key: "Precision"}, {key: "Noisy rules"}, {key: "Woken for nothing"}}
+	ran := &ledger.Run{ID: 7, Kind: "hourly", Finished: now}
+	say := func(w weekView, change func(*dashboard)) string {
+		v := dashboard{TilesFirst: tiles, Run: ran, health: ran, Cursor: now}
+		change(&v)
 		return s.statusOf("en", &v, &w, verdict.Options{}, false).Say
 	}
-	ran := &ledger.Run{Finished: now}
-	if got := say(good, dashboard{Run: ran}); got != "All is well" {
+	if got := say(good, func(*dashboard) {}); got != "All is well" {
 		t.Fatalf("the good week: %q", got)
 	}
 	noRecord := good
 	noRecord.NoRecord = true
+	digest := &ledger.Run{ID: 8, Kind: "digest", Finished: now}
 	for name, got := range map[string]string{
-		"missed on the board": say(good, dashboard{Run: ran, Board: &boardView{MissedAt: []time.Time{now}}}),
-		"failed run":          say(good, dashboard{Run: &ledger.Run{Finished: now, Error: "boom"}}),
-		"behind":              say(good, dashboard{Run: ran, Backlog: true}),
-		"no run":              say(good, dashboard{}),
-		"no record":           say(noRecord, dashboard{Run: ran}),
+		"missed on the board":           say(good, func(v *dashboard) { v.Board = &boardView{MissedAt: []time.Time{now}} }),
+		"failed run":                    say(good, func(v *dashboard) { v.health = &ledger.Run{ID: 7, Kind: "hourly", Finished: now, Error: "boom"} }),
+		"behind":                        say(good, func(v *dashboard) { v.Backlog = true }),
+		"no run":                        say(good, func(v *dashboard) { v.Run, v.health = nil, nil }),
+		"no record":                     say(noRecord, func(*dashboard) {}),
+		"part of the week backtested":   say(good, func(v *dashboard) { v.Replay = "part" }),
+		"the week not read to its end":  say(good, func(v *dashboard) { v.Cursor = good.Start.AddDate(0, 0, 6) }),
+		"a team with no rule":           say(good, func(v *dashboard) { v.TeamNoRules = true }),
+		"missed, and no team's":         say(good, func(v *dashboard) { v.unownedLately = true }),
+		"failed before a digest":        say(good, func(v *dashboard) { v.Run = digest; v.health = &ledger.Run{ID: 7, Kind: "hourly", Error: "boom"} }),
+		"a digest failed after the run": say(good, func(v *dashboard) { v.Run = &ledger.Run{ID: 8, Kind: "digest", Error: "boom"} }),
 	} {
 		if got == "All is well" {
 			t.Errorf("%s: said all is well", name)
 		}
+	}
+	runs := []ledger.Run{{ID: 9, Kind: "digest"}, {ID: 8, Kind: "review"}, {ID: 7, Kind: "hourly", Error: "boom"}, {ID: 6, Kind: "hourly"}}
+	if h := backtestRun(runs); h == nil || h.ID != 7 {
+		t.Errorf("the run the card speaks of: %+v", h)
+	}
+	if h := backtestRun(runs[:2]); h != nil {
+		t.Errorf("no run backtests, and the card speaks of %+v", h)
+	}
+}
+
+// A keep_firing_for heads the line that calls its rule noisy, not an
+// expectation broken; and a team's editor may propose for their team's rule.
+func TestFixCardLeads(t *testing.T) {
+	keep := &verdict.Suggestion{Rule: "CheckoutSlow", NewKeepFiringFor: 15 * time.Minute}
+	keep.Before.Firings, keep.After.Firings = 10, 3
+	broken := action{Rule: "CheckoutSlow", Kind: "tune", Expect: "firings", Reason: "fired 9 times, held to at most 2", Do: "tune the rule, or what it is held to"}
+	if c := fixCardOf(lookItem{Lines: []action{broken}}, keep, ""); c.Test != nil || c.Lead.Do != broken.Do {
+		t.Errorf("an expectation is headed by the keep_firing_for: %+v", c)
+	}
+	noisy := action{Rule: "CheckoutSlow", Kind: "tune", Count: 10, Noisy: true}
+	if c := fixCardOf(lookItem{Lines: []action{broken, noisy}}, keep, ""); c.Test == nil || !c.Test.Keep || len(c.Others) != 1 || c.Others[0].Expect == "" {
+		t.Errorf("the noisy line should lead, the expectation under it: %+v", c)
+	}
+	x := &verdict.Suggestion{Rule: "CheckoutSlow", For: time.Minute, NewFor: 10 * time.Minute, Incidents: 1}
+	c := fixCardOf(lookItem{Lines: []action{{Rule: "CheckoutSlow", Kind: "tune", Longer: x}}}, nil, "")
+	c.TeamPropose = true
+	p := page{}
+	p.Status.ReadOnly = true
+	if h := card(t, fixDraw{P: p, C: c}); !strings.Contains(h, `action="/proposals"`) || strings.Contains(h, "fix-propose-why") {
+		t.Errorf("a team's editor:\n%s", h)
 	}
 }
 

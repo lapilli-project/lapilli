@@ -65,6 +65,12 @@ of the last whole week, and say so once, over them.
   with a warn one, how many cards to look at ("2 of 5 to look at"); else with
   an unknown one, that not all is known; else "All is well", in the ok
   colour. "All is well" needs all five ok.
+  A week known only in part (backtesting began in it, its last hours
+  aren't read yet), or a team that owns no rule, leaves nothing of the week
+  ok: what would be is unknown. So is what a team missed, over a missed
+  incident no team owns, that week or since.
+  The Backtest card speaks of the latest run that backtests the rules, not
+  of a digest or a review after it, whose failure is a warning.
 - The order: what is missed first, then the rest as above.
 - Time to catch, which takes the place of Woken for nothing where sleep
   isn't set, has no state: no colour, and it isn't counted.

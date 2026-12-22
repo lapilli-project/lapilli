@@ -380,7 +380,7 @@ func TestLookSaysWhatToCheck(t *testing.T) {
 		}
 	}
 	// A row of the table, or what a card says: its change and its lines.
-	line := regexp.MustCompile(`(?s)(?:<th scope="row" class="look-what">|<p class="fix-change">|<div class="fix-body">)(.*?)(?:</tr>|</p>|<div class="fix-do">)`)
+	line := regexp.MustCompile(`(?s)<th scope="row" class="look-what">(.*?)</tr>|<p class="fix-change">(.*?)</p>|<div class="fix-body">(.*?)<div class="fix-do">`)
 	sign := regexp.MustCompile(`<span aria-hidden="true">[^<]*</span>`)
 	tags := regexp.MustCompile(`<[^>]*>`)
 	for name, s := range map[string]*Server{"first use": first, "a spare rule": spare} {
@@ -399,7 +399,7 @@ func TestLookSaysWhatToCheck(t *testing.T) {
 			}
 			for _, m := range ms {
 				// The words read, not a link's query.
-				if words := tags.ReplaceAllString(sign.ReplaceAllString(m[1], ""), ""); strings.ContainsAny(words, "?？¿") {
+				if words := tags.ReplaceAllString(sign.ReplaceAllString(m[1]+m[2]+m[3], ""), ""); strings.ContainsAny(words, "?？¿") {
 					t.Errorf("%s, %s: asks: %s", name, n.Code, words)
 				}
 			}

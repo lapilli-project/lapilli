@@ -78,6 +78,8 @@ type backtestHealth struct {
 	Behind     bool
 	// None says backtesting was tried and no rule has been.
 	None bool
+	// Other says the latest run of all, a digest or a review, failed.
+	Other bool
 }
 
 func (h backtestHealth) state() string {
@@ -88,7 +90,7 @@ func (h backtestHealth) state() string {
 		return stateWarn
 	case h.Of > 0 && h.Failed >= h.Of || h.Run.Error != "" || h.None:
 		return stateBad
-	case h.Failed > 0 || h.Behind:
+	case h.Failed > 0 || h.Behind || h.Other:
 		return stateWarn
 	}
 	return stateOK
@@ -139,6 +141,10 @@ func statusSay(l string, cards []statusCard, bad []string) (string, string) {
 
 // statusOf is the first block, from the dashboard so far and the last whole
 // week. none says backtesting was tried and no rule has been.
+//
+// A week known only in part (backtesting began in it, or its last hours
+// aren't read yet), or a team with no rule, has nothing that is fine: what
+// would be is not known.
 func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Options, none bool) weekStatus {
 	// The board's incidents missed, and those of them not of the week.
 	board, other := 0, 0
@@ -151,6 +157,7 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Opti
 			}
 		}
 	}
+	part := v.Replay != "" || v.TeamNoRules || v.Cursor.Before(last.Start.AddDate(0, 0, 7))
 	var out weekStatus
 	var bad []string
 	for _, t := range v.TilesFirst {
@@ -174,11 +181,15 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Opti
 		case "Woken for nothing":
 			c.State = countState(last.Asleep, !last.NotReplayed && !last.Uncounted && (last.Kept || last.Asleep == 0))
 		}
+		if c.State == stateOK && (part || t.key == "Incidents missed" && v.unownedLately) {
+			c.State = stateUnknown
+		}
 		out.Cards = append(out.Cards, c)
 	}
-	h := backtestHealth{Run: v.Run, Failed: v.ReplayFailed, Of: v.ReplayOf, Behind: v.Backlog, None: none}
+	h := backtestHealth{Run: v.health, Failed: v.ReplayFailed, Of: v.ReplayOf, Behind: v.Backlog, None: none,
+		Other: v.Run != nil && v.Run.Error != "" && v.Run.Kind != "held" && (v.health == nil || v.Run.ID != v.health.ID)}
 	c := statusCard{State: h.state(), Tile: tile{Label: tr(l, "Backtest"), Value: "–", Of: tr(l, "no run yet"), Href: "/runs", More: "Run history", key: "Backtest"}}
-	if r := v.Run; r != nil {
+	if r := v.health; r != nil {
 		c.Tile.Value = r.Finished.In(s.cfg.Loc).Format("01-02 15:04")
 		switch {
 		case h.Run.Kind == "held":
@@ -191,6 +202,8 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Opti
 			c.Tile.Of = tr(l, "%d of %d rules couldn't be backtested", h.Failed, h.Of)
 		case h.Behind:
 			c.Tile.Of = tr(l, "firings are read up to %s", v.Cursor.In(s.cfg.Loc).Format("01-02 15:04"))
+		case h.Other:
+			c.Tile.Of = tr(l, "the last run failed")
 		default:
 			c.Tile.Of = tr(l, "the last run read every rule")
 		}

@@ -352,6 +352,9 @@ type action struct {
 	// its reason counts, which a card draws as stones.
 	Longer *verdict.Suggestion `json:"-"`
 	Count  int                 `json:"-"`
+	// Noisy says it is of a noisy rule with no longer "for" to suggest: the
+	// line a keep_firing_for may stand for.
+	Noisy bool `json:"-"`
 }
 
 // TaskOff is, when the reader may make none of the tasks What to look at
@@ -444,9 +447,15 @@ type dashboard struct {
 	// Status is whether all is well, of the last whole week; Fixes, the
 	// first items as the cards of What to fix first; After, the latest
 	// changes to rules that were measured (docs/design/fix-first.md).
-	Status weekStatus    `json:"-"`
-	Fixes  []fixCard     `json:"-"`
-	After  []afterChange `json:"-"`
+	Status weekStatus `json:"-"`
+	// health is the run the Backtest card speaks of: the latest that
+	// backtests the rules, or waits to.
+	health *ledger.Run
+	// unownedLately says an incident no team owns was missed since the last
+	// whole week began, with a team picked.
+	unownedLately bool
+	Fixes         []fixCard     `json:"-"`
+	After         []afterChange `json:"-"`
 	// ByNothing says some rule entry judges its rules by nothing: the
 	// stones' legend says those not judged may be so for that.
 	ByNothing bool
@@ -544,6 +553,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	} else if len(runs) > 0 {
 		v.Run = &s.runsFor(runs[:1], s.role(r) == admin, l)[0]
+		v.health = backtestRun(runs)
 		if err := s.replayOf(ctx, &v, replayRun(runs), s.role(r) == admin, l); err != nil {
 			return nil, err
 		}
@@ -677,6 +687,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		if team != nil && in.Counts && !o.ownedByAny(in) && byWeek[w] != nil && t.stateAll(in, w) == "missed" {
 			v.UnownedMissed++
 			v.UnownedWeeks = len(byWeek)
+			v.unownedLately = v.unownedLately || w >= t.weeks[len(t.weeks)-2]
 		}
 		if !in.Counts || (team != nil && !o.ownsIncident(*team, in)) {
 			continue
@@ -878,15 +889,18 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	}
 	v.Outcomes, v.OutcomesAll = outcomeLines(l, out), team != nil
 	v.After = s.afterChanges(l, o, team, out)
-	span, err := s.resultsSpan(ctx, l, "suggestions")
-	if err != nil {
-		return nil, err
-	}
 	waits, err := s.unfinished(ctx)
 	if err != nil {
 		return nil, err
 	}
-	v.Fixes = fixCards(l, v.Items, lines, span, waits)
+	v.Fixes = fixCards(l, v.Items, lines, look.span, waits)
+	if s.role(r) < editor {
+		for i, c := range v.Fixes {
+			if c.ProposeFor != "" {
+				v.Fixes[i].TeamPropose, _ = s.teamProposes(r, c.Rule)
+			}
+		}
+	}
 	v.Status = s.statusOf(l, &v, last, t.o, replayedFrom.IsZero() && tried)
 	if v.MovedVerdicts, err = s.movedCount(r); err != nil {
 		return nil, err
@@ -1507,7 +1521,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 			}
 			out = append(out, action{Text: tr(l, "Look at %s", x.Name), Detail: d, Href: four(x.Name),
 				Kind: "tune", Rule: x.Name, Title: tr(l, "Tune %s", x.Name),
-				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it"), Count: x.Firings})
+				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it"), Count: x.Firings, Noisy: true})
 		}
 	}
 	sort.SliceStable(missed, func(a, b int) bool { return missed[a].Start.After(missed[b].Start) })

@@ -618,6 +618,9 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 		p.PrecisionState = stateOK
 		if p.PrecisionUnder && v.Firings >= noisyAt(t.o).Firings {
 			p.PrecisionState = stateWarn
+		} else if p.PrecisionUnder {
+			// Under the line, on too few firings to call it noisy.
+			p.PrecisionState = ""
 		}
 	}
 	if p.Either > 0 {

@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"net/url"
+	"slices"
 	"time"
 
 	"lapilli.dev/internal/ledger"
@@ -105,6 +106,9 @@ type fixCard struct {
 	// proposal not yet finished with, which is the one at a time.
 	ProposeFor string
 	Waiting    int64
+	// TeamPropose says the reader, an editor of its team alone, may propose
+	// it (bounds.go).
+	TeamPropose bool
 	// FirstPropose and FirstWaiting say it is the first card that may say
 	// why its proposal is off: to a reader who may propose none, and for a
 	// proposal waiting.
@@ -125,10 +129,13 @@ type fixDraw struct {
 // and, on a rule's page, a proposal to make.
 func (d fixDraw) Filled() bool {
 	if d.OnRule {
-		return d.C.ProposeFor != "" && d.C.Waiting == 0 && !d.P.Status.ReadOnly
+		return d.C.ProposeFor != "" && d.C.Waiting == 0 && !d.ReadOnly()
 	}
 	return d.C.N == 0
 }
+
+// ReadOnly says the reader may propose no change to its rule.
+func (d fixDraw) ReadOnly() bool { return d.P.Status.ReadOnly && !d.C.TeamPropose }
 
 // SaysPropose says this card says why its proposal is off; the rest point
 // at it.
@@ -136,7 +143,7 @@ func (d fixDraw) SaysPropose() bool {
 	if d.OnRule {
 		return true
 	}
-	if d.P.Status.ReadOnly {
+	if d.ReadOnly() {
 		return d.C.FirstPropose
 	}
 	return d.C.FirstWaiting
@@ -147,16 +154,14 @@ func drawFix(p page, c fixCard, taskOffAll bool) fixDraw {
 }
 
 // fixCardOf is an item as a card: it speaks for the line with a backtest,
-// else the first; keep is a keep_firing_for for the rule, which stands for
-// a backtest to tune it by when there is no longer "for".
+// else, with keep, a keep_firing_for for the rule, the line that calls it
+// noisy, which it is what to do about; else the first.
 func fixCardOf(item lookItem, keep *verdict.Suggestion, span string) fixCard {
-	k := 0
-	for i, a := range item.Lines {
-		if a.Longer != nil {
-			k = i
-			break
-		}
+	k := slices.IndexFunc(item.Lines, func(a action) bool { return a.Longer != nil })
+	if k < 0 && keep != nil {
+		k = slices.IndexFunc(item.Lines, func(a action) bool { return a.Noisy })
 	}
+	k = max(k, 0)
 	a := item.Lines[k]
 	c := fixCard{Lead: a, Href: a.Href, Name: cmpOr(a.Name, cmpOr(a.Rule, a.Text)), Form: item.Form(), Off: item.Off()}
 	if a.Goal == "" {
@@ -179,7 +184,7 @@ func fixCardOf(item lookItem, keep *verdict.Suggestion, span string) fixCard {
 	case a.Longer != nil:
 		c.Test = fixTestOf(a.Longer, false, span)
 		c.ProposeFor = c.Test.To
-	case keep != nil && a.Kind == "tune" && a.Goal == "":
+	case keep != nil && a.Noisy:
 		c.Test = fixTestOf(keep, true, span)
 	}
 	if c.Test != nil {
@@ -298,7 +303,7 @@ func (s *Server) ruleFix(ctx context.Context, l string, v *ruleView) error {
 	if v.Unrecord != nil || v.Longer == nil && v.Held == nil {
 		return nil
 	}
-	a := action{Rule: v.Name, Kind: "tune", Longer: v.Longer}
+	a := action{Rule: v.Name, Kind: "tune", Longer: v.Longer, Noisy: v.Longer == nil}
 	kind := "suggestions"
 	if v.Longer == nil {
 		kind = "keep_suggestions"
@@ -308,7 +313,7 @@ func (s *Server) ruleFix(ctx context.Context, l string, v *ruleView) error {
 		return err
 	}
 	c := fixCardOf(lookItem{Lines: []action{a}}, v.Held, span)
-	c.ProposeFor = v.SuggestedFor
+	c.ProposeFor, c.TeamPropose = v.SuggestedFor, v.TeamPropose
 	if c.ProposeFor != "" {
 		c.Waiting = v.OpenProposal()
 	}
@@ -323,5 +328,5 @@ func (s *Server) ruleFix(ctx context.Context, l string, v *ruleView) error {
 // FixProposes says the first card has a proposal the reader may make: the
 // page's own actions then stand behind Other actions.
 func (v ruleView) FixProposes(readOnly bool) bool {
-	return !readOnly && v.Fix != nil && v.Fix.ProposeFor != "" && v.Fix.Waiting == 0
+	return (!readOnly || v.TeamPropose) && v.Fix != nil && v.Fix.ProposeFor != "" && v.Fix.Waiting == 0
 }

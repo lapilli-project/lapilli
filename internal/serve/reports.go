@@ -858,8 +858,12 @@ func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in 
 		Would  int    `json:"would_fire"`
 	}
 	out := []suggestion{}
-	var items []string
+	// Those that caught no incident: "the same" says nothing of them.
+	var items, none []string
 	for _, x := range sugg {
+		if x.Incidents == 0 && len(items) < 10 {
+			none = append(none, verdict.Clean(x.Rule))
+		}
 		out = append(out, suggestion{x.Rule, verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings})
 		if len(items) < 10 {
 			items = append(items, trCount(l, x.After.Firings, 4, "%s, for %s → %s (%d → 1 firing)", "%s, for %s → %s (%d → %d firings)", verdict.Clean(x.Rule), verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings))
@@ -875,6 +879,9 @@ func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in 
 	keeps := []keepSuggestion{}
 	var keepItems []string
 	for _, x := range keep {
+		if x.Incidents == 0 && len(keepItems) < 10 {
+			none = append(none, verdict.Clean(x.Rule))
+		}
 		keeps = append(keeps, keepSuggestion{x.Rule, verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor), x.Before.Firings, x.After.Firings})
 		if len(keepItems) < 10 {
 			keepItems = append(keepItems, trCount(l, x.After.Firings, 4, "%s, keep_firing_for %s → %s (%d → 1 firing)", "%s, keep_firing_for %s → %s (%d → %d firings)",
@@ -888,6 +895,10 @@ func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in 
 	}
 	if len(keepItems) > 0 {
 		lines = append(lines, tr(l, "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.", strings.Join(keepItems, "; ")))
+	}
+	if len(none) > 0 {
+		slices.Sort(none)
+		lines = append(lines, tr(l, "Caught no incident then, so what this would miss isn't known: %s.", strings.Join(slices.Compact(none), ", ")))
 	}
 	if len(spare) > 0 {
 		names := make([]string, 0, 20)

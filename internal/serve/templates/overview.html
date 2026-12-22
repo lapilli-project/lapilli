@@ -38,7 +38,6 @@
 {{with .Board}}{{template "board" (on $ .)}}{{end}}
 {{if .After}}<section class="after-change" aria-labelledby="after-h">
 <h2 id="after-h" class="layer">{{t "After the change"}}</h2>
-{{if .OutcomesAll}}<p class="quiet">{{t "For all teams."}}</p>{{end}}
 <ul class="afters">{{range .After}}<li class="after"><p><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a><br><span class="quiet">{{t "firings a week"}}</span></p>
   <dl class="bars">
     <dt>{{t "before"}}</dt><dd><svg class="len" aria-hidden="true" width="100%" height="10"><rect class="was" width="{{.BeforeW}}%" height="10" rx="5"/></svg></dd><dd class="n">{{n .Before}}</dd>
@@ -301,7 +300,7 @@ first, on a rule's page. */}}
     {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
     {{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}
     <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "up to %s later" .}}</p>{{end}}{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "it caught no incident then, so what this would miss isn't known"}}</p>{{end}}{{end}}
-    {{if not $.C.Lead.Longer}}{{with $.C.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Count}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}{{end}}</p>{{end}}{{end}}{{end}}
+    {{if not $.C.Lead.Longer}}{{with $.C.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Noisy}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}{{end}}</p>{{end}}{{end}}{{end}}
     {{with .C.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
   </div>
   <div class="fix-do">{{template "fixdo" .}}</div>
@@ -313,10 +312,10 @@ first, on a rule's page. */}}
 
 {{/* A card's actions: propose the longer for, else the task, else the way
 to what it is about; the first card's filled. */}}
-{{define "fixdo"}}{{$p := .P}}{{$c := .C}}{{$may := and $c.ProposeFor (not $c.Waiting) (not $p.Status.ReadOnly)}}
+{{define "fixdo"}}{{$p := .P}}{{$c := .C}}{{$may := and $c.ProposeFor (not $c.Waiting) (not .ReadOnly)}}
   {{- if $may}}<form method="post" action="/proposals"><input type="hidden" name="rule" value="{{$c.Rule}}"><input type="hidden" name="kind" value="for"><input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="{{$c.ProposeFor}}"><button{{if not .Filled}} class="quiet-button"{{end}}>{{t "Propose it"}}{{if not .OnRule}}<span class="vh">: <bdi>{{$c.Rule}}</bdi></span>{{end}}</button></form>
   {{- else if $c.ProposeFor}}{{$id := "first-propose-why"}}{{if not .OnRule}}{{$id = "fix-propose-why"}}{{end}}
-    {{- if $p.Status.ReadOnly}}{{if .SaysPropose}}{{template "off" (offOf $p "Propose it" "editor" $id)}}{{else}}{{template "off" (again (offOf $p "Propose it" "editor" $id))}}{{end}}
+    {{- if .ReadOnly}}{{if .SaysPropose}}{{template "off" (offOf $p "Propose it" "editor" $id)}}{{else}}{{template "off" (again (offOf $p "Propose it" "editor" $id))}}{{end}}
     {{- else}}{{if .SaysPropose}}{{template "off" (offWhy "Propose it" $id "this rule has a proposal not yet finished with: one at a time")}}{{else}}{{template "off" (again (offWhy "Propose it" $id "this rule has a proposal not yet finished with: one at a time"))}}{{end}}{{end}}{{if $c.Waiting}} <a href="{{$p.Link (printf "/proposals/%d" $c.Waiting)}}">#{{$c.Waiting}}</a>{{end}}{{end}}
   {{- if .OnRule}}{{template "firsttask" .}}{{else}}
     {{- if $c.Form}}{{$class := "quiet-button"}}{{if $may}}{{$class = "text-button"}}{{else if .Filled}}{{$class = ""}}{{end}}{{template "lookform" (ctlAs $p $c.Form $class)}}
