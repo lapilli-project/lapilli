@@ -52,8 +52,13 @@
   --lh-xs: 1.35; --lh-s: 1.5; --lh-m: 1.5; --lh-l: 1.35; --lh-xl: 1.25; --lh-2xl: 1.15; --lh-3xl: 1.1;
   --sp-1: .25rem; --sp-2: .5rem; --sp-3: .75rem; --sp-4: 1rem; --sp-5: 1.25rem; --sp-6: 1.5rem; --sp-7: 1.75rem; --sp-8: 2rem; --sp-10: 2.5rem; --sp-12: 3rem;
   --dur-1: 120ms; --dur-2: 180ms; --dur-3: 260ms; --ease: cubic-bezier(.2, .7, .2, 1);
+  /* What is over what, once for every page (docs/design/ui.md, "Layers"): a
+     bar fixed at the foot, a list opened in the page, the top bar with its
+     own list, the header, the skip link. Under 10 is a component's own
+     order, kept inside it by isolation. */
+  --z-foot: 10; --z-menu: 20; --z-top: 25; --z-head: 30; --z-skip: 40;
   --r-xs: 4px; --r-control: 8px; --r-card: 12px; --r-pill: 9999px;
-  --shadow-1: 0 1px 2px #2929290a, 0 6px 20px #2929290a; --shadow-2: 0 6px 20px #0000002e;
+  --shadow-1: 0 1px 2px #2929290a, 0 6px 20px #2929290a; --shadow-2: 0 0 0 1px var(--line-strong), 0 8px 24px #0000002e;
   --sans: "Heebo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", Consolas, monospace;
   color-scheme: light;
@@ -93,7 +98,7 @@ p, li, dd { text-wrap: pretty; }
 /* What a keyboard needs: a way past the sidebar to the page, and a ring
    round where the focus is. */
 .skip {
-  position: absolute; left: 16px; top: -10rem; z-index: 40; padding: var(--sp-2) var(--sp-4);
+  position: absolute; left: 16px; top: -10rem; z-index: var(--z-skip); padding: var(--sp-2) var(--sp-4);
   background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-pill); box-shadow: var(--shadow-1);
 }
 .skip:focus { top: 8px; }
@@ -171,21 +176,21 @@ details.menu > summary { display: inline-flex; align-items: center; gap: var(--s
 @media (min-width: 960px) {
   body { display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
   header.side {
-    position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column;
+    position: sticky; top: 0; z-index: var(--z-head); height: 100vh; overflow-y: auto; display: flex; flex-direction: column;
     padding: var(--sp-4) var(--sp-2) var(--sp-4); border-right: 1px solid var(--line);
   }
   header.side .brand { padding: var(--sp-1) var(--sp-3); }
   details.menu { display: none; }
 }
 @media (max-width: 959.98px) {
-  header.side { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); padding: .4rem 16px; border-bottom: 1px solid var(--line); } /* .4rem: the title stays in the first 160 CSS px */
+  header.side { position: relative; z-index: var(--z-head); display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-2); padding: .4rem 16px; border-bottom: 1px solid var(--line); } /* .4rem: the title stays in the first 160 CSS px */
   nav.nav-side { display: none; }
   .brand { flex: none; }
   details.menu { flex: 1 1 auto; min-width: 0; }
   details.menu > summary { display: flex; min-width: 0; white-space: nowrap; }
   .menu-here { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   details.menu[open] > .menu-panel {
-    position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: 80vh; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
+    position: absolute; left: 0; right: 0; top: 100%; z-index: var(--z-head); max-height: 80vh; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
     background: var(--bg-nav); border-bottom: 1px solid var(--line-strong); box-shadow: var(--shadow-2); padding: var(--sp-1) 16px var(--sp-4);
   }
   .find-link { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--control-h); min-height: var(--control-h); border: 1px solid var(--line-ui); border-radius: var(--r-control); background: var(--card); color: var(--ink); }
@@ -210,7 +215,7 @@ details.menu > summary { display: inline-flex; align-items: center; gap: var(--s
    nothing fixed over it (WCAG 1.4.10), and what takes the focus or is
    linked to stops below the header (WCAG 2.4.11). */
 @media (max-width: 959.98px) and (min-height: 480px) {
-  header.side { position: sticky; top: 0; z-index: 30; }
+  header.side { position: sticky; top: 0; z-index: var(--z-head); }
   html { scroll-padding-top: 4.5rem; }
 }
 /* The frame's rows (docs/design/ui.md, "The frame"): the top bar, where the
@@ -221,7 +226,10 @@ details.menu > summary { display: inline-flex; align-items: center; gap: var(--s
 nav.crumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0; padding: 0; font-size: var(--fs-s); color: var(--dim); }
 nav.crumbs li + li::before { content: "›"; content: "›" / ""; margin: 0 var(--sp-2); }
 nav.crumbs [aria-current] { color: var(--ink); }
-.top { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); align-items: center; justify-content: space-between; margin: 0 0 var(--sp-4); }
+/* The top bar is a layer of its own: its view-transition-name (below) makes
+   it a stacking context, so the z-index of the list it opens counts inside
+   it alone, and without one here the page was drawn over that list. */
+.top { position: relative; z-index: var(--z-top); display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); align-items: center; justify-content: space-between; margin: 0 0 var(--sp-4); }
 .top form { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; margin: 0; min-width: 0; max-width: 100%; }
 /* On a narrow screen a field's name goes above it, and a select as wide
    as a team's long name is no wider than the page (320 CSS px). */
@@ -266,7 +274,7 @@ nav.crumbs [aria-current] { color: var(--ink); }
   .statuses-fold > summary::-webkit-details-marker { display: none; }
   .statuses-fold > summary .sign { color: var(--s); }
   .statuses-fold[open] > .fold-panel {
-    position: absolute; left: 0; right: 0; top: 100%; z-index: 30; max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
+    position: absolute; left: 0; right: 0; top: 100%; z-index: var(--z-head); max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain;
     background: var(--card); border-bottom: 1px solid var(--line-strong); box-shadow: var(--shadow-2); padding: var(--sp-3) 16px var(--sp-2);
   }
   .statuses-fold .notice { margin-bottom: var(--sp-2); }
@@ -312,7 +320,7 @@ details.picker > summary { display: inline-flex; align-items: center; gap: var(-
 details.picker > summary::-webkit-details-marker { display: none; }
 details.picker > summary::after { content: "▾"; content: "▾" / ""; color: var(--dim); }
 details.picker .picked { overflow-wrap: anywhere; }
-details.picker > ul { position: absolute; z-index: 20; top: calc(100% + .3rem); left: 0; width: max-content; min-width: 100%; max-width: min(26rem, calc(100vw - 2rem)); max-height: 60vh; overflow: auto; list-style: none; margin: 0; padding: var(--sp-1); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-control); box-shadow: var(--shadow-2); }
+details.picker > ul { position: absolute; z-index: var(--z-menu); top: calc(100% + .3rem); left: 0; width: max-content; min-width: 100%; max-width: min(26rem, calc(100vw - 2rem)); max-height: 60vh; overflow: auto; list-style: none; margin: 0; padding: var(--sp-1); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
 /* The period as a picker is for a phone, where the bar has a team too; the
    segmented links are what every wider screen shows. */
 details.picker.period { display: none; }
@@ -326,18 +334,21 @@ details.picker li.role { padding: var(--sp-1) var(--sp-3); color: var(--dim); }
 details.picker li.group { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 /* The account menu's language row: its name, the one in use, then the choices. */
 details.picker li.group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+details.sub { margin: 0; }
 details.sub > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-control); color: var(--ink); cursor: pointer; list-style: none; }
 details.sub > summary::-webkit-details-marker { display: none; }
 details.sub > summary:hover { background: var(--panel); }
 details.sub .sub-v { color: var(--dim); overflow-wrap: anywhere; text-align: right; }
-details.sub .sub-v::after { content: " ›"; content: " ›" / ""; }
-details.sub[open] .sub-v::after { content: " ⌄"; content: " ⌄" / ""; }
-details.sub > ul { margin-left: var(--sp-3); padding-left: var(--sp-1); border-left: 1px solid var(--line-strong); }
+details.sub .sub-v::after { content: " ▸"; content: " ▸" / ""; }
+details.sub[open] .sub-v::after { content: " ▾"; content: " ▾" / ""; }
 .kept { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-xs); color: var(--dim); }
 .menu-end .kept { padding-top: var(--sp-2); }
 /* The round mark before who is signed in (their letter) or the language (a globe). */
 .av { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 1.5rem; height: 1.5rem; border: 1px solid transparent; border-radius: 50%; background: var(--accent-wash); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; line-height: 1; }
 details.picker li.group ul { list-style: none; margin: 0; padding: 0; }
+details.picker li.group details.sub > ul { margin-left: var(--sp-3); padding-left: var(--sp-1); border-left: 1px solid var(--line-strong); }
+/* The list scrolls, so a ring round a row is drawn inside it, not cut. */
+details.picker > ul :is(a, button, summary):focus-visible { outline-offset: -2px; }
 details.picker li.group + li { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: 1px solid var(--line); }
 details.picker li form { margin: 0; display: block; }
 details.picker li button { display: block; width: 100%; padding: var(--sp-1) var(--sp-3); border: 0; border-radius: var(--r-control); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -383,7 +394,7 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color:
 .empty p:last-child { margin-bottom: 0; }
 .statuses { padding: 0 0 var(--sp-4); }
 main { max-width: 1132px; margin: 0 auto; padding: var(--sp-7) 16px var(--sp-8); }
-footer { max-width: 1132px; margin: 0 auto; padding: var(--sp-4) 16px var(--sp-8); font-size: var(--fs-s); color: var(--dim); border-top: 1px solid var(--line); }
+footer { width: calc(100% - 32px); max-width: 1100px; margin: 0 auto; padding: var(--sp-4) 0 var(--sp-8); font-size: var(--fs-s); color: var(--dim); border-top: 1px solid var(--line); }
 a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--line-ui); }
 a:hover { text-decoration-color: currentColor; }
 h1 { font: 600 var(--fs-2xl)/var(--lh-2xl) var(--sans); margin: 0 0 var(--sp-2); letter-spacing: -.02em; overflow-wrap: anywhere; }
@@ -518,6 +529,7 @@ dl.props { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap
 dl.props dt { color: var(--dim); }
 dl.props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 details { margin-top: var(--sp-4); }
+td > details { margin-top: var(--sp-1); }
 summary { cursor: pointer; color: var(--dim); font-size: var(--fs-s); }
 td.t { white-space: nowrap; }
 /* A time that heads its row (a rule's latest firings, a setting's runs) is
@@ -733,7 +745,9 @@ table.heat thead th.n { white-space: normal; }
 @media (max-width: 1279.98px) { table.heat th.hn { max-width: 11rem; } }
 /* A goal's weeks (the Goals page): a cell a week, its sign in the week's
    status colour, its value under it. */
-table.goals th.hw { font-size: var(--fs-xs); font-weight: 400; text-align: center; }
+table.goals th.hw { font-size: var(--fs-xs); font-weight: 400; text-align: center; padding-inline: .25rem; }
+table.goals :is(th, td):is(:nth-child(2), :nth-child(3)) { min-width: 6rem; }
+table.goals :is(th, td):nth-child(4) { min-width: 8rem; }
 table.goals td.gw { text-align: center; white-space: nowrap; font-size: var(--fs-xs); padding: .3rem .25rem; }
 table.goals td.gw .v { display: block; font-variant-numeric: tabular-nums; }
 .h0 { background: var(--h0); } .h1 { background: var(--h1); } .h2 { background: var(--h2); }
@@ -771,6 +785,8 @@ textarea { width: 100%; padding: var(--sp-2) var(--sp-2); }
 .criteria textarea { font-family: var(--mono); font-size: var(--fs-s); }
 /* Administration pages (design review, admin): a field is a human label with its flag small after it and a line under it; a page with sections has a list of them at the top. */
 code.flag { font-size: var(--fs-xs); color: var(--dim); }
+.criteria .field > label:has(+ code.flag) { display: inline-block; }
+.criteria .field > code.flag + :is(input, select) { display: block; }
 .field-hint { margin: var(--sp-1) 0 0; color: var(--dim); font-size: var(--fs-s); max-width: 46rem; }
 .criteria .field .field-hint { margin: var(--sp-1) 0 0; }
 form.grid .field label, form.grid .field > label { display: block; margin: 0 0 var(--sp-1); }
@@ -818,6 +834,14 @@ tr.task-done td, tr.task-dropped td { color: var(--dim); }
    beside it. */
 @media (max-width: 599.98px) {
   .instant { flex-direction: column; align-items: stretch; }
+}
+/* Rows of quick filters one under another start their choices on one line. */
+@media (min-width: 600px) {
+  .instant:has(+ .instant), .instant + .instant { flex-wrap: nowrap; }
+  .instant:has(+ .instant) > ul.seg, .instant + .instant > ul.seg { min-width: 0; }
+  .instant:has(+ .instant) > .bar-k, .instant + .instant > .bar-k { min-width: 4rem; }
+  :is(:lang(en), :lang(es)):is(.instant:has(+ .instant) > .bar-k, .instant + .instant > .bar-k) { min-width: 9rem; }
+  :lang(ja):is(.instant:has(+ .instant) > .bar-k, .instant + .instant > .bar-k) { min-width: 5rem; }
 }
 .instant ul.seg a .quiet { font-size: var(--fs-s); margin-left: var(--sp-1); }
 details.more-filters { margin: 0 0 var(--sp-3); }
@@ -984,7 +1008,7 @@ fieldset.bulk-fields p { margin: 0; flex-basis: 100%; }
   main:has(.bulk-hint) .bulk-hint { display: block; }
   main:has(.bulk-hint):not(:has(td.pick input:checked)) div.bulk-bar { display: none; }
   main:has(.bulk-hint):has(td.pick input:checked) div.bulk-bar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; max-height: 45vh; overflow-y: auto;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-foot); margin: 0; max-height: 45vh; overflow-y: auto;
     border-radius: var(--r-card) var(--r-card) 0 0;
   }
   /* What takes the focus, or is scrolled to, stops above the bar; and the
@@ -1062,6 +1086,8 @@ svg.strip rect.hollow, svg.sym rect.hollow { fill: var(--card); stroke: var(--vi
 table.occ th, table.occ td { padding-left: .45rem; padding-right: .45rem; }
 table.occ thead th { white-space: normal; font-size: var(--fs-xs); vertical-align: bottom; }
 table.occ td.t { white-space: nowrap; }
+/* A column of words after the numbers' stands off from them. */
+table.occ :is(th, td).n + :is(th, td):not(.n) { padding-left: var(--sp-6); }
 table.timeline { table-layout: fixed; width: 100%; min-width: 43.5rem; }
 table.timeline th.tlr { width: 9rem; }
 table.timeline th.tld { width: 11rem; }
@@ -1339,22 +1365,43 @@ details.picker > ul, details.menu[open] > .menu-panel { border: 0; }
 .head > .bar, .rule-head > .bar { flex: 0 1 auto; margin: 0; }
 .head > .notice, .rule-head > .notice { flex: 1 0 100%; margin: 0; }
 .rule-head > .rule-actions { flex: 1 0 100%; }
+/* At the right of its row whether or not the title leaves it room, so a
+   list that opens from the last picker opens leftwards, inside the page. */
+.head > .bar, .rule-head > .bar { margin-left: auto; }
+@media (min-width: 960px) {
+  .bar .ctx > details.picker:last-child > ul { left: auto; right: 0; }
+  /* Before the period, it opens under the team, as wide as the bar at most. */
+  .bar .ctx:has(> details.picker:not(:last-child)) { position: relative; }
+  .bar .ctx > details.picker:not(:last-child) { position: static; }
+  .bar .ctx > details.picker:not(:last-child) > ul { min-width: 7rem; max-width: 100%; }
+}
+@media (max-width: 959.98px) {
+  .bar .ctx { position: relative; }
+  .bar .ctx > details.picker { position: static; }
+  .bar .ctx > details.picker > ul { left: auto; right: 0; min-width: 0; }
+}
 .head { margin-bottom: var(--sp-1); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
 .pills { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
 .pills > details { margin: 0; }
+/* The explanation beside the action: opened, it stays where it was pressed,
+   its words under it. */
+.actions > details { margin: 0; }
+.actions:has(> details[open]) { align-items: flex-start; }
+.actions > details[open] { flex: 1 1 18rem; min-width: 0; }
+.actions > details > summary { margin-block: calc((var(--control-h) - 1.75rem) / 2); }
 .pills > details[open] { flex: 1 1 100%; }
 main > details:is(.howto, .how, .why) { display: inline-block; vertical-align: top; margin: var(--sp-2) var(--sp-2) var(--sp-2) 0; }
 main > details:is(.howto, .how, .why)[open] { display: block; margin: var(--sp-2) 0 var(--sp-3); }
-.pills > details > summary, main > details:is(.howto, .how, .why) > summary {
+.pills > details > summary, :is(main, .actions) > details:is(.howto, .how, .why) > summary {
   display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 1.75rem; padding: 0 var(--sp-3);
   border: 1px solid var(--line-ui); border-radius: var(--r-pill); color: var(--dim); font-size: var(--fs-xs); font-weight: 500;
   list-style: none; cursor: pointer;
 }
-.pills > details > summary::-webkit-details-marker, main > details:is(.howto, .how, .why) > summary::-webkit-details-marker { display: none; }
-.pills > details > summary::after, main > details:is(.howto, .how, .why) > summary::after { content: "▾"; content: "▾" / ""; }
-.pills > details[open] > summary, main > details:is(.howto, .how, .why)[open] > summary { background: var(--card); color: var(--ink); }
-.pills > details > summary:hover, main > details:is(.howto, .how, .why) > summary:hover { background: var(--panel); }
+.pills > details > summary::-webkit-details-marker, :is(main, .actions) > details:is(.howto, .how, .why) > summary::-webkit-details-marker { display: none; }
+.pills > details > summary::after, :is(main, .actions) > details:is(.howto, .how, .why) > summary::after { content: "▾"; content: "▾" / ""; }
+.pills > details[open] > summary, :is(main, .actions) > details:is(.howto, .how, .why)[open] > summary { background: var(--card); color: var(--ink); }
+.pills > details > summary:hover, :is(main, .actions) > details:is(.howto, .how, .why) > summary:hover { background: var(--panel); }
 
 /* The sidebar: Administration is a disclosure, open when the page shown is
    one of its pages. */
@@ -1501,6 +1548,9 @@ p.health { font-size: var(--fs-xs); }
     transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
   }
   button:active, a.button:active { transform: translateY(1px); }
+  /* A list drops from what opened it. */
+  @keyframes drop { from { opacity: 0; translate: 0 -4px; } }
+  details.picker[open] > ul { animation: drop var(--dur-1) var(--ease); }
   @supports (interpolate-size: allow-keywords) {
     :root { interpolate-size: allow-keywords; }
     @supports selector(::details-content) {
@@ -1880,7 +1930,7 @@ a.spot:is(:hover, :focus-visible), a.spot:is(:hover, :focus-visible) .num { text
 .board-key .k-x .pill-key { border-color: var(--edge-unk); background: var(--band-unk); }
 .board-note { margin: var(--sp-2) 0 0; font-size: var(--fs-s); color: var(--dim); }
 /* The grid: the days' names, the hours of each, the day's count. */
-.board-grid { --row: 2.75rem; --day: 5.25rem; --sum: 3.5rem; position: relative; }
+.board-grid { --row: 2.75rem; --day: 5.25rem; --sum: 3.5rem; position: relative; isolation: isolate; }
 .board, .hrs { margin: 0; padding: 0; list-style: none; }
 .board { position: relative; }
 .board > li, .board-hours, .sky { display: grid; grid-template-columns: var(--day) minmax(0, 1fr) var(--sum); }
@@ -2078,6 +2128,7 @@ details.rest > .scroll { margin-top: var(--sp-1); }
    (WCAG 2.5.8). The markup is the same; the hours place themselves by their
    class on the other axis. */
 @media (max-width: 767.98px) {
+  .board-card { overflow-x: clip; } /* a pebble turning as it falls at the edge took the page sideways */
   .board-grid { display: grid; grid-template-columns: 1.9rem minmax(0, 1fr); --row: 26px; }
   .board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .board > li { grid-template-columns: none; grid-template-rows: 2.6rem auto 1.8rem; }

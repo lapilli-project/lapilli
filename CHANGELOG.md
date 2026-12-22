@@ -10,6 +10,17 @@
   can't be replayed (`--grafana-searches` does), and the lists of docs in both
   have New Relic's NRQL conditions.
 
+### Fixed
+
+- `lapilli serve`: the account's list opens over the page. The team's picker
+  and the board were drawn over it, on every page with either. The team's
+  list opens inside the window too, where it ran off its right edge.
+- `lapilli serve`: rows of quick filters start on one line, a page's action
+  and its "How it works" share a row, a setting's field is at the left under
+  its name and flag, and the goals table no longer breaks a team's name into
+  pieces. On a phone the page no longer slides sideways while the board's
+  pebbles fall.
+
 ## [0.76.7] - 2026-12-22
 
 `lapilli serve` opens with the board: the last 7 days, an hour to a cell, and

@@ -61,8 +61,8 @@ forms to change or delete it. */}}
 {{define "teams"}}{{$title := t "Teams"}}{{template "top" (titled . $title)}}{{$ro := not .Status.Admin}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "A team owns the rules and incidents that match its pattern or labels."}}</p>
-<div class="actions">{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}</div>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>{{with .Server}}<p class="quiet">{{t "A team's firings that caught nothing are counted asleep and off hours by its own hours, where it has them; by the server's otherwise: %s." .}}</p>{{end}}</details>
+<div class="actions">{{template "action" (quiet (mainAction $ "Add a team" (not $ro) "admin" ""))}}
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A team owns the rules whose names match its pattern, or whose labels have its values, and the incidents with those values. A rule's own note can name its team instead. The overview, the rules and the tasks can be shown for one team."}}</p>{{with .Server}}<p class="quiet">{{t "A team's firings that caught nothing are counted asleep and off hours by its own hours, where it has them; by the server's otherwise: %s." .}}</p>{{end}}</details></div>
 {{template "saved" $}}{{template "formtop" $}}
 {{if and .Edit (not $ro) (not .Edit.Team.Declared)}}
 <section id="edit" aria-labelledby="edit-h"><h2 id="edit-h">{{t "Edit %s" .Edit.Name}}</h2>
@@ -99,9 +99,9 @@ forms to change or delete it. */}}
 {{define "windows"}}{{$title := t "Quiet windows"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Times when firings are expected to be noise, such as a deploy or maintenance."}}</p>
-<div class="actions">{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}</div>
+<div class="actions">{{template "action" (quiet (mainAction $ "Add a quiet window" (editsAny $.Status) "team" ""))}}
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, counted as neither caught something nor caught nothing, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details></div>
 <p class="notice status-info"><span class="sign" aria-hidden="true">ℹ</span> {{t "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences."}}</p>
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, counted as neither caught something nor caught nothing, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details>
 {{template "saved" $}}{{template "formtop" $}}
 <div class="scroll"><table class="windows"><caption class="vh">{{t "Quiet windows"}}</caption>
 <thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "When it is quiet"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "By"}}</th></tr></thead>
@@ -225,8 +225,8 @@ first, so that Enter in a field writes nothing. */}}
 {{define "tasks"}}{{$title := t "Tasks"}}{{template "top" (titled . $title)}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Follow what is to be done about a rule or an incident, from open to done."}}</p>
-<div class="actions">{{template "action" (quiet (mainAction $ "Add a task" (editsAny $.Status) "team" ""))}}</div>
-<details class="how"><summary>{{t "How it works"}}</summary><p>{{t "What is to be done about a rule or an incident: tune it, write one, retire one, decide on something. A task made from the overview remembers what it is about."}}</p></details>
+<div class="actions">{{template "action" (quiet (mainAction $ "Add a task" (editsAny $.Status) "team" ""))}}
+<details class="how"><summary>{{t "How it works"}}</summary><p>{{t "What is to be done about a rule or an incident: tune it, write one, retire one, decide on something. A task made from the overview remembers what it is about."}}</p></details></div>
 {{template "saved" $}}{{template "formtop" $}}
 {{if .Total}}{{$of := ""}}{{if and (not .Pick.Chips) (eq (len .Lines) .Total)}}{{if eq .Total 1}}{{$of = t "1 task"}}{{else}}{{$of = t "%d tasks" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 task" (len .Lines)}}{{else}}{{$of = t "%d of %d tasks" (len .Lines) .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{with .Links}}{{if .CanMine}}<div class="instant"><span class="bar-k" id="inst-mine">{{t "Assignee"}}</span><ul class="seg facet-seg" aria-labelledby="inst-mine"><li><a href="{{.AllHref}}"{{if not .Mine}} aria-current="true"{{end}}>{{t "anyone"}}</a></li><li><a href="{{.MineHref}}"{{if .Mine}} aria-current="true"{{end}}>{{t "Mine"}}</a></li></ul></div>{{end}}
 <div class="instant"><span class="bar-k" id="inst-order">{{t "Order"}}</span><ul class="seg facet-seg" aria-labelledby="inst-order"><li><a href="{{.NewHref}}"{{if not .Due}} aria-current="true"{{end}}>{{t "latest change"}}</a></li><li><a href="{{.DueHref}}"{{if .Due}} aria-current="true"{{end}}>{{t "due date"}}</a></li></ul></div>{{end}}{{template "pickmore" .Pick}}{{end}}{{template "tasklist" (on $ .Lines)}}
