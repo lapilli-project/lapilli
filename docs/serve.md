@@ -38,7 +38,7 @@ numbers in words. Under it, up to three patterns the firings make, each said
 with what to do about it: a rule firing again and again, many rules firing
 at once, a rule firing at the same hour every day; each marks its first hour
 on the board and fades the rest while the pointer is on it. Then what to
-look at first (a longer `for` or a `keep_firing_for` that would quiet a rule, an incident nothing
+look at first (a longer `for` that would quiet a rule, an incident nothing
 caught, impact windows to decide on); last week's precision, firings,
 incidents missed, time to catch, noisy rules and the firings that woke
 people for nothing beside the week before; firings,
