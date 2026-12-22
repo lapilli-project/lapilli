@@ -2196,7 +2196,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		incsRead = true
 	}
 
-	if ctx, err = f.withNewRelic(ctx); err != nil {
+	if err = f.openNewRelic(); err != nil {
 		return fail(err)
 	}
 	versions, err := loadVersions(f)
@@ -2402,7 +2402,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			// A rule in PromQL is listed, with why.
 			h = noPrometheus{}
 		}
-		h = f.withDatadog(f.withLogs(h, stderr))
+		h = f.withNewRelic(f.withDatadog(f.withLogs(h, stderr)))
 	}
 	if readsAPI(f) {
 		kept, err := readRules(ctx, f, h, stderr)

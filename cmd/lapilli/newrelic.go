@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -84,19 +83,28 @@ var newNerdGraph = func(f *verdictFlags) (*source.NerdGraph, error) {
 	return n, nil
 }
 
-// withNewRelic is ctx under which New Relic's conditions are replayed
-// against --newrelic, when it is given.
-func (f *verdictFlags) withNewRelic(ctx context.Context) (context.Context, error) {
+// openNewRelic makes --newrelic's client, when it is given: what its
+// conditions are read (--alarms) and replayed (withNewRelic) with.
+func (f *verdictFlags) openNewRelic() error {
 	if f.newrelic == "" {
-		return ctx, nil
+		return nil
 	}
 	n, err := newNerdGraph(f)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	n.PerMinute, n.MaxSamples = f.newrelicPerMinute, f.maxSamples
 	f.nerdGraph = n
-	return replay.WithNewRelic(ctx, n), nil
+	return nil
+}
+
+// withNewRelic is h beside the New Relic its conditions are replayed
+// against.
+func (f *verdictFlags) withNewRelic(h history) history {
+	if f.nerdGraph == nil {
+		return h
+	}
+	return replay.WithNewRelic(h, f.nerdGraph)
 }
 
 // newRelicInto gives cfg the client of --newrelic, as lapilli verdict has it

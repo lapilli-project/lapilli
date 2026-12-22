@@ -373,7 +373,7 @@ the recipe's names.
 ### The replay
 
 `internal/replay` gets the New Relic history beside the Prometheus one, as
-`WithLogs` puts the Lokis beside it: `WithNewRelic(ctx, ask)`, where `ask` is the
+`WithLogs` puts the Lokis beside it: `WithNewRelic(h, ask)`, where `ask` is the
 `source.NerdGraph` of the run. `replayRun` takes a rule with `NRQL` set to
 `nrql.Evaluate` instead of `condition` and `fire`: New Relic's opening and
 closing aren't Prometheus's `for` and `keep_firing_for`, so

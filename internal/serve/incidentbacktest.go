@@ -157,7 +157,7 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
 	defer cancel()
-	ran, fired := replay.RunEach(rctx, s.h, [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
+	ran, fired := replay.RunEach(rctx, s.withNewRelic(s.h), [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
 	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, err

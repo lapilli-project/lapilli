@@ -72,3 +72,24 @@ func TestHistoriesBesideWithoutOne(t *testing.T) {
 		}
 	}
 }
+
+// New Relic is held by the same wrapper, whichever is put there first, and
+// takes nothing from the others.
+func TestNewRelicBesideTheOthers(t *testing.T) {
+	base := &promOnly{&named{"prometheus"}}
+	loki, dd, nr := &named{"loki"}, &named{"datadog"}, &madeNewRelic{}
+	logs := Logs(func(rules.Rule) (History, error) { return loki, nil })
+	for name, h := range map[string]History{
+		"first":  WithDatadog(WithLogs(WithNewRelic(base, nr), logs), dd),
+		"second": WithDatadog(WithNewRelic(WithLogs(base, logs), nr), dd),
+		"last":   WithNewRelic(WithDatadog(WithLogs(base, logs), dd), nr),
+	} {
+		got, ok := datadogOf(h)
+		if newRelicOf(h) != NewRelic(nr) || !ok || got != Datadog(dd) || LogsOf(h) == nil || Base(h) != History(base) {
+			t.Errorf("%s: %+v", name, h)
+		}
+	}
+	if WithNewRelic(base, nil) != History(base) || newRelicOf(base) != nil || newRelicOf(nil) != nil {
+		t.Error("without a New Relic")
+	}
+}

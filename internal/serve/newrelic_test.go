@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"lapilli.dev/internal/alarmtest"
 	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/source"
 	"lapilli.dev/internal/verdict"
 )
@@ -309,5 +311,69 @@ func TestNewRelicPaced(t *testing.T) {
 	nrqls, _ := s.cfg.NewRelic.Transport.(*alarmtest.Transport).H.(*alarmtest.NewRelic).Asked()
 	if len(nrqls) < 2 || slept < len(nrqls)-1 {
 		t.Errorf("%d NRQL requests, and the client waited %d times", len(nrqls), slept)
+	}
+}
+
+// The conditions are replayed wherever rules are, not in the runs alone: in
+// an incident's backtest, and in a change's, side by side.
+func TestNewRelicReplayedWhereverRulesAre(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s := nrServer(t, nrStand(), func(c *Config) { keepRecord(c) })
+	latest, ok, err := s.l.Latest(ctx)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	current, err := s.parse(ctx, latest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	o, err := s.options(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current = slices.DeleteFunc(slices.Clone(current), func(r rules.Rule) bool { return r.Name != "Checkout latency" })
+	cmp, err := s.replayCompared(ctx, s.h, 1, nil, current, 0, from, from.Add(12*time.Hour), time.Minute, o)
+	if err != nil || len(cmp.After.Rules) != 1 || !cmp.After.Rules[0].Replayed || cmp.After.Rules[0].Firings == 0 {
+		t.Errorf("a change's backtest: %v %+v", err, cmp)
+	}
+	b, err := s.backtestIncident(ctx, "INC-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(b)
+	if err != nil || !strings.Contains(string(out), "Checkout latency") || strings.Contains(string(out), "no New Relic to ask") {
+		t.Errorf("an incident's backtest: %v %s", err, out)
+	}
+}
+
+// Every replay serve makes is given its New Relic (withNewRelic): one that
+// isn't would leave each of its conditions out.
+func TestReplaysAreGivenNewRelic(t *testing.T) {
+	parallel(t)
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := regexp.MustCompile(`replay\.Run(?:Each)?\(\w+, ([^\n]*)`)
+	n := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range call.FindAllStringSubmatch(string(src), -1) {
+			n++
+			if !strings.HasPrefix(m[1], "s.withNewRelic(") {
+				t.Errorf("%s: %s", f, m[0])
+			}
+		}
+	}
+	if n < 4 {
+		t.Errorf("found %d replays, want 4 at least", n)
 	}
 }

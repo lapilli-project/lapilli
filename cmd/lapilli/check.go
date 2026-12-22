@@ -59,7 +59,7 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 		}
 		f.askScrapes(ctx, h, stderr, versions)
 	}
-	h = f.withDatadog(f.withLogs(h, stderr))
+	h = f.withNewRelic(f.withDatadog(f.withLogs(h, stderr)))
 	if readsAPI(f) {
 		rs, err := readRules(ctx, f, h, stderr)
 		if err != nil {

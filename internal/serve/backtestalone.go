@@ -438,7 +438,7 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 		wg.Go(func() {
 			defer func() { <-sem }()
 			rs := rulesOf(b)
-			got, fired := replay.RunEach(rctx, p.lane, [][]replay.Version{{{Rules: rs}}}, b.from, b.to, step, p.parallel)
+			got, fired := replay.RunEach(rctx, s.withNewRelic(p.lane), [][]replay.Version{{{Rules: rs}}}, b.from, b.to, step, p.parallel)
 			// The cases each rule is asked for, by name.
 			cases := map[string][][]int{}
 			for i, r := range rs {

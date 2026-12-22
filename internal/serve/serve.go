@@ -1173,13 +1173,16 @@ func (s *Server) alarmsEvery() time.Duration {
 	return 10 * time.Minute
 }
 
-// withNewRelic is ctx under which New Relic's conditions are replayed
-// against --newrelic's account: ctx as it is without one.
-func (s *Server) withNewRelic(ctx context.Context) context.Context {
+// withNewRelic is h, the runs' history or a lane's of its own, beside
+// --newrelic's account, which New Relic's conditions are replayed against:
+// h as it is without one. What replays rules is given it; s.h stays nil
+// where New Relic is all there is to ask, which the steps that ask PromQL
+// go by.
+func (s *Server) withNewRelic(h replay.History) replay.History {
 	if s.cfg.NewRelic == nil {
-		return ctx
+		return h
 	}
-	return replay.WithNewRelic(ctx, s.cfg.NewRelic)
+	return replay.WithNewRelic(h, s.cfg.NewRelic)
 }
 
 // withoutNewRelic are rs but for New Relic's conditions: what the steps that
