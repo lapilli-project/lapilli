@@ -359,9 +359,15 @@ func TestBoardTeam(t *testing.T) {
 			t.Errorf("%s: more incidents than everyone's: %+v, %+v", name, v.N, all.N)
 		}
 		body := httptestGet(s, "/?team="+name, "en")
-		links := regexp.MustCompile(`<a class="hit" href="([^"]*)"`).FindAllStringSubmatch(body, -1)
+		if !strings.Contains(body, `<button type="button" class="hit" popovertarget="hour-`) {
+			t.Fatalf("%s: no hour opens", name)
+		}
+		var links [][]string
+		for _, pop := range regexp.MustCompile(`(?s)<div popover class="hour-pop".*?</div>\n.*?</div>`).FindAllString(body, -1) {
+			links = append(links, regexp.MustCompile(`<a href="([^"]*)"`).FindAllStringSubmatch(pop, -1)...)
+		}
 		if len(links) == 0 {
-			t.Fatalf("%s: no hour is a link", name)
+			t.Fatalf("%s: no hour has a link", name)
 		}
 		for _, m := range links {
 			if !strings.Contains(m[1], "team="+name) {
@@ -908,6 +914,78 @@ func TestBoardLinksOpenTheirHour(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestBoardHourOpens: every hour with something in it opens a pop-up of its
+// own, which names the rules that fired, their firings adding up to the
+// hour's with those left out counted, the incidents that were on, and links
+// to each; an hour with an incident alone says no alert fired.
+func TestBoardHourOpens(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	body := httptestGet(s, "/", "en")
+	b := boardOf(t, s, "/")
+	seen, alone, on := map[string]bool{}, 0, 0
+	for _, d := range b.Days {
+		for h, c := range d.Cells {
+			if c.Href == "" {
+				if c.ID != "" {
+					t.Errorf("%s %d: an empty hour opens", d.Name, h)
+				}
+				continue
+			}
+			if c.ID == "" || seen[c.ID] {
+				t.Fatalf("%s %d: the pop-up's id is %q", d.Name, h, c.ID)
+			}
+			seen[c.ID] = true
+			if n := strings.Count(body, `popovertarget="`+c.ID+`" aria-label=`); n != 1 {
+				t.Errorf("%s: %d buttons open it", c.ID, n)
+			}
+			_, pop, ok := strings.Cut(body, `id="`+c.ID+`" role="dialog"`)
+			if !ok {
+				t.Fatalf("%s: no pop-up", c.ID)
+			}
+			pop, _, _ = strings.Cut(pop, "</div>\n</li>")
+			pop, _, _ = strings.Cut(pop, `<div popover`)
+			sum := 0
+			for _, r := range c.Rules {
+				sum += r.N
+				if !strings.Contains(pop, `href="/rules/`+url.PathEscape(r.Name)) {
+					t.Errorf("%s: no link to %s", c.ID, r.Name)
+				}
+			}
+			if fired := c.Firings + c.Excused; sum > fired || c.RulesMore == 0 && sum != fired {
+				t.Errorf("%s: the rules' firings are %d, the hour's %d", c.ID, sum, fired)
+			}
+			if len(c.Rules) > hourRules || len(c.On) > hourOn {
+				t.Errorf("%s: names %d rules and %d incidents", c.ID, len(c.Rules), len(c.On))
+			}
+			if (c.FiringsHref != "") != (c.Firings+c.Excused > 0) || c.FiringsHref != "" && !strings.Contains(pop, "See them in the alert history") {
+				t.Errorf("%s: %d firings, and the link to them is %q", c.ID, c.Firings, c.FiringsHref)
+			}
+			if c.FiringsHref == "" {
+				alone++
+				if !strings.Contains(pop, "No alert fired.") {
+					t.Errorf("%s: doesn't say no alert fired: %s", c.ID, pop)
+				}
+			}
+			for _, x := range c.On {
+				on++
+				if !strings.Contains(pop, `href="/incidents/`+url.PathEscape(x.ID)) || !strings.Contains(pop, x.Word) {
+					t.Errorf("%s: the incident %s isn't in it", c.ID, x.ID)
+				}
+			}
+			if (len(c.On) > 0) != (len(c.Caps) > 0) {
+				t.Errorf("%s: %d incidents, %d capsules", c.ID, len(c.On), len(c.Caps))
+			}
+		}
+	}
+	if len(seen) == 0 || alone == 0 || on == 0 {
+		t.Fatalf("the demo has %d hours, %d with an incident alone, %d incidents", len(seen), alone, on)
+	}
+	if n := strings.Count(body, `class="heap-link" href="/rules/`); n == 0 {
+		t.Error("a card's stones are no link")
 	}
 }
 

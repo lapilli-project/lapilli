@@ -1977,26 +1977,12 @@ section.fix.card { margin: 0; border-color: var(--accent); }
 /* A heap: a stone for each firing before, those that would be gone as a
    dashed outline. */
 .heap { display: flex; flex-wrap: wrap; gap: 4px; margin: var(--sp-1) 0; max-width: 27.5rem; }
-.heap i { position: relative; display: block; width: 14px; height: 13px; }
-.heap i.gone::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 1px dashed var(--line-ui); }
-.heap .st { position: absolute; inset: 0; }
-.heap i:nth-child(3n) .st { border-radius: 46% 54% 48% 52% / 50% 58% 42% 50%; rotate: -14deg; }
-.heap i:nth-child(4n+1) .st { border-radius: 58% 42% 50% 50% / 48% 52% 48% 52%; rotate: 18deg; }
+.heap i { position: relative; display: block; width: 12px; height: 12px; }
+.heap i.gone::before { content: ""; position: absolute; inset: 1px; border-radius: 50%; border: 1px dashed var(--line-ui); }
+.heap .st { position: absolute; inset: 0; width: auto; height: auto; }
 .heap .gone .st { opacity: 0; }
-.heap .d0 { --k: 0; } .heap .d1 { --k: 1; } .heap .d2 { --k: 2; } .heap .d3 { --k: 3; } .heap .d4 { --k: 4; } .heap .d5 { --k: 5; }
-.heap .d6 { --k: 6; } .heap .d7 { --k: 7; } .heap .d8 { --k: 8; } .heap .d9 { --k: 9; } .heap .d10 { --k: 10; } .heap .d11 { --k: 11; }
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes away { 0%, 25% { opacity: 1; translate: 0 0; transform: none; } 60% { opacity: 1; translate: 0 0; transform: translateY(-6px) rotate(20deg); } 100% { opacity: 0; translate: 0 10px; transform: translateY(6px) rotate(70deg) scale(.7); } }
-  .heap .gone .st { animation: away 900ms var(--ease) backwards; animation-delay: calc(500ms + var(--k) * 90ms); transition: opacity var(--dur-2) var(--ease), translate var(--dur-3) var(--spring); translate: 0 10px; }
-  .heap .keep .st { transition: translate var(--dur-3) var(--spring); }
-}
-@media (hover: hover) and (pointer: fine) {
-  .fix-body:hover .gone .st { opacity: .45; }
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .fix-body:hover .gone .st { translate: 0 0; }
-  .fix-body:hover .keep .st { translate: 0 -2px; }
-}
+a.heap-link { display: block; width: fit-content; max-width: 100%; border-radius: var(--r-control); }
+a.heap-link:hover { background: var(--panel); box-shadow: 0 0 0 6px var(--panel); }
 @media (forced-colors: active) { .heap .gone .st { display: none; } }
 
 /* After the change: before, predicted and real. */
@@ -2031,19 +2017,18 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
    no grid and no edge cut; what answers the pointer moves as a pebble picked
    up. Each hour is a list item with a link over it; the hour's number is its
    class, t0 to t23, because .h0 to .h5 are the heat map's. */
-@property --n { syntax: "<integer>"; inherits: true; initial-value: 0; }
 :root {
-  --sand: #f0eadb; --sand-2: #f7dfc3; --night: #cdd2e4; --grain: #a59f8d;
+  --sand: #f3f2ea; --night: #e0e4e3; --grain: #a59f8d;
   --band-ok: #b9d3f2; --band-warn: #f3d58c; --band-bad: #d2402f; --band-unk: #e6e3da;
-  --slate-1: #5a5a5e; --slate-2: #232326; --shell-1: #ffffff; --shell-2: #e2dfd6; --shell-line: #6f6b60;
+  --slate: #3a3a3b; --shell: #ffffff; --shell-line: #6f6b60;
   --tip: #232326; --on-tip: #fcfcf8; --flat: #6d6b66; --rim: transparent;
   --edge-ok: #3a6fb5; --edge-warn: #8a5a00; --edge-bad: #a3271b; --edge-unk: #6d6b66;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --sand: #39362d; --sand-2: #64452f; --night: #1b2036; --grain: #7d7a6f;
+    --sand: #2c2c29; --night: #1b1e20; --grain: #7d7a6f;
     --band-ok: #2e5485; --band-warn: #664e1c; --band-bad: #d9503f; --band-unk: #4a4943;
-    --slate-1: #4a4a4f; --slate-2: #0c0c0e; --shell-1: #ffffff; --shell-2: #d9d6cc; --shell-line: #0c0c0e;
+    --slate: #121214; --shell: #ffffff; --shell-line: #0c0c0e;
     --tip: #efeee9; --on-tip: #212121; --flat: #bdbbb4; --rim: #b8b5aa;
     --edge-ok: #8fbaf0; --edge-warn: #e6b450; --edge-bad: #ffb3a8; --edge-unk: #bdbbb4;
   }
@@ -2259,12 +2244,13 @@ a.spot:is(:hover, :focus-visible), a.spot:is(:hover, :focus-visible) .num { text
 .day b { font-weight: inherit; }
 .board .now .day { color: var(--accent); font-weight: 600; }
 .sum { align-self: center; text-align: right; font-size: var(--fs-s); color: var(--dim); font-variant-numeric: tabular-nums; }
-/* The ground under the pebbles: night, a sunrise an hour long, day, a dusk. */
+/* The ground under the pebbles: night, day, and an hour
+   from one to the other. */
 .sky { position: absolute; inset: 1.75rem 0 0; }
 .sky i { background: var(--sand); }
 .sky .night { background: var(--night); }
-.sky .dawn { background: linear-gradient(90deg, var(--night), var(--sand-2) 60%, var(--sand)); }
-.sky .dusk { background: linear-gradient(90deg, var(--sand), var(--sand-2) 45%, var(--night)); }
+.sky .dawn { background: linear-gradient(90deg in oklab, var(--night), var(--sand)); }
+.sky .dusk { background: linear-gradient(90deg in oklab, var(--sand), var(--night)); }
 .sky .t0 { border-radius: 22px 0 0 22px; }
 .sky .t23 { border-radius: 0 22px 22px 0; }
 .cell { position: relative; display: flex; align-items: center; justify-content: center; height: var(--row); }
@@ -2272,8 +2258,10 @@ a.spot:is(:hover, :focus-visible), a.spot:is(:hover, :focus-visible) .num { text
 .cell > .cap + .grain { display: none; }
 .cell > .grain.unk { width: 8px; height: 2px; border-radius: 1px; }
 .cell.todo > .grain { opacity: .35; }
-a.hit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 99px; color: inherit; text-decoration: none; outline-offset: -4px; }
-.cell:has(> a.hit:is(:hover, :focus-visible)) { z-index: 8; }
+button.hit { appearance: none; position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 10px; color: inherit; outline-offset: -3px; }
+button.hit:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink) 9%, transparent); filter: none; }
+.cell:has(> .hour-pop:popover-open) > button.hit { background: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: inset 0 0 0 2px var(--ink); }
+.cell:has(> button.hit:is(:hover, :focus-visible)) { z-index: 8; }
 /* An incident: one soft capsule through its hours, its outline unbroken. */
 .cap { position: absolute; box-sizing: border-box; inset: 5px -.6px; background: var(--band-ok); border: 0 solid var(--edge-ok); border-block-width: 1.5px; }
 .cap.noisy { background: var(--band-warn); border-color: var(--edge-warn); }
@@ -2284,19 +2272,16 @@ a.hit { position: absolute; inset: 0; display: flex; align-items: center; justif
 /* The missed's ✕, in the first hour of it on each row: over the hour, or,
    where that has a pebble, on the capsule's shoulder. */
 .cap.missed.crossed::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 700 13px/1 var(--sans); }
-a.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--edge-bad); border-radius: 50%; background: var(--band-bad); font-size: 9px; }
-/* Pebbles: four shapes, a glint, a shadow of their own. */
-.st { position: relative; z-index: 2; box-sizing: border-box; flex: none; width: 14px; height: 13px; border-radius: 52% 48% 55% 45% / 56% 50% 50% 44%; box-shadow: 0 1.5px 2px #0000004d; }
-.cell:nth-child(3n) .st { border-radius: 46% 54% 48% 52% / 50% 58% 42% 50%; rotate: -14deg; }
-.cell:nth-child(4n+1) .st { border-radius: 58% 42% 50% 50% / 48% 52% 48% 52%; rotate: 18deg; }
-.cell:nth-child(5n+2) .st { rotate: 38deg; }
-.st + .st { margin-left: -4px; }
-.st.s2 { width: 20px; height: 18px; }
-.st.s3 { width: 27px; height: 24px; }
-.st.b { background: radial-gradient(circle at 34% 26%, #9a9aa0 0 6%, var(--slate-1) 22%, var(--slate-2) 70%); box-shadow: 0 0 0 1px var(--rim), 0 1.5px 2px #0000004d; }
-.st.w { z-index: 3; background: radial-gradient(circle at 36% 28%, var(--shell-1) 0 30%, var(--shell-2) 92%); border: 1.25px solid var(--shell-line); }
-.st.u { background: var(--flat); box-shadow: none; }
-.st.e { background: none; border: 1.5px dashed var(--edge-unk); box-shadow: none; }
+button.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--edge-bad); border-radius: 50%; background: var(--band-bad); font-size: 9px; }
+/* Stones: flat discs, all alike but for their size. */
+.st { position: relative; z-index: 2; box-sizing: border-box; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.st + .st { margin-left: -3px; }
+.st.s2 { width: 14px; height: 14px; }
+.st.s3 { width: 19px; height: 19px; }
+.st.b { background: var(--slate); box-shadow: 0 0 0 1px var(--rim); }
+.st.w { z-index: 3; background: var(--shell); border: 1.5px solid var(--shell-line); }
+.st.u { background: var(--flat); }
+.st.e { background: none; border: 1.5px dashed var(--edge-unk); }
 .st + .st.u { z-index: 1; }
 /* What an hour says, in a bubble over it: no more than its name. */
 .tip { position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: 9; translate: var(--tip-x, -50%) var(--tip-y, 0px); padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--tip); color: var(--on-tip); font-size: var(--fs-s); line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform-origin: 50% 100%; box-shadow: var(--shadow-2); }
@@ -2307,9 +2292,37 @@ a.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizi
 .t0 .tip::after, .t1 .tip::after { left: 24px; }
 .t22 .tip, .t23 .tip { left: auto; right: 0; --tip-x: 8px; }
 .t22 .tip::after, .t23 .tip::after { left: auto; right: 20px; }
-.cell > a.hit:focus-visible .tip { opacity: 1; visibility: visible; }
-@media (hover: hover) and (pointer: fine) { .cell > a.hit:hover .tip { opacity: 1; visibility: visible; } }
+.cell > button.hit:focus-visible .tip { opacity: 1; visibility: visible; }
+@media (hover: hover) and (pointer: fine) { .cell > button.hit:hover .tip { opacity: 1; visibility: visible; } }
 .board > li:has(.hit:is(:hover, :focus-visible)) .day { color: var(--ink); font-weight: 600; }
+/* What an hour opens (docs/design/board.md): by its hour where the browser
+   can place it there, else in the middle of the window. */
+.hour-pop { box-sizing: border-box; width: min(20rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--card); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--fs-s); line-height: 1.5; text-align: left; }
+@supports (position-area: top) {
+  .hour-pop { position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left, bottom span-right, bottom span-left; margin: 6px; }
+}
+.hour-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.hour-top b { font-size: var(--fs-m); font-weight: 600; }
+button.hour-x { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; min-height: 0; margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2)) 0 0; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--dim); cursor: pointer; }
+button.hour-x:hover { background: var(--panel); color: var(--ink); filter: none; }
+.hour-sum { margin: 0; color: var(--dim); }
+.hour-pop ul { margin: var(--sp-3) 0 0; padding: var(--sp-3) 0 0; border-top: 1px solid var(--line); list-style: none; }
+.hour-pop li { display: flex; align-items: baseline; gap: var(--sp-2); min-height: 1.75rem; }
+.hour-rules li { justify-content: space-between; }
+.hour-rules .n { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.hour-pop li a { overflow-wrap: anywhere; }
+.hour-on .pill-key { flex: none; width: 20px; height: 10px; border: 1.5px solid var(--edge-ok); border-radius: 99px; background: var(--band-ok); }
+.hour-on .pill-key.noisy { border-color: var(--edge-warn); background: var(--band-warn); }
+.hour-on .pill-key.missed { border-color: var(--edge-bad); background: var(--band-bad); }
+.hour-on .pill-key.unknown { border-color: var(--edge-unk); background: var(--band-unk); }
+.hour-all { margin: var(--sp-3) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--line); font-weight: 600; }
+.cell:has(> .hour-pop:popover-open) .tip { display: none; }
+/* A browser that knows no popover would draw every hour's at once. */
+@supports not selector(:popover-open) { .hour-pop { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .hour-pop { transition: opacity 120ms var(--ease); }
+  @starting-style { .hour-pop:popover-open { opacity: 0; } }
+}
 .board-table { margin-top: var(--sp-1); }
 /* What the board says to do (docs/design/board.md): under it, up to three
    patterns the firings make, side by side as cards where there is room. A
@@ -2377,48 +2390,9 @@ details.rest > .scroll { margin-top: var(--sp-1); }
 @media (prefers-reduced-motion: no-preference) {
   .cell > .grain { transition: opacity 180ms var(--ease); }
   .read { transition: opacity 180ms var(--ease), border-color 180ms var(--ease); }
-  .cell .st { transition: translate 260ms var(--spring), scale 260ms var(--spring), box-shadow 220ms var(--ease), opacity 180ms var(--ease); }
-  .tip { transition: opacity 120ms var(--ease), scale 220ms var(--spring), translate 220ms var(--spring), visibility 120ms; }
-  .cap { transition: scale 260ms var(--spring), opacity 180ms var(--ease), filter 180ms var(--ease); }
-  /* Picked up: it lifts, its shadow falls away, two part, the ones beside
-     lean off, and the bubble comes up to it. By the keyboard's focus, and by
-     a pointer that hovers: a tap leaves nothing lifted. */
-  .cell > a.hit .st.b { --rim2: var(--rim); }
-  .tip { --tip-y: 6px; scale: .92; }
-  .cell > a.hit:focus-visible .tip { --tip-y: 0px; scale: 1; }
-  .cell > a.hit:focus-visible .st { translate: 0 -7px; scale: 1.14; box-shadow: 0 0 0 1px var(--rim2, transparent), 0 9px 7px -3px #00000059; }
-  .cell > a.hit:focus-visible .st:nth-last-of-type(2) { translate: -4px -7px; }
-  .cell > a.hit:focus-visible .st + .st { translate: 4px -7px; }
-  .cell:has(> a.hit:focus-visible) + .cell .st { translate: 3px 0; }
-  .cell:has(+ .cell > a.hit:focus-visible) .st { translate: -3px 0; }
-  @media (hover: hover) and (pointer: fine) {
-    .cell > a.hit:hover .tip { --tip-y: 0px; scale: 1; }
-    .cell > a.hit:hover .st { translate: 0 -7px; scale: 1.14; box-shadow: 0 0 0 1px var(--rim2, transparent), 0 9px 7px -3px #00000059; }
-    .cell > a.hit:hover .st:nth-last-of-type(2) { translate: -4px -7px; }
-    .cell > a.hit:hover .st + .st { translate: 4px -7px; }
-    .cell:has(> a.hit:hover) + .cell .st { translate: 3px 0; }
-    .cell:has(+ .cell > a.hit:hover) .st { translate: -3px 0; }
-    .cell > a.hit:hover .cap { filter: brightness(1.06) saturate(1.15); }
-    .board-card:has(.k-m:hover) .cap.missed { scale: 1.12; }
-    .board-key li .st { transition: translate 220ms var(--spring); }
-    .board-key li:hover .st { translate: 0 -3px; }
-  }
-  .cell > a.hit:active .st { translate: 0 0; scale: .9; box-shadow: 0 1px 1px #0000004d; transition-duration: 70ms; }
-  /* On load they fall, the week's first hours first; then the missed glow, once. */
-  @keyframes fall { 0% { opacity: 0; transform: translateY(-64px) rotate(-50deg); } 62% { opacity: 1; transform: translateY(0) scale(1.12, .84); } 80% { transform: translateY(-5px) scale(.97, 1.04); } 100% { transform: none; } }
-  @keyframes open { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-  @keyframes glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--band-bad) 65%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
-  .board .st { animation: fall 480ms cubic-bezier(.3, .1, .4, 1) backwards; animation-delay: calc(var(--i, 0) * 18ms + var(--d, 0) * 22ms); }
-  .cap { animation: open 260ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 18ms); }
-  .cap.missed { animation: open 260ms var(--ease) backwards, glow 800ms ease-out; animation-delay: calc(var(--i, 0) * 18ms), 950ms; }
-  /* The sentence's numbers count up, where attr() takes a type; elsewhere they are there. */
-  @supports (width: attr(data-n type(<number>), 0)) and (content: counter(n) / "") { @media not (forced-colors: active) {
-    @keyframes tally { from { --n: 0; } to { --n: var(--to); } }
-    .num { color: transparent; --to: attr(data-n type(<integer>), 0); --n: var(--to); animation: tally 1.1s cubic-bezier(.2, .7, .2, 1) backwards; counter-reset: n var(--n); }
-    .num::after { content: counter(n) / ""; position: absolute; inset: 0; text-align: right; color: var(--num, var(--ink)); }
-    .board-sub .num::after { font-weight: 600; }
-    .spot.miss .num { --num: var(--bad); }
-  } }
+  .cell .st { transition: opacity 180ms var(--ease); }
+  .tip { transition: opacity 120ms var(--ease), visibility 120ms; }
+  .cap { transition: opacity 180ms var(--ease); }
 }
 @media (forced-colors: active) {
   .st { border: 2px solid CanvasText; forced-color-adjust: none; }
@@ -2453,8 +2427,8 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .board-hours span { text-align: left; }
   .board-hours span:last-child { visibility: hidden; }
   .sky { inset: 0 0 0 1.9rem; }
-  .sky .dawn { background: linear-gradient(180deg, var(--night), var(--sand-2) 60%, var(--sand)); }
-  .sky .dusk { background: linear-gradient(180deg, var(--sand), var(--sand-2) 45%, var(--night)); }
+  .sky .dawn { background: linear-gradient(180deg in oklab, var(--night), var(--sand)); }
+  .sky .dusk { background: linear-gradient(180deg in oklab, var(--sand), var(--night)); }
   .sky .t0 { border-radius: 18px 18px 0 0; }
   .sky .t23 { border-radius: 0 0 18px 18px; }
   .day b { display: block; }
@@ -2465,37 +2439,32 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .cap.first { border-radius: 99px 99px 0 0; top: 1px; border-top-width: 1.5px; }
   .cap.last { border-radius: 0 0 99px 99px; bottom: 1px; border-bottom-width: 1.5px; }
   .cap.first.last { border-radius: 99px; top: 1px; border-width: 1.5px; }
-  .st { width: 12px; height: 11px; }
-  .st.s2 { width: 16px; height: 15px; }
-  .st.s3 { width: 21px; height: 19px; }
+  .st.s3 { width: 17px; height: 17px; }
   .cell .cap.missed.crossed::after { font-size: 11px; }
-  a.hit:has(.st) .cap.missed.crossed::after { inset: -3px auto auto -5px; width: 13px; height: 13px; font-size: 8px; }
+  button.hit:has(.st) .cap.missed.crossed::after { inset: -3px auto auto -5px; width: 13px; height: 13px; font-size: 8px; }
   .tip { display: none; }
-  @keyframes open { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 }
-.board .t0, .board-hours .t0 { --i: 0; } .board .t1, .board-hours .t1 { --i: 1; } .board .t2, .board-hours .t2 { --i: 2; } .board .t3, .board-hours .t3 { --i: 3; } .board .t4, .board-hours .t4 { --i: 4; } .board .t5, .board-hours .t5 { --i: 5; } .board .t6, .board-hours .t6 { --i: 6; } .board .t7, .board-hours .t7 { --i: 7; } .board .t8, .board-hours .t8 { --i: 8; } .board .t9, .board-hours .t9 { --i: 9; } .board .t10, .board-hours .t10 { --i: 10; } .board .t11, .board-hours .t11 { --i: 11; } .board .t12, .board-hours .t12 { --i: 12; } .board .t13, .board-hours .t13 { --i: 13; } .board .t14, .board-hours .t14 { --i: 14; } .board .t15, .board-hours .t15 { --i: 15; } .board .t16, .board-hours .t16 { --i: 16; } .board .t17, .board-hours .t17 { --i: 17; } .board .t18, .board-hours .t18 { --i: 18; } .board .t19, .board-hours .t19 { --i: 19; } .board .t20, .board-hours .t20 { --i: 20; } .board .t21, .board-hours .t21 { --i: 21; } .board .t22, .board-hours .t22 { --i: 22; } .board .t23, .board-hours .t23 { --i: 23; }
-.board > li:nth-child(1) { --d: 0; } .board > li:nth-child(2) { --d: 1; } .board > li:nth-child(3) { --d: 2; } .board > li:nth-child(4) { --d: 3; } .board > li:nth-child(5) { --d: 4; } .board > li:nth-child(6) { --d: 5; } .board > li:nth-child(7) { --d: 6; }
-.board-grid:has(.t0 > a:is(:hover, :focus-visible)) .board-hours .t0 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t1 > a:is(:hover, :focus-visible)) .board-hours .t1 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t2 > a:is(:hover, :focus-visible)) .board-hours .t2 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t3 > a:is(:hover, :focus-visible)) .board-hours .t3 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t4 > a:is(:hover, :focus-visible)) .board-hours .t4 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t5 > a:is(:hover, :focus-visible)) .board-hours .t5 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t6 > a:is(:hover, :focus-visible)) .board-hours .t6 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t7 > a:is(:hover, :focus-visible)) .board-hours .t7 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t8 > a:is(:hover, :focus-visible)) .board-hours .t8 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t9 > a:is(:hover, :focus-visible)) .board-hours .t9 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t10 > a:is(:hover, :focus-visible)) .board-hours .t10 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t11 > a:is(:hover, :focus-visible)) .board-hours .t11 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t12 > a:is(:hover, :focus-visible)) .board-hours .t12 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t13 > a:is(:hover, :focus-visible)) .board-hours .t13 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t14 > a:is(:hover, :focus-visible)) .board-hours .t14 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t15 > a:is(:hover, :focus-visible)) .board-hours .t15 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t16 > a:is(:hover, :focus-visible)) .board-hours .t16 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t17 > a:is(:hover, :focus-visible)) .board-hours .t17 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t18 > a:is(:hover, :focus-visible)) .board-hours .t18 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t19 > a:is(:hover, :focus-visible)) .board-hours .t19 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t20 > a:is(:hover, :focus-visible)) .board-hours .t20 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t21 > a:is(:hover, :focus-visible)) .board-hours .t21 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t22 > a:is(:hover, :focus-visible)) .board-hours .t22 { color: var(--ink); font-weight: 600; }
-.board-grid:has(.t23 > a:is(:hover, :focus-visible)) .board-hours .t23 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t0 > button:is(:hover, :focus-visible)) .board-hours .t0 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t1 > button:is(:hover, :focus-visible)) .board-hours .t1 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t2 > button:is(:hover, :focus-visible)) .board-hours .t2 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t3 > button:is(:hover, :focus-visible)) .board-hours .t3 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t4 > button:is(:hover, :focus-visible)) .board-hours .t4 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t5 > button:is(:hover, :focus-visible)) .board-hours .t5 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t6 > button:is(:hover, :focus-visible)) .board-hours .t6 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t7 > button:is(:hover, :focus-visible)) .board-hours .t7 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t8 > button:is(:hover, :focus-visible)) .board-hours .t8 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t9 > button:is(:hover, :focus-visible)) .board-hours .t9 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t10 > button:is(:hover, :focus-visible)) .board-hours .t10 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t11 > button:is(:hover, :focus-visible)) .board-hours .t11 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t12 > button:is(:hover, :focus-visible)) .board-hours .t12 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t13 > button:is(:hover, :focus-visible)) .board-hours .t13 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t14 > button:is(:hover, :focus-visible)) .board-hours .t14 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t15 > button:is(:hover, :focus-visible)) .board-hours .t15 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t16 > button:is(:hover, :focus-visible)) .board-hours .t16 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t17 > button:is(:hover, :focus-visible)) .board-hours .t17 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t18 > button:is(:hover, :focus-visible)) .board-hours .t18 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t19 > button:is(:hover, :focus-visible)) .board-hours .t19 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t20 > button:is(:hover, :focus-visible)) .board-hours .t20 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t21 > button:is(:hover, :focus-visible)) .board-hours .t21 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t22 > button:is(:hover, :focus-visible)) .board-hours .t22 { color: var(--ink); font-weight: 600; }
+.board-grid:has(.t23 > button:is(:hover, :focus-visible)) .board-hours .t23 { color: var(--ink); font-weight: 600; }

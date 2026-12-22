@@ -19,11 +19,9 @@ import (
 const stonesMost = 60
 
 // heapStone is a stone of a card's heap: Gone would not have fired, New
-// would fire anew; Group is its place in fives, a class of a bounded set,
-// which staggers the fall.
+// would fire anew.
 type heapStone struct {
 	Gone, New bool
-	Group     int
 }
 
 // stoneHeap is a stone for each of before firings, all but after of them
@@ -37,7 +35,7 @@ func stoneHeap(before, after int) (out []heapStone, per int) {
 	keep := min(n, (max(after, 0)+per-1)/per)
 	out = make([]heapStone, n)
 	for i := range out {
-		out[i] = heapStone{Gone: (i+1)*keep/n == i*keep/n, Group: i / 5}
+		out[i] = heapStone{Gone: (i+1)*keep/n == i*keep/n}
 	}
 	return out, per
 }
@@ -54,7 +52,7 @@ func grownHeap(before, after int) (out []heapStone, per int) {
 	was := (max(before, 0) + per - 1) / per
 	out = make([]heapStone, n)
 	for i := range out {
-		out[i] = heapStone{New: i >= was, Group: i / 5}
+		out[i] = heapStone{New: i >= was}
 	}
 	return out, per
 }

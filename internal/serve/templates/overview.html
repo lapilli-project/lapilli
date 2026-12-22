@@ -250,7 +250,7 @@ still going, and how much of it there is. */}}
 <div class="board-grid">
 <div class="board-hours" aria-hidden="true"><span></span>{{range .Hours}}<span class="t{{.H}}">{{if eq .Icon "moon"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>{{else if eq .Icon "sun"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>{{else}}{{.Label}}{{end}}</span>{{end}}<span>{{t "firings"}}</span></div>
 <div class="sky" aria-hidden="true"><span></span>{{range .Hours}}<i class="t{{.H}}{{with .Kind}} {{.}}{{end}}"></i>{{end}}<span></span></div>
-<ol class="board">{{range .Days}}<li{{if .Today}} class="now"{{end}}><span class="day">{{if .Today}}{{t "today"}}{{else}}<b>{{.Short}}</b> {{.Date}}{{end}}</span><ol class="hrs" aria-label="{{.Name}}">{{range .Cells}}{{if .Href}}<li class="{{.Class}}"><a class="hit" href="{{$p.Link .Href}}" aria-label="{{.Name}}">{{range .Caps}}<b class="{{.Class}}"></b>{{end}}{{range .Stones}}<i class="st {{.}}"></i>{{end}}<span class="tip" aria-hidden="true"><b>{{.Title}}</b>{{with .Counts}}<span>{{.}}</span>{{end}}{{range .Kinds}}<span>{{.}}</span>{{end}}</span></a>{{with .Pin}}<span class="pin" aria-hidden="true">{{.}}</span>{{end}}</li>{{else}}<li class="{{.Class}}">{{range .Caps}}<b class="{{.Class}}"></b>{{end}}<i class="grain{{if .Unknown}} unk{{end}}"></i></li>{{end}}{{end}}</ol><span class="sum">{{if .Sum}}<span aria-hidden="true">{{.Sum}}</span><span class="vh">{{if eq .Sum 1}}{{t "1 firing"}}{{else}}{{t "%d firings" .Sum}}{{end}}</span>{{else}}–{{end}}</span></li>{{end}}</ol>
+<ol class="board">{{range .Days}}<li{{if .Today}} class="now"{{end}}><span class="day">{{if .Today}}{{t "today"}}{{else}}<b>{{.Short}}</b> {{.Date}}{{end}}</span><ol class="hrs" aria-label="{{.Name}}">{{range .Cells}}{{if .Href}}<li class="{{.Class}}"><button type="button" class="hit" popovertarget="{{.ID}}" aria-label="{{.Name}}">{{range .Caps}}<b class="{{.Class}}"></b>{{end}}{{range .Stones}}<i class="st {{.}}"></i>{{end}}<span class="tip" aria-hidden="true"><b>{{.Title}}</b>{{with .Counts}}<span>{{.}}</span>{{end}}{{range .Kinds}}<span>{{.}}</span>{{end}}</span></button>{{template "hourpop" (on $p .)}}{{with .Pin}}<span class="pin" aria-hidden="true">{{.}}</span>{{end}}</li>{{else}}<li class="{{.Class}}">{{range .Caps}}<b class="{{.Class}}"></b>{{end}}<i class="grain{{if .Unknown}} unk{{end}}"></i></li>{{end}}{{end}}</ol><span class="sum">{{if .Sum}}<span aria-hidden="true">{{.Sum}}</span><span class="vh">{{if eq .Sum 1}}{{t "1 firing"}}{{else}}{{t "%d firings" .Sum}}{{end}}</span>{{else}}–{{end}}</span></li>{{end}}</ol>
 </div>
 <div id="board-end"></div>
 {{if .Unknown}}<p class="board-note">{{t "A dash is an hour no run backtested: not known, not quiet."}}</p>{{end}}
@@ -291,7 +291,17 @@ saying better or worse. */}}
 {{/* A card of What to fix first, on the overview (li) and, as What to do
 first, on a rule's page. */}}
 {{/* A heap of stones, of a card here and of an incident's (heapStone). */}}
-{{define "heap"}}<div class="heap" aria-hidden="true">{{range .}}<i class="{{if .Gone}}gone{{else if .New}}new{{else}}keep{{end}} d{{.Group}}"><b class="st b"></b></i>{{end}}</div>{{end}}
+{{/* What an hour of the board opens: what fired, how often, the incidents
+that were on, and where each is. */}}
+{{define "hourpop"}}{{$p := .P}}{{with .V}}<div popover class="hour-pop" id="{{.ID}}" role="dialog" aria-labelledby="{{.ID}}-t">
+<div class="hour-top"><b id="{{.ID}}-t">{{.Title}}</b><button type="button" class="hour-x" popovertarget="{{.ID}}" popovertargetaction="hide" aria-label="{{t "Close"}}"><span aria-hidden="true">✕</span></button></div>
+{{if .Counts}}<p class="hour-sum">{{.Counts}}</p>{{else}}<p class="hour-sum">{{t "No alert fired."}}</p>{{end}}
+{{if .On}}<ul class="hour-on">{{range .On}}<li><i class="pill-key {{.Kind}}" aria-hidden="true"></i><span><a href="{{$p.Incident .ID}}">{{if .Title}}<bdi>{{.Title}}</bdi>{{else}}{{.ID}}{{end}}</a> <span class="quiet">{{.Word}}</span></span></li>{{end}}{{with .OnMore}}<li class="quiet">{{t "and %d more" .}}</li>{{end}}</ul>{{end}}
+{{if .Rules}}<ul class="hour-rules">{{range .Rules}}<li><a href="{{$p.Rule .Name}}"><bdi>{{wbr .Name}}</bdi></a> <span class="n">{{if eq .N 1}}{{t "1 firing"}}{{else}}{{t "%d firings" .N}}{{end}}</span></li>{{end}}{{with .RulesMore}}<li class="quiet">{{t "and %d more" .}}</li>{{end}}</ul>{{end}}
+{{with .FiringsHref}}<p class="hour-all"><a href="{{$p.Link .}}">{{t "See them in the alert history"}}</a></p>{{end}}
+</div>{{end}}{{end}}
+
+{{define "heap"}}<div class="heap" aria-hidden="true">{{range .}}<i class="{{if .Gone}}gone{{else if .New}}new{{else}}keep{{end}}"><b class="st b"></b></i>{{end}}</div>{{end}}
 
 {{define "fixcard"}}{{if .OnRule}}<section class="fix card todo" id="first">{{else}}<li class="fix">{{end}}
   <div class="fix-head">{{if .OnRule}}<h2>{{t "What to do first"}}</h2>{{else}}<h3><a href="{{.P.Link .C.Href}}"><bdi>{{.C.Name}}</bdi></a></h3>{{end}}
@@ -299,7 +309,7 @@ first, on a rule's page. */}}
   <div class="fix-body">{{with .C.Test}}
     <p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{else}}{{if .C.Lead.Count}}
     <p class="fix-num"><span>{{t "Firings"}}</span> <span class="plain">{{n .C.Lead.Count}}</span></p>{{end}}{{end}}
-    {{with .C.Stones}}{{template "heap" .}}{{end}}
+    {{with .C.Stones}}{{if $.C.Rule}}<a class="heap-link" href="{{$.P.RuleAt $.C.Rule "" "tab" "firings"}}" aria-label="{{t "The firings of %s" $.C.Rule}}">{{template "heap" .}}</a>{{else}}{{template "heap" .}}{{end}}{{end}}
     {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
     {{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}
     <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "up to %s later" .}}</p>{{end}}{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "it caught no incident then, so what this would miss isn't known"}}</p>{{end}}{{end}}
