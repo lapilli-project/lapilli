@@ -181,11 +181,18 @@ out again.
 
 ## The sidebar, search and filters
 
-The pages are in a sidebar of four groups, named as a console names them
-(Monitoring: Overview, Rules, Incidents, Marked windows, Alert history;
-Improve: Tasks, Proposals, Quiet windows; Reporting: Reports, Outcomes,
-Goals; Administration: Teams, Roles, for an admin only, Settings, Sources,
-Run history, Cleanup), a
+The overview says, first, whether all is well: a sentence and five cards
+of the last whole week, each in its state (fine, to look at, missed or
+failed, not known). Then what to fix first, three cards with the backtest
+of the change each suggests and what it would miss, the board of the last
+7 days, what earlier changes did, and the rest behind disclosures
+([design](design/fix-first.md)).
+
+The sidebar keeps Overview, Rules and Incidents in view and the other
+pages behind More, in three groups (Monitoring: Goals, Alert history;
+Improve: Tasks, Proposals, Outcomes, Quiet windows, Marked windows;
+Administration: Summary, Teams, Roles, Data sources, Run history, Scheduled
+reports, Activity log, Settings, Cleanup, as the reader's role has them), a
 menu on a narrow screen, each with a breadcrumb and a bar to pick the team
 and the period, which every link carries; a reader who edits one team sees
 it first. The bar's search finds rules, incidents and teams, and opens the

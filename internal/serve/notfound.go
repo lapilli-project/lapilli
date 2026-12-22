@@ -75,7 +75,7 @@ func absentOf(r *http.Request, err error) (absent, bool) {
 		return absent{}, false
 	}
 	a := absent{msg: it.msg, arg: rest, list: it.list}
-	list := crumbsOf[it.list]
+	list := crumbFor(it.list)
 	if first == "rules" {
 		a.links = []errLink{{"/search?q=" + url.QueryEscape(rest), "Search for it"}, {list.Href, list.Name}, {"/orphans", "Cleanup"}}
 	} else {

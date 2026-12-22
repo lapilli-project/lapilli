@@ -339,7 +339,7 @@ func TestManagePage(t *testing.T) {
 		t.Errorf("an editor's cards: %q, want %q", got, want)
 	}
 	_, body := as(t, h, http.MethodGet, "/manage?team=payments", "ed@example.com", "", nil)
-	if !strings.Contains(body, `<summary class="nav-group" id="side-manage">Administration</summary>`) ||
+	if !strings.Contains(body, `<p class="nav-group inner" id="side-manage">Administration</p>`) ||
 		!regexp.MustCompile(`<a href="/manage\?team=payments" aria-current="page"><svg[^>]*>.*?</svg>Summary</a>`).MatchString(body) ||
 		!regexp.MustCompile(`<a href="/teams\?team=payments"><svg[^>]*>.*?</svg>Teams</a>`).MatchString(body) || !strings.Contains(body, "2 teams") {
 		t.Error("the sidebar's Summary isn't current, or the cards don't carry the team")
@@ -353,12 +353,12 @@ func TestManagePage(t *testing.T) {
 	}
 	for _, p := range []string{"/teams", "/settings", "/runs", "/orphans", "/activity", "/sources", "/reports"} {
 		_, body := as(t, h, http.MethodGet, p, "boss@example.com", "", nil)
-		if !strings.Contains(body, `<ol><li>Administration</li>`) || !strings.Contains(body, `<summary class="nav-group" id="side-manage">Administration</summary>`) {
+		if !strings.Contains(body, `<ol><li>Administration</li>`) || !strings.Contains(body, `<p class="nav-group inner" id="side-manage">Administration</p>`) {
 			t.Errorf("%s: its breadcrumb doesn't start with the group's name", p)
 		}
 	}
-	if _, body := as(t, h, http.MethodGet, "/rules", "boss@example.com", "", nil); !strings.Contains(body, `<ol><li>Monitoring</li>`) || !strings.Contains(body, `<p class="nav-group" id="side-see">Monitoring</p>`) {
-		t.Error("a group's name is a link")
+	if _, body := as(t, h, http.MethodGet, "/rules", "boss@example.com", "", nil); strings.Contains(body, `<ol><li>Monitoring</li>`) || !strings.Contains(body, `<p class="nav-group inner" id="side-see">Monitoring</p>`) {
+		t.Error("a group's name is a link, or a page in view has one in its breadcrumb")
 	}
 }
 

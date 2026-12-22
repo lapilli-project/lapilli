@@ -69,10 +69,10 @@ func TestOverviewOrderAndTable(t *testing.T) {
 	s := demoServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
 	at := -1
-	// The board, and what to look at, lead under the h1 of the last seven
-	// days; the week of the cards is the page's second part
-	// (docs/design/board.md).
-	for _, x := range []string{"<h1>The last 7 days</h1>", `class="board-card"`, `id="look-h"`, `<h2 class="part" id="week">Week of `, `class="headline"`, `class="tier tier-first"`, `class="tier tier-rest"`, `class="health quiet"`, `<h2 id="heat-h">Where the noise is</h2>`,
+	// The status leads under its sentence, then what to fix first, the
+	// board, and the rest behind disclosures (docs/design/fix-first.md).
+	for _, x := range []string{`<h1 class="say k-`, `<h2 class="part" id="week">Week of `, `class="tier tier-first"`, `id="look-h"`, `class="board-card"`,
+		`class="headline"`, `class="tier tier-rest"`, `class="health quiet"`, `>Where the noise is</h2>`,
 		`id="trend"`, `id="by-week"`, "<h2>Open tasks</h2>", "<h2>Outcomes</h2>"} {
 		i := strings.Index(body, x)
 		if i < at || i < 0 {
@@ -85,7 +85,7 @@ func TestOverviewOrderAndTable(t *testing.T) {
 		t.Error("the weeks' table isn't a closed fold under its heading")
 	}
 	for _, x := range []string{"quiet-button\">Make it a task"} {
-		if strings.Contains(body, x) {
+		if strings.Contains(cutOf(body, `<table class="look-table"`, "</table>"), x) {
 			t.Errorf("Make it a task is still a boxed button: %s", x)
 		}
 	}
@@ -141,8 +141,10 @@ func TestRuleTabsHoldTheNumbersOnce(t *testing.T) {
 	if strings.Contains(sum, `class="delta better`) && strings.Contains(sum, "under the noisy line") {
 		t.Error("a rise to a level under the noisy line is called better")
 	}
-	if n := strings.Count(sum, `class="button"`); n != 1 {
-		t.Errorf("%d filled links in the summary", n)
+	// The one filled action is the first card's; "Propose a change" is
+	// outlined behind it.
+	if n, p := strings.Count(sum, `class="button"`), strings.Count(sum, `<button>Propose it</button>`); n != 0 || p != 1 {
+		t.Errorf("%d filled links and %d filled proposals in the summary", n, p)
 	}
 }
 

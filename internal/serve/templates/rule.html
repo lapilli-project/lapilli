@@ -2,8 +2,18 @@
 <div class="rule-head">
 <div class="rule-name"><h1><bdi>{{wbr .Name}}</bdi></h1> {{template "badges" (on $ .Row)}} <span class="quiet">{{t "noisy at %d firings or more with under %s caught" .Row.NoisyFirings .Row.NoisyShare}}</span></div>
 {{template "scope" $}}
-{{$acts := ruleActions $ .}}<p class="rule-actions">{{range $acts}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a> {{else}}{{template "off" .}} {{end}}{{end}}</p>
+{{if not (and (eq .Tab "overview") ($v.FixProposes $.Status.ReadOnly))}}{{template "ruleacts" $}}{{end}}
 </div>
+{{if eq .Tab "overview"}}{{with .Unrecord}}{{$u := .}}<section class="card todo" id="first">
+<h2>{{t "What to do first"}}</h2>
+<p>{{t "In the week of %s it fired %d times with no incident written down to judge them by." (day $loc .Week) .Firings}}{{if .Events}} {{t "All %d are events its condition counts (a count that went up): these happened." .Firings}}{{else if and .Known (gt .Bounds 1)}} {{if eq .Clear .Firings}}{{t "All %d went well past the bounds that decided them (%s), not a flicker at an edge: these happened." .Clear .Bound}}{{else if .Clear}}{{t "%d of them went well past the bounds that decided them (%s), not a flicker at an edge: these happened." .Clear .Bound}}{{else}}{{t "None stayed more than a fifth past the bounds that decide it (%s) for all of its for." .Bound}}{{end}}{{else if .Known}} {{if eq .Clear .Firings}}{{t "All %d went well past its bound (%s), not a flicker at its edge: these happened." .Clear .Bound}}{{else if .Clear}}{{t "%d of them went well past its bound (%s), not a flicker at its edge: these happened." .Clear .Bound}}{{else}}{{t "None stayed more than a fifth past its bound (%s) for all of its for." .Bound}}{{end}}{{else if .TooMany}} {{t "Too many firings to tell how many happened."}}{{end}}{{if and .Beside .Known (lt .Clear .Firings)}} {{t "A value under or can stand in for %s: the other firings needn't have come close." .BesideOf}}{{end}}{{if .Deploys}} {{t "%d came during a deploy." .Deploys}}{{end}}</p>
+{{with .Top}}<p>{{if eq $u.Alerts 1}}{{t "All came from one alert:"}}{{else if gt $u.Alerts (len .)}}{{t "Most came from these, of %d alerts:" $u.Alerts}}{{else}}{{t "Most came from:"}}{{end}}</p>
+<ul class="plain">{{range .}}<li>{{range $k, $val := .Labels}}<code>{{$k}}={{$val}}</code> {{end}}{{if gt $u.Alerts 1}}{{t "%d times" .Firings}}{{end}}{{with .Team}} <span class="quiet">{{tbdi "(what %s owns)" .}}</span>{{end}}</li>{{end}}</ul>{{end}}
+<p class="hint">{{if .Clear}}{{t "A longer for would hide them: write down whether they mattered (This was real), or fix what fires them."}}{{else}}{{t "Write down whether they mattered (This was real), or fix what fires them."}}{{end}}</p>
+<div class="row"><a class="button quiet" href="{{$.Link "/firings" "rule" $v.Name}}">{{t "Its firings, to mark the real ones"}}</a>
+{{if $v.OpenTasks}}{{with index $v.OpenTasks 0}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a>{{end}}{{else if edits $.Status $v.TeamID}}<form method="post" action="/tasks"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{t "Find out why %s fires" $v.Name}}"><input type="hidden" name="kind" value="tune"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="back" value="{{$.Link $v.Path "tab" "activity"}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{template "off" (offTeam $ "Make it a task" "first-task-why" $v.Team)}}{{end}}</div>
+</section>{{else}}{{with $v.Fix}}<div class="rule-fix">{{template "fixcard" (drawRuleFix $ .)}}</div>{{end}}{{end}}
+{{if $v.FixProposes $.Status.ReadOnly}}<details class="acts-more"><summary>{{t "Other actions"}}</summary>{{template "ruleacts" $}}</details>{{end}}{{end}}
 {{with .OpenTasks}}<p class="rule-tasks quiet">{{t "Open tasks:"}} {{range .}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a> <bdi>{{.Title}}</bdi> {{end}}</p>{{end}}
 {{template "saved" $}}
 {{with .Facts}}<ul class="rule-facts">{{range .}}<li>{{if eq .Key "runbook"}}<a href="{{.Value}}" rel="noopener noreferrer">{{t "Runbook"}}</a>{{else if eq .Key "rulebook"}}<a href="{{.Value}}" rel="noopener noreferrer">{{t "Runbook, from the rule"}}</a>{{with .Host}} <span class="k">(<bdi>{{shown .}}</bdi>)</span>{{end}}{{else}}<span class="k">{{if eq .Key "team"}}{{t "Team"}}{{else if eq .Key "severity"}}{{t "Severity"}}{{else if eq .Key "for"}}{{t "For"}}{{else}}{{t "Group"}}{{end}}</span> <bdi>{{.Value}}</bdi>{{end}}</li>{{end}}</ul>{{end}}
@@ -39,8 +49,9 @@
 {{with $v.StillMore}}<p class="quiet">{{t "and %d more" .}}</p>{{end}}
 </section>
 {{end}}{{with .Panel}}<dl class="panel">
-<div><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
+<div{{with .PrecisionState}} class="k-{{.}}"{{end}}><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
 <dd class="big">{{n .Precision}}{{template "delta" .PrecisionBy}}</dd>
+{{with .PrecisionState}}<dd class="state">{{template "statesign" .}}</dd>{{end}}
 <dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
 {{- if .Few}}<dd class="quiet">{{t "Only %d judged firings: its precision could be anywhere from %d%% to %d%%." .FewJudged .FewLow .FewHigh}}</dd>{{end}}
 {{- if .PrecisionUnder}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}
@@ -67,8 +78,9 @@
 {{if and .Notified (not $v.Thin)}}<dd>{{t "%d notifications recorded; %d while people slept, %d off hours" .Notifications .Asleep .OffHours}}{{with $v.CountedSince}} {{t "since %s" .}}{{end}}</dd>{{end}}</div>{{end}}
 {{else}}<dd class="big">{{if and .Notified (not $v.Thin)}}{{.Notifications}}{{template "delta" .NotificationsBy}}{{else}}–{{end}}</dd>
 <dd>{{if $v.Thin}}{{t "kept only since %s" $v.CountedSince}}{{else if .Notified}}{{t "notifications; %d while people slept, %d off hours" .Asleep .OffHours}}{{with $v.CountedSince}} {{t "since %s" .}}{{end}}{{else}}{{t "no notification kept"}}{{end}}</dd></div>{{end}}
-<div><dt><details class="def"><summary>{{t "Backtest"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Of its firings, the share alike in its backtest and in what really fired: how far its verdicts can be taken as they are."}}</p></details></dt>
+<div class="k-{{.BacktestState}}"><dt><details class="def"><summary>{{t "Backtest"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Of its firings, the share alike in its backtest and in what really fired: how far its verdicts can be taken as they are."}}</p></details></dt>
 <dd class="big">{{n .Backtest}}{{template "delta" .BacktestBy}}</dd>
+<dd class="state">{{template "statesign" .BacktestState}}</dd>
 <dd>{{if .Either}}{{t "alike with what really fired, of %d" .Either}}{{else}}{{t "not set beside what really fired"}}{{end}}</dd></div>
 </dl>{{end}}
 {{if .Firings}}{{if .EpisodesCounted}}{{if .NoisyApart}}<p class="quiet">{{if .Noisy}}{{t "Noisy by firings, not by episodes: %d firings in %d episodes." .Firings .Episodes}}{{else}}{{t "Noisy by episodes, not by firings: %d firings in %d episodes." .Firings .Episodes}}{{end}}</p>{{end}}{{else}}<p class="episodes quiet">{{t "Its episodes aren't counted yet: the ledger counts them a week at a time, the newest first."}}</p>{{end}}{{end}}{{with .Late}}
@@ -295,26 +307,6 @@ lands here, and is shown the way to it. */}}
 <p id="proposals" class="moved"><a href="{{$.Link (print .Path "#proposals") "tab" "proposals"}}">{{t "Its proposals are on the Proposals tab."}}</a></p>
 <p id="refired" class="moved"><a href="{{$.Link (print .Path "#refired") "tab" "firings"}}">{{t "Its re-fires are on the Firings tab."}}</a></p>
 
-{{with .Unrecord}}{{$u := .}}<section class="card todo" id="first">
-<h2>{{t "What to do first"}}</h2>
-<p>{{t "In the week of %s it fired %d times with no incident written down to judge them by." (day $loc .Week) .Firings}}{{if .Events}} {{t "All %d are events its condition counts (a count that went up): these happened." .Firings}}{{else if and .Known (gt .Bounds 1)}} {{if eq .Clear .Firings}}{{t "All %d went well past the bounds that decided them (%s), not a flicker at an edge: these happened." .Clear .Bound}}{{else if .Clear}}{{t "%d of them went well past the bounds that decided them (%s), not a flicker at an edge: these happened." .Clear .Bound}}{{else}}{{t "None stayed more than a fifth past the bounds that decide it (%s) for all of its for." .Bound}}{{end}}{{else if .Known}} {{if eq .Clear .Firings}}{{t "All %d went well past its bound (%s), not a flicker at its edge: these happened." .Clear .Bound}}{{else if .Clear}}{{t "%d of them went well past its bound (%s), not a flicker at its edge: these happened." .Clear .Bound}}{{else}}{{t "None stayed more than a fifth past its bound (%s) for all of its for." .Bound}}{{end}}{{else if .TooMany}} {{t "Too many firings to tell how many happened."}}{{end}}{{if and .Beside .Known (lt .Clear .Firings)}} {{t "A value under or can stand in for %s: the other firings needn't have come close." .BesideOf}}{{end}}{{if .Deploys}} {{t "%d came during a deploy." .Deploys}}{{end}}</p>
-{{with .Top}}<p>{{if eq $u.Alerts 1}}{{t "All came from one alert:"}}{{else if gt $u.Alerts (len .)}}{{t "Most came from these, of %d alerts:" $u.Alerts}}{{else}}{{t "Most came from:"}}{{end}}</p>
-<ul class="plain">{{range .}}<li>{{range $k, $val := .Labels}}<code>{{$k}}={{$val}}</code> {{end}}{{if gt $u.Alerts 1}}{{t "%d times" .Firings}}{{end}}{{with .Team}} <span class="quiet">{{tbdi "(what %s owns)" .}}</span>{{end}}</li>{{end}}</ul>{{end}}
-<p class="hint">{{if .Clear}}{{t "A longer for would hide them: write down whether they mattered (This was real), or fix what fires them."}}{{else}}{{t "Write down whether they mattered (This was real), or fix what fires them."}}{{end}}</p>
-<div class="row"><a class="button quiet" href="{{$.Link "/firings" "rule" $v.Name}}">{{t "Its firings, to mark the real ones"}}</a>
-{{if $v.OpenTasks}}{{with index $v.OpenTasks 0}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a>{{end}}{{else if edits $.Status $v.TeamID}}<form method="post" action="/tasks"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{t "Find out why %s fires" $v.Name}}"><input type="hidden" name="kind" value="tune"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="back" value="{{$.Link $v.Path "tab" "activity"}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{template "off" (offTeam $ "Make it a task" "first-task-why" $v.Team)}}{{end}}</div>
-</section>{{else}}{{with .Suggestion}}<section class="card todo" id="first">
-<h2>{{t "What to do first"}}</h2>
-<p class="hint">{{.}}</p>{{with $v.KeepSuggestion}}
-<p class="hint">{{.}}</p>{{end}}
-<div class="row">{{if and $v.SuggestedFor $v.OpenProposal}}{{if $.Status.ReadOnly}}{{template "off" (offOf $ "Propose it" "editor" "first-propose-why")}}{{else}}{{template "off" (offWhy "Propose it" "first-propose-why" "this rule has a proposal not yet finished with: one at a time")}}{{end}} <a href="{{$.Link (printf "/proposals/%d" $v.OpenProposal)}}">#{{$v.OpenProposal}}</a>
-{{- else if and $v.SuggestedFor (not $.Status.ReadOnly)}}<form method="post" action="/proposals"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="kind" value="for"><input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="{{$v.SuggestedFor}}"><button class="quiet-button">{{t "Propose it"}}</button></form>{{else if $v.SuggestedFor}}{{template "off" (offOf $ "Propose it" "editor" "first-propose-why")}}{{end}}
-{{if $v.OpenTasks}}{{with index $v.OpenTasks 0}}<a class="pill open {{status "task" "open"}}" href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a>{{end}}{{else if edits $.Status $v.TeamID}}<form method="post" action="/tasks"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{t "Quiet %s" $v.Name}}: {{.}}"><input type="hidden" name="kind" value="tune"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="back" value="{{$.Link $v.Path "tab" "activity"}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{template "off" (offTeam $ "Make it a task" "first-task-why" $v.Team)}}{{end}}</div>
-</section>{{else}}{{with $v.KeepSuggestion}}<section class="card todo" id="first">
-<h2>{{t "What to do first"}}</h2>
-<p class="hint">{{.}}</p>
-</section>{{end}}{{end}}{{end}}
-
 <section class="card about" id="note">
 <h2>{{t "About this rule"}}</h2>
 {{$pat := ""}}{{with .Owned.How}}{{if eq .By "pattern"}}{{$pat = .Pattern}}{{end}}{{end}}
@@ -375,6 +367,16 @@ lands here, and is shown the way to it. */}}
 </section>{{end}}
 {{end}}
 {{end}}{{template "bottom" .}}{{end}}
+
+{{define "statesign"}}{{if eq . "ok"}}<span aria-hidden="true">✓</span> {{t "Fine"}}{{else if eq . "warn"}}<span aria-hidden="true">⚠&#xFE0E;</span> {{t "To look at"}}{{else}}<span aria-hidden="true">?</span> {{t "Not known"}}{{end}}{{end}}
+
+{{/* A rule's page's actions, in its header, or, when its first card has a
+proposal to make, behind Other actions. */}}
+{{define "ruleacts"}}<p class="rule-actions">{{range ruleActions . .View}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a> {{else}}{{template "off" .}} {{end}}{{end}}</p>{{end}}
+
+{{/* The task of a rule page's first card: the open one, else the form. */}}
+{{define "firsttask"}}{{$p := .P}}{{$v := .P.View}}{{$text := or $v.Suggestion $v.KeepSuggestion}}
+{{- if $v.OpenTasks}}{{with index $v.OpenTasks 0}} <a class="pill open {{status "task" "open"}}" href="{{$p.Link (printf "/tasks/%d" .ID)}}">{{t "task #%d" .ID}}</a>{{end}}{{else if edits $p.Status $v.TeamID}}<form method="post" action="/tasks"><input type="hidden" name="suggested" value="1"><input type="hidden" name="title" value="{{t "Quiet %s" $v.Name}}: {{$text}}"><input type="hidden" name="kind" value="tune"><input type="hidden" name="rule" value="{{$v.Name}}"><input type="hidden" name="back" value="{{$p.Link $v.Path "tab" "activity"}}"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{template "off" (offTeam $p "Make it a task" "first-task-why" $v.Team)}}{{end}}{{end}}
 
 {{/* A number's change from as long before, signed, in points for a share,
 and, when it is better or worse, said so in words as well as colour. */}}

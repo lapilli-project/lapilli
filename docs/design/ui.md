@@ -206,7 +206,12 @@ legend and the table below the chart say them too.
 
 ### Where a kind is drawn
 
-On small surfaces alone; never a row, a card or a page filled. A kind is a
+On small surfaces alone, never a row or a page filled, and one kind of
+card: a status card (the overview's first block, and a rule's Precision and
+Backtest) has its state's wash and edge, its number and word in the text
+colour, and the state said in a word with its sign, never by colour alone
+([fix-first.md](fix-first.md)). The classes `k-ok`, `k-warn`, `k-bad` and
+`k-unknown` draw those. Elsewhere a kind is a
 class, `status-ok`, `status-warn`, `status-bad`, `status-info` or
 `status-unknown`, which sets the kind's three colours on the element; what
 it is on draws them:
@@ -332,6 +337,13 @@ kind's contrast in a browser, in light and dark.
 
 ## The frame
 
+### The window
+
+The page fills the window beside the sidebar, from the left, with no
+centred column: a gutter of `--sp-6` (`--sp-4` on a phone), stopping at
+120rem; a line of text keeps 46rem. The breadcrumb, search and account row
+is a bar: the sidebar's ground, a hairline under it, edge to edge.
+
 ### The rows
 
 Top to bottom, the frame goes from the whole to the part: what is global,
@@ -417,11 +429,16 @@ The notices of the frame are lines a reader can act on, not log lines.
 
 ### The sidebar
 
-The pages are in three groups, each named, never a link:
+Overview, Rules and Incidents are always in view, under no heading, and
+their breadcrumb has no group. The rest are behind one disclosure, More,
+open when the page shown is in it; its summary counts what waits (tasks
+open, proposals to approve) and carries the ✕ of a failing data source.
+The menu a narrow screen opens has them all in view. They are in three
+groups, each named, never a link:
 
 | Group | Pages |
 |---|---|
-| Monitoring | Overview `/`, Goals `/goals`, Rules `/rules`, Incidents `/incidents`, Alert history `/firings` |
+| Monitoring | Goals `/goals`, Alert history `/firings` |
 | Improve | Tasks `/tasks`, Proposals `/proposals`, Outcomes `/outcomes`, Quiet windows `/windows`, Marked windows `/marked` |
 | Administration | Summary `/manage`, Teams `/teams`, Roles `/roles`, Data sources `/sources`, Run history `/runs`, Scheduled reports `/reports`, Activity log `/activity`, Settings `/settings`, Cleanup `/orphans` |
 

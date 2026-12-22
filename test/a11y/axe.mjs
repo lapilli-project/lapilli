@@ -29,11 +29,22 @@ const paths = (await (await fetch(`${base}/a11y-paths`)).text()).trim().split('\
 const browser = await chromium.launch();
 const found = []; // one per rule, page, language and scheme
 
+// The overview's parts behind More are closed until asked for; they are
+// measured open, and wholly: what is still unfolding is cut short, and its
+// controls measure less than they are.
+const openMore = (page) => page.evaluate(() => {
+  const still = new CSSStyleSheet();
+  still.replaceSync('details::details-content { transition: none !important; }');
+  document.adoptedStyleSheets.push(still);
+  document.querySelectorAll('.deeper > details').forEach((d) => { d.open = true; });
+});
+
 async function check(lang, scheme) {
   const context = await browser.newContext({ colorScheme: scheme, extraHTTPHeaders: { 'Accept-Language': lang } });
   const page = await context.newPage();
   for (const path of paths) {
     await page.goto(base + path);
+    await openMore(page);
     const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
     for (const v of violations) {
       found.push({ rule: v.id, impact: v.impact, path, lang, scheme, nodes: v.nodes.length,
@@ -70,6 +81,7 @@ async function reflow(lang) {
   const page = await context.newPage();
   for (const path of paths) {
     await page.goto(base + path);
+    await openMore(page);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (wide > 0) {
       found.push({ rule: 'reflow-320', impact: 'serious', path, lang, scheme: 'light', nodes: 1, targets: [`${wide}px too wide`],
@@ -98,6 +110,7 @@ async function fit(lang) {
     for (const f of fits) {
       for (const path of paths.filter(f.pages)) {
         await page.goto(base + path);
+        await openMore(page);
         // The overview's weeks fold is closed until asked for; its table is measured open.
         await page.evaluate(() => document.querySelectorAll('details.weeks-fold').forEach((d) => { d.open = true; }));
         const over = await page.evaluate((sel) => [...document.querySelectorAll(sel)]
@@ -330,6 +343,7 @@ async function heatHover(lang) {
     const page = await context.newPage();
     for (const path of paths) {
       await page.goto(base + path);
+      await openMore(page);
       // A split diff's removed and added cells keep their wash under the
       // pointer, as a heat map's cells keep their shades.
       const split = page.locator('table.diff-split tbody tr:has(td.del, td.ins)').first();

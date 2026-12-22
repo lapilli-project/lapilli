@@ -193,7 +193,7 @@ func ruleActions(p page, v ruleView) []pageAction {
 	ids, last := map[string]string{}, map[string]int{}
 	for i := range as {
 		// On the proposals tab the form there is the one filled action.
-		as[i].Quiet = i > 0 || v.Tab == "proposals"
+		as[i].Quiet = i > 0 || v.Tab == "proposals" || v.Tab == "overview" && v.FixProposes(p.Status.ReadOnly)
 		why := as[i].Why + "\x00" + as[i].WhyOf
 		if as[i].Why == "" {
 			as[i].Href = to[i]
@@ -377,6 +377,9 @@ type rulePanel struct {
 	Backtest   string
 	Either     int
 	BacktestBy moved // in points
+	// PrecisionState and BacktestState are those two's states, which
+	// colour their cards (docs/design/fix-first.md).
+	PrecisionState, BacktestState string
 }
 
 // stripDays is how many days a rule's strip shows: twelve weeks.
@@ -608,6 +611,22 @@ func (s *Server) glance(ctx context.Context, v *ruleView, t *tallies, vs []versi
 		if low, high, ok := verdict.PrecisionInterval(v.White, j); ok {
 			p.Few, p.FewJudged = true, j
 			p.FewLow, p.FewHigh = int(math.Round(100*low)), int(math.Round(100*high))
+		}
+	}
+	p.PrecisionState, p.BacktestState = stateUnknown, stateUnknown
+	if j := v.Firings - v.Unjudged; j > 0 && !v.NoRecord {
+		p.PrecisionState = stateOK
+		if p.PrecisionUnder && v.Firings >= noisyAt(t.o).Firings {
+			p.PrecisionState = stateWarn
+		} else if p.PrecisionUnder {
+			// Under the line, on too few firings to call it noisy.
+			p.PrecisionState = ""
+		}
+	}
+	if p.Either > 0 {
+		p.BacktestState = stateOK
+		if v.Differs {
+			p.BacktestState = stateWarn
 		}
 	}
 	v.Panel = p

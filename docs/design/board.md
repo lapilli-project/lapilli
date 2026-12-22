@@ -150,16 +150,15 @@ sleep set, no night.
 
 ## The page around it
 
-Two parts, each with its own span, said in its heading, so that two counts
-of incidents never stand side by side without saying of when:
+The overview says, in this order ([fix-first.md](fix-first.md)): a sentence
+and the status cards of the week of DATE; what to fix first; **the last 7
+days** (the board); what the changes did; and under More, each in a closed
+disclosure, the week's other figures with its headline, "Where the noise
+is", the twelve weeks, tasks and outcomes. Each part says its own span in
+its heading, so that two counts of incidents never stand side by side
+without saying of when.
 
-1. **The last 7 days** (h1): the board, then "What to look at", three
-   items and the rest in a disclosure.
-2. **The week of DATE** (h2): the headline, the four main cards, the four
-   smaller ones in a disclosure, "Where the noise is" with six rules and
-   the rest in a disclosure, the twelve weeks, tasks and outcomes.
-
-Nothing the page says today is deleted.
+Nothing the page says is deleted.
 
 ## Phone
 

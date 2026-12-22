@@ -228,6 +228,7 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 		if err := table(w, rows); err != nil {
 			return err
 		}
+		caughtNone(w, say, r.Suggestions)
 	}
 	if len(r.KeepSuggestions) > 0 {
 		fmt.Fprintf(w, "\n%s\n", say("Rules that fired again soon after resolving, that a keep_firing_for would hold as one alert, still catching every incident they caught:"))
@@ -239,6 +240,7 @@ func TextIn(w io.Writer, r *Report, loc *time.Location, say Say) error {
 		if err := table(w, rows); err != nil {
 			return err
 		}
+		caughtNone(w, say, r.KeepSuggestions)
 	}
 	if slices.ContainsFunc(r.Rules, func(rr RuleResult) bool { return rr.Noisy && slices.Contains(rr.Unseen, rules.UnseenPoints) }) {
 		fmt.Fprintf(w, "\n%s\n", say("A noisy Datadog monitor has no \"for\" to lengthen: its window is the closest setting, and no window is suggested."))
@@ -1739,4 +1741,18 @@ func dependsNoteIn(say Say, r *Report) string {
 		return say("! 1 catch was by dependency, a rule on a service the incident's depends on (%s): %s.", g, list) + widened + "\n"
 	}
 	return say("! %d catches were by dependency, rules on a service an incident's depends on (%s): %s.", n, g, list) + widened + "\n"
+}
+
+// caughtNone names the rules of a table of suggestions that caught no
+// incident in the period: "still catching" says nothing of them.
+func caughtNone(w io.Writer, say func(string, ...any) string, ss []Suggestion) {
+	var names []string
+	for _, s := range ss {
+		if s.Incidents == 0 {
+			names = append(names, Clean(s.Rule))
+		}
+	}
+	if len(names) > 0 {
+		fmt.Fprintln(w, say("Caught no incident then, so what this would miss isn't known: %s.", strings.Join(names, ", ")))
+	}
 }

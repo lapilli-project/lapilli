@@ -787,7 +787,7 @@ func TestFirstProposeWhileOneWaits(t *testing.T) {
 	s := proposeServer(t, nil)
 	keepRecordIn(t, s)
 	h := s.Handler()
-	form := `<input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="30m"><button class="quiet-button">Propose it</button>`
+	form := `<input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="30m"><button>Propose it</button>`
 	if _, body := getAs(t, h, "/rules/BulkA", bo); !strings.Contains(body, form) || strings.Contains(body, `id="first-propose-why"`) {
 		t.Fatalf("before a proposal, BulkA's first step isn't its form:\n%s", firstStep(body))
 	}

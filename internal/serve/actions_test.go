@@ -36,7 +36,7 @@ func TestOverviewTaskDisabled(t *testing.T) {
 		{"", nil, []string{"Read-only: no one is signed in"}},
 	} {
 		_, body := getAs(t, h, "/?team=", c.who)
-		i := strings.Index(body, "What to look at")
+		i := strings.Index(body, `id="look-h"`)
 		j := strings.Index(body[i:], "</section>")
 		look := body[i : i+j]
 		for _, f := range []string{rule, incident} {

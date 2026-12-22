@@ -41,6 +41,8 @@ type lookIn struct {
 type lookOut struct {
 	actions []action
 	goals   *goalsCard
+	// span is the week the suggestions among them were backtested over.
+	span string
 }
 
 // lookActions are what to look at, the most telling first: the same for
@@ -50,10 +52,7 @@ func (s *Server) lookActions(ctx context.Context, l string, in lookIn) (lookOut,
 	noRecord := slices.ContainsFunc(in.lines, func(x ruleLine) bool { return x.Firings > 0 }) &&
 		!slices.ContainsFunc(in.lines, func(x ruleLine) bool { return x.Firings > x.Unjudged })
 	never, since := s.neverFired(in.t, in.silent, in.v, in.replayedFrom)
-	suggestWindow := ""
-	if rs, err := s.l.Results(ctx, "suggestions", 1); err == nil && len(rs) > 0 {
-		suggestWindow = tr(l, "backtest %s → %s", rs[0].From.In(s.cfg.Loc).Format("01-02"), rs[0].To.In(s.cfg.Loc).Format("01-02"))
-	}
+	suggestWindow, _ := s.resultsSpan(ctx, l, "suggestions")
 	actions := s.actions(l, in.lines, never, since, in.missed, in.undecided, noRecord, suggestWindow)
 	// What is already being seen to links to its task.
 	for i, a := range actions {
@@ -86,7 +85,7 @@ func (s *Server) lookActions(ctx context.Context, l string, in lookIn) (lookOut,
 	if err != nil {
 		return lookOut{}, err
 	}
-	return lookOut{actions: slices.Concat(goalActions, ea, s.stillActions(l, still), actions), goals: card}, nil
+	return lookOut{actions: slices.Concat(goalActions, ea, s.stillActions(l, still), actions), goals: card, span: suggestWindow}, nil
 }
 
 // missedUndecided are the incidents no alert caught, and how many impact
@@ -175,6 +174,17 @@ func replayRun(runs []ledger.Run) ledger.Run {
 		}
 	}
 	return runs[0]
+}
+
+// backtestRun is the latest run that backtests the rules, or that waits to
+// (held); nil with none among runs.
+func backtestRun(runs []ledger.Run) *ledger.Run {
+	for i, x := range runs {
+		if x.Kind == "backfill" || x.Kind == "hourly" || x.Kind == "held" {
+			return &runs[i]
+		}
+	}
+	return nil
 }
 
 // lookItems are what the overview lists under What to look at, for the

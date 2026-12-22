@@ -204,7 +204,7 @@ func TestRuleSectionsKept(t *testing.T) {
 	}
 	// The sections, each in its tab, and in no other.
 	for tab, headings := range map[string][]string{
-		"overview":  {"What to do first", "About this rule", "Incidents it caught", "Its alert text"},
+		"overview":  {"About this rule", "Incidents it caught", "Its alert text"},
 		"firings":   {"Latest firings", "Refired", "Notifications", "While people slept, and off hours", "During deploys", "The backtest beside what really fired"},
 		"versions":  {"Versions", "From %s, beside the version before"},
 		"proposals": {"Proposals", "Propose a change", "Changes reviewed"},
@@ -246,7 +246,7 @@ func TestRuleSectionsKept(t *testing.T) {
 		"/rules/Errors?tab=firings":         {"Notifications are kept only since", "Alike with what really fired", "The last firings found only one way"},
 		"/rules/Errors?tab=firings&weeks=1": {"Notifications sent", "counted since"},
 		"/rules/Flapping?tab=firings":       {"Refired firings", "Its alerts that re-fired most", "Firings during deploys"},
-		"/rules/Errors":                     {"It caught 1 incident", `"for" 2m → 15m`, "Its alert text has 2 problems of fact."},
+		"/rules/Errors":                     {"It caught 1 incident", "What to do first", "Raise for: 2m → 15m", "Its alert text has 2 problems of fact."},
 		"/rules/Errors?tab=proposals":       {"A new \"for\"", "Propose deleting it"},
 	} {
 		_, body, _ := get(t, h, path)

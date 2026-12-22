@@ -703,7 +703,7 @@ func TestBoardEmpty(t *testing.T) {
 	}
 	for _, p := range []string{"/", "/?team=checkout"} {
 		body := httptestGet(demoServer(t), p, "en")
-		if strings.Count(body, "<h1>") != 1 {
+		if len(regexp.MustCompile(`<h1[ >]`).FindAllString(body, -1)) != 1 {
 			t.Errorf("%s: more than one h1", p)
 		}
 		if got := strings.Count(body, `<ol class="hrs"`); got != boardDays {

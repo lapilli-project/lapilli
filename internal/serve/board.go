@@ -164,7 +164,9 @@ type boardView struct {
 	Firings, White, Nothing, Unjudged int
 	Incidents                         int
 	// N are the incidents counted, by how they were caught.
-	N        boardCounts
+	N boardCounts
+	// MissedAt are when the missed ones of them began.
+	MissedAt []time.Time `json:"-"`
 	From, To time.Time
 	// Reads are the first patterns the firings make, ReadsRest the rest,
 	// ReadsLead says how many firings they hold (Explained), and
@@ -360,6 +362,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		switch kind {
 		case capMissed:
 			missed++
+			v.MissedAt = append(v.MissedAt, x.Start)
 		case capNoisy:
 			noisy++
 		case capUnknown:

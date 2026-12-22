@@ -548,16 +548,24 @@ func (s *Server) measure(ctx context.Context, xs []ruleOutcome, rec record) erro
 	return nil
 }
 
+// want is its firings a week after it, as the replay of the week before
+// gave them, scaled by how the weeks before compare with that one: what it
+// is measured against.
+func (x ruleOutcome) want() float64 {
+	want := float64(x.PredAfter)
+	if before := rate(x.Before.Firings, x.BeforeFrom, x.At); x.PredBefore > 0 && before > 0 {
+		want *= before / float64(x.PredBefore)
+	}
+	return want
+}
+
 // offBy says how a change came out against its review: "" when as it said,
 // its firings a week since within a quarter, or two, of those the replay of
 // the week before gave it, scaled by how the weeks before compare with
 // that one; else more or fewer.
 func offBy(x ruleOutcome) string {
-	before, after := rate(x.Before.Firings, x.BeforeFrom, x.At), rate(x.After.Firings, x.At, x.AfterTo)
-	want := float64(x.PredAfter)
-	if x.PredBefore > 0 && before > 0 {
-		want *= before / float64(x.PredBefore)
-	}
+	after := rate(x.After.Firings, x.At, x.AfterTo)
+	want := x.want()
 	switch gap := after - want; {
 	case math.Abs(gap) <= max(2, want/4):
 		return ""

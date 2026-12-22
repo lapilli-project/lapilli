@@ -495,7 +495,7 @@ func TestReadsTexts(t *testing.T) {
 		"%[1]s fired at %[2]s on %[3]d of the 7 days.",
 		"At a set hour, as a scheduled job or a check that alerts get through fires. If it is a check, leave it out of judging (%[1]s); if a job, put a quiet window over that hour.",
 		"Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.",
-		"Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.", "Show 1 more pattern", "Show %d more patterns"} {
+		"Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d; it caught no incident then, so what this would miss isn't known.", "Show 1 more pattern", "Show %d more patterns"} {
 		for _, l := range []string{"es", "ja", "ko"} {
 			if catalogs[l][key] == "" {
 				t.Errorf("%s has no translation of %q", l, key)

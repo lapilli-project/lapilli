@@ -24,6 +24,89 @@ type navItem struct {
 	CountText        string
 }
 
+// topPages are those always in view in the sidebar, under no heading; the
+// rest are behind More, in their groups (docs/design/fix-first.md, "The
+// menu").
+var topPages = []string{"overview", "rules", "incidents"}
+
+// navView is the pages as a menu draws them.
+type navView struct {
+	P    page
+	Kind string
+}
+
+// navEntry is an item with the page it is drawn on.
+type navEntry struct {
+	P page
+	I navItem
+}
+
+// Top are the pages always in view, in their order.
+func (n navView) Top() []navItem {
+	var out []navItem
+	for _, name := range topPages {
+		for _, g := range n.P.Nav {
+			for _, it := range g.Items {
+				if it.Page == name {
+					out = append(out, it)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Rest are the groups of the pages that aren't.
+func (n navView) Rest() []navGroup {
+	var out []navGroup
+	for _, g := range n.P.Nav {
+		g.Items = slices.DeleteFunc(slices.Clone(g.Items), func(it navItem) bool { return slices.Contains(topPages, it.Page) })
+		out = append(out, g)
+	}
+	return out
+}
+
+// Open says the page shown is one behind More; Waiting, what waits there;
+// Bad, how many data sources are failing.
+func (n navView) Open() bool {
+	for _, g := range n.Rest() {
+		if slices.ContainsFunc(g.Items, func(it navItem) bool { return it.Page == n.P.Here }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (n navView) Waiting() int {
+	w := 0
+	for _, g := range n.Rest() {
+		for _, it := range g.Items {
+			w += it.Count
+		}
+	}
+	return w
+}
+
+func (n navView) Bad() int {
+	b := 0
+	for _, g := range n.Rest() {
+		for _, it := range g.Items {
+			b += it.Bad
+		}
+	}
+	return b
+}
+
+// crumbFor is where a page is, as its breadcrumb says it: the pages always
+// in view, and their items, are under no group.
+func crumbFor(name string) crumbOf {
+	c := crumbsOf[name]
+	if c.Href == "/rules" || c.Href == "/incidents" || name == "overview" {
+		c.Group = ""
+	}
+	return c
+}
+
 // navGroup is a group of pages, named; never a link.
 type navGroup struct {
 	ID, Name string
@@ -155,6 +238,9 @@ type waitingCache struct {
 	listGen int64
 	listOK  bool
 	list    []ledger.Proposal
+	// byRule is each rule's proposal not yet finished with, as of byRuleGen.
+	byRuleGen int64
+	byRule    map[string]int64
 }
 
 // waiting are the open tasks, by team (0 for none), and the proposals
