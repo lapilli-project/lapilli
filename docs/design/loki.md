@@ -1383,8 +1383,9 @@ Taken while building; each is open to the review.
   Grafana's rules only when they are read from files.
 - Decided: the list of types that speak PromQL stays short, and
   `--grafana-promql-types` adds to it (a fork, a private plugin), so a plugin
-  that does and isn't on it needn't wait for a release. A rule left out says
-  so, unless its type is known to speak something else.
+  that does and isn't on it needn't wait for a release. The reason a rule is
+  left out doesn't name the flag: the reason is in the rule's key, which the
+  ledger keeps, so other words would split the rule's history.
 - Decided in review: Loki's `max_query_series` is said apart, and a range
   over it asked again in halves (above).
 - Decided: no per-evaluation instant queries. A placed Loki group is asked

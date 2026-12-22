@@ -2829,24 +2829,6 @@ func isPromQL(kind string, promQL []string) bool {
 	return slices.Contains(promKinds, kind) || slices.Contains(promQL, kind)
 }
 
-// notPromQL are data sources' types, in Grafana's plugin ids, whose queries
-// are known not to be PromQL: a rule left out for one says nothing of
-// --grafana-promql-types.
-var notPromQL = []string{"mysql", "mssql", "postgres", "grafana-postgresql-datasource", "grafana-bigquery-datasource",
-	"grafana-clickhouse-datasource", "vertamedia-clickhouse-datasource", "grafana-athena-datasource", "grafana-redshift-datasource",
-	"grafana-snowflake-datasource", "cloudwatch", "grafana-azure-monitor-datasource", "stackdriver", "influxdb", "graphite",
-	"opentsdb", "tempo", "jaeger", "zipkin", "grafana-pyroscope-datasource", "parca", "alertmanager", "testdata",
-	"grafana-testdata-datasource"}
-
-// howToTake is what follows the reason a rule is left out for its data
-// source's type: how to have its queries asked as PromQL, if they are.
-func howToTake(kind string) string {
-	if slices.Contains(notPromQL, kind) || CheckPromQLType(kind) != nil {
-		return ""
-	}
-	return " (if its queries are PromQL, --grafana-promql-types " + kind + ")"
-}
-
 // CheckPromQLType says why a data source's type can't be named as one whose
 // queries are PromQL (--grafana-promql-types), nil when it can: it is a
 // plugin's id, and not one of those read another way. One of promKinds is
@@ -2941,7 +2923,7 @@ func grafanaGraph(rm map[string]any, ds DataSources, kinds map[string]string, se
 			}
 			searched[uid] = k
 		default:
-			return nil, fmt.Errorf("its condition reads a %s data source: only PromQL and LogQL are replayed%s", k, howToTake(k))
+			return nil, fmt.Errorf("its condition reads a %s data source: only PromQL and LogQL are replayed", k)
 		}
 	}
 	if len(searched) > 0 && len(loki)+len(prom) > 0 {

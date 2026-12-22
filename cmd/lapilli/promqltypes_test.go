@@ -46,7 +46,7 @@ func TestVerdictPromQLTypes(t *testing.T) {
 			t.Errorf("%v: %+v", c.flags, rep.Rules)
 			continue
 		}
-		if !c.replayed && !strings.Contains(rep.Rules[0].Unsupported, "--grafana-promql-types "+fork) {
+		if !c.replayed && !strings.Contains(rep.Rules[0].Unsupported, "a "+fork+" data source: only PromQL and LogQL are replayed") {
 			t.Errorf("%v: %q", c.flags, rep.Rules[0].Unsupported)
 		}
 	}

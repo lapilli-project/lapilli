@@ -26,9 +26,11 @@ groups:
             model: {type: threshold, expression: A, conditions: [{evaluator: {type: gt, params: [1]}}]}
 `
 
-// A rule on a data source type lapilli doesn't know is left out, saying how
-// to take it, unless the type is named (--grafana-promql-types): then it is
-// read as one on prometheus is.
+// A rule on a data source type lapilli doesn't know is left out,
+// unless the type is named (--grafana-promql-types): then it is read as one
+// on prometheus is. Why it is left out is said in the words it always was:
+// they are in the rule's key, which the ledger keeps, and others would split
+// its history.
 func TestPromQLTypes(t *testing.T) {
 	const fork = "example-promql-datasource"
 	read := func(p Replaying, file string) Rule {
@@ -40,7 +42,7 @@ func TestPromQLTypes(t *testing.T) {
 		p.Apply(rs)
 		return rs[0]
 	}
-	want := "its condition reads a " + fork + " data source: only PromQL and LogQL are replayed (if its queries are PromQL, --grafana-promql-types " + fork + ")"
+	want := "its condition reads a " + fork + " data source: only PromQL and LogQL are replayed"
 	if got := read(Replaying{}, forkGrafana).Unsupported; got != want {
 		t.Errorf("without: %q", got)
 	}
@@ -108,11 +110,6 @@ func TestCheckPromQLType(t *testing.T) {
 	} {
 		if err := CheckPromQLType(bad); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("%q: %v", bad, err)
-		}
-	}
-	for _, kind := range []string{"mysql", "loki", "elasticsearch", "cloudwatch"} {
-		if got := howToTake(kind); got != "" {
-			t.Errorf("%s: %q", kind, got)
 		}
 	}
 }
