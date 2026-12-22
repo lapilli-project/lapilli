@@ -441,7 +441,7 @@ func TestSweepInEachLanguage(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), `<html lang="`+n.Code+`">`) || !strings.Contains(w.Body.String(), `id="sweep-rows"`) {
 			t.Errorf("%s: %d", n.Code, w.Code)
 		}
-		if n.Code == "ko" && !strings.Contains(w.Body.String(), "각 keep_firing_for에서 임계값과 &#34;for&#34;는 지금 그대로예요:") {
+		if n.Code == "ko" && !strings.Contains(w.Body.String(), "임계값과 &#34;for&#34;는 지금 그대로 두고 keep_firing_for만 바꿔 본 결과예요:") {
 			t.Errorf("ko: no keep_firing_for table in %s", w.Body.String())
 		}
 	}

@@ -31,7 +31,7 @@ func TestSweepKeepsTextInEachLanguage(t *testing.T) {
 	part1.KeepWhyNot = verdict.SweepKeepPart
 	for lang, want := range map[string][]string{
 		"en": {"With each keep_firing_for, its number and \"for\" as they are:", "KEEP_FIRING_FOR  firings  black  no record  caught", "last 7: black  caught  vs now", "← the rule as it is"},
-		"ko": {"각 keep_firing_for에서 임계값과 \"for\"는 지금 그대로예요:", "keep_firing_for  알림  오탐  기록 없음  탐지", "마지막 7일: 오탐  탐지", "지금 규칙과 비교", "← 지금 규칙"},
+		"ko": {"임계값과 \"for\"는 지금 그대로 두고 keep_firing_for만 바꿔 본 결과예요:", "keep_firing_for  알림  오탐  기록 없음  탐지", "마지막 7일: 오탐  탐지", "지금 규칙과 비교", "← 지금 규칙"},
 		"ja": {"各 keep_firing_for での結果です。", "検知なし", "← 現在のルール"},
 		"es": {"Con cada keep_firing_for, su umbral y su \"for\" como están:", "sin detectar nada", "← la regla como está"},
 	} {
