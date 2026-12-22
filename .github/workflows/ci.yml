@@ -22,12 +22,8 @@ concurrency:
 jobs:
   test:
     # The job names are what the branch ruleset requires; rename them there too.
-    name: test on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    name: test on ubuntu-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -52,6 +48,44 @@ jobs:
       # runner's package unfinished (11-23): forty, so that a slow runner
       # fails a test, not the clock. No test is bounded by time.
       - run: go test -timeout 40m -parallel 8 ./...
+
+  test-macos:
+    # macOS's runners have three cores, and the tests in one job took 23 to
+    # 25 minutes in December 2026, the longest a pull request waited for: in
+    # two parts, serve's package, which takes the most, and every other one.
+    # Two and no more: an organization runs five macOS jobs at a time.
+    name: tests on macOS, ${{ matrix.part }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [serve, the rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      - if: matrix.part == 'the rest'
+        run: go vet ./...
+      # As test, above, runs them.
+      - run: test/macos.sh "$PART" -timeout 40m -parallel 8
+        env:
+          PART: ${{ matrix.part }}
+
+  test-macos-all:
+    # The required check of both parts, under the name the branch ruleset
+    # has. It runs whatever became of them: skipped, it would pass.
+    name: test on macos-latest
+    needs: test-macos
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test-macos.result }}
 
   latest-go:
     name: test on the latest Go

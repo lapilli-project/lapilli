@@ -108,10 +108,10 @@ firing fails on any machine.
   three reviews of 0.20.0's new ports, all of what they did, missed that
   one read a body before its token (GHSA-ggwv-m6g7-jchx).
 - **CI runs:**
-  - the tests on Linux, macOS and the latest Go, govulncheck, and
+  - the tests on Linux, macOS (in two parts, `test/macos.sh`) and the latest Go, govulncheck, and
     staticcheck (with the checks `staticcheck.conf` names): the checks a
     pull request must pass to merge
-  - the tests on Postgres 15 and 18, in two shards each
+  - the tests on Postgres 15 and 18, in four shards each
   - the chart end to end on kind, and served at a URL there
   - the whole service on kind: a scenario of user impact, a re-fire and a
     deploy, Grafana's alerts and notifications, the dashboard, a browser
@@ -149,7 +149,9 @@ firing fails on any machine.
   On a pull request, an end-to-end job runs only when the changes reach
   it: lapilli itself, which each one builds (`go.mod`, `go.sum`, `cmd/`
   and `internal/`, but their tests and testdata), or its script and what
-  the script reads (`test/e2e/reached.sh` says which). Of lapilli,
+  the script reads (`test/e2e/reached.sh` says which). What only draws
+  `serve`'s pages (its templates, stylesheet, icons and translations)
+  reaches the jobs that read a page, and not the rest. Of lapilli,
   `e2e-compat` is reached only by what reads the history and replays it
   (`internal/prom`, `internal/replay`, `internal/rules`,
   `internal/source`), and `go.mod` and `go.sum`; `e2e-kubernetes` by
