@@ -17,7 +17,6 @@ import (
 // What a page says of the steps that aren't yet for New Relic's conditions.
 const (
 	notYetNearMisses = "Not yet for New Relic's conditions: their near misses and the room in their catches aren't worked out."
-	notYetPropose    = "Not yet for New Relic's conditions: a change to one is made in New Relic, and its backtest isn't run."
 	notYetSweep      = "Not yet for New Relic's conditions: a condition's threshold and its duration aren't swept."
 )
 
