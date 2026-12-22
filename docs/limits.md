@@ -273,15 +273,16 @@
   form is replayed, and no count metric. An answer with two series whose
   tags come to the same labels fails the rule, as they can't be told apart.
   With `--compare`, a pull request's monitors decide how many requests a run
-  makes: they are paced by `--datadog-max-rate`, by default all of the 600 an
-  hour Datadog documents, and only `--timeout` bounds the total, so set the
-  rate lower where the organisation shares that limit. **The replay is checked against
-  Datadog's documentation only, not against a real account**: what points an
-  evaluation reads isn't documented, so `avg` over a window is approximated,
-  as are `new_host_delay` and a value between a warning threshold and its
-  recovery coming down from Alert. Downtimes, mutes and a person resolving a
-  group aren't replayed, and a group that stops reporting while firing stays
-  firing, and the report says so: Datadog drops it from the monitor after 24
+  makes: they are paced by `--datadog-max-rate`, by default half the rate
+  limit Datadog's answers say, and only `--timeout` bounds the total, so set
+  the rate lower where the organisation needs more of that limit. The replay
+  was set beside one trial account's monitors, on metrics made for it, on
+  2026-12-22 ([design](design/datadog.md#checked-on-an-account)). What points
+  an evaluation reads isn't documented, so `avg` over a window is
+  approximated, as is `new_host_delay`. Downtimes, mutes and a person
+  resolving a group aren't replayed (**a monitor under a downtime writes no
+  events, so what the replay fires then isn't in its history**), and a group
+  that stops reporting while firing stays firing, and the report says so: Datadog drops it from the monitor after 24
   hours without data, or sooner for monitors with many groups, and whether
   that sends a recovery needs a real account
   ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
@@ -306,9 +307,10 @@
   their history only, as a cloud's alarms that aren't PromQL are, written by
   `recipes/firings/datadog.sh`.
 - The recipes are checked against the answers each tool's documentation
-  shows, not against real accounts, but for New Relic's: it and the replay
-  were set beside a free account's incidents once, on 2026-12-22, and
-  agreed ([design](design/newrelic.md#checked-on-an-account)).
+  shows, not against real accounts, but for Datadog's and New Relic's: each, with
+  its replay, was set beside one trial or free account's history once, on
+  2026-12-22 ([Datadog](design/datadog.md#checked-on-an-account),
+  [New Relic](design/newrelic.md#checked-on-an-account)).
 - A CloudWatch PromQL alarm and a Google Cloud PromQL policy keep no series
   of what they fired: their replay is checked against their history only
   where it is copied in (or given with `--check-firings`), and CloudWatch's

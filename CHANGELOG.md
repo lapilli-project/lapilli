@@ -64,6 +64,11 @@
 
 ### Changed
 
+- `--datadog-max-rate`, not given, is half the rate limit Datadog's answers
+  say, where it was 600 requests an hour; it is still 600 where they say
+  none.
+- A Datadog monitor with both recovery thresholds is no longer marked as
+  approximated: a real account recovered as the replay does.
 - The rules and incidents lists of `lapilli serve` are read at a glance, and
   an incident's page says what to change. Each list is headed by what it
   finds ("11 of 32 rules are noisy", "1 of 4 incidents was missed"), never
@@ -100,6 +105,15 @@
 
 ### Fixed
 
+- `lapilli verdict --datadog` replays Datadog's monitors as a real account
+  evaluated them ([design](docs/design/datadog.md#checked-on-an-account)). A
+  group of several sources has them brought together before the window is
+  aggregated, where two that peaked in turn fired only in the replay; a
+  slower source's points are filled in between, so a `sum` counts them; a
+  group whose tag has no value (`N/A`) is left out; and a monitor that sets
+  no `new_group_delay` has none, where the replay waited 60 seconds.
+- `recipes/firings/datadog.sh` no longer takes a No Data event for a firing,
+  and gives no `severity` to a monitor that has no priority.
 - New Relic: a condition on `apdex` is replayed, its score held to the
   threshold, where it was refused as "more than one number". A replayed
   condition's incident is dated by its data, as New Relic's own `openTime`

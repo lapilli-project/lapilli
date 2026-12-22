@@ -86,9 +86,9 @@ Each firing is one of a monitor's groups (Datadog), or one incident of a
 condition (New Relic), from when it triggered until it recovered or closed,
 labelled with its tags, its priority as `severity` and the monitor's or
 condition's ID as `alarm_id`. Both read their keys from files and are
-copied into `lapilli serve` by `put.sh`, as the clouds' are. They are
-checked against the answers each tool's documentation shows, not against
-real accounts; the scripts' README says what that leaves unknown.
+copied into `lapilli serve` by `put.sh`, as the clouds' are. Each
+was run once on a real account; the scripts' README says what that showed
+and what it leaves unknown.
 
 ## Datadog's metric monitors
 
@@ -113,19 +113,21 @@ requests its replays make, their metrics' types included; the steps after them,
 such as near misses, what fired with no record and `--room`, replay the period
 again and ask as many again or more (`--extras-timeout 0` skips them, where the
 run takes it). A rate limit of Datadog's that would hold a request more than
-five minutes fails that rule, saying so. At the default `--datadog-max-rate` of 600 an hour, 50
-monitors of different queries over 28 days are some 1,450 requests, about two
-and a half hours, so give `--timeout` that much; monitors of one query share
-their requests. `--max-samples` counts a monitor's groups as well as their
+five minutes fails that rule, saying so. With no `--datadog-max-rate`, requests
+go at half the rate limit Datadog's answers say (`X-RateLimit-Limit` and
+`-Period`; a trial account's was 300 every 10 seconds, so 150), and at 600 an
+hour where they say none. 50 monitors of different queries over 28 days are
+some 1,450 requests: minutes at that account's limit, about two and a half
+hours at 600 an hour, so give `--timeout` that much; monitors of one query
+share their requests. `--max-samples` counts a monitor's groups as well as their
 points. `lapilli serve` takes no `--datadog` yet, so `--yield-on-429`, its
 flag, has nothing of Datadog's to yield to.
 
 With `--compare` in CI, the pull request's monitors decide how many requests a
-run makes. `--datadog-max-rate` paces them, and by default it is all of the 600
-an hour Datadog documents, a limit the whole organisation shares. Nothing else
-caps the total, so an organisation that shares it with other users of the API
-should set the rate lower and bound the run with `--timeout` (10 minutes unless
-you say otherwise).
+run makes. They are paced as above, by default at half of a limit the whole
+organisation shares. Nothing else caps the total, so an organisation that needs
+more of it for other users of the API should set `--datadog-max-rate` lower and
+bound the run with `--timeout` (10 minutes unless you say otherwise).
 
 What is replayed is the plain form
 `time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with
@@ -143,10 +145,12 @@ a monitor has none. So a sweep is the threshold alone, and `--sweep-grid` adds n
 it: every number is already tried. `lapilli serve` doesn't read monitors, so
 its rule page and MCP don't sweep them.
 
-**This is checked against Datadog's documentation only, not a real account.**
-The report says, of the monitors replayed, what is approximated: the points a
-window holds (Datadog doesn't document what its evaluation reads, and its
-examples count both ends of a window where a replay counts its intervals), the
-`avg` of them, `new_host_delay`, recovery between two recovery thresholds.
+This was set beside one trial account's monitors, on metrics made for it, and
+[agreed but for what is known to differ](design/datadog.md#checked-on-an-account):
+**a monitor under a downtime writes no events**, so what the replay fires then
+isn't in its history, and a metric Datadog has never seen alerts some four
+minutes late. The report says, of the monitors replayed, what is approximated:
+the points a window holds (Datadog doesn't document what its evaluation reads),
+the `avg` of them, `new_host_delay`.
 `--check-replay` against your own monitors' events is how to learn how far
 that goes for them. [docs/design/datadog.md](design/datadog.md) has the rest.

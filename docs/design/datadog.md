@@ -12,10 +12,11 @@ say so. Its questions are at the end, answered.
 
 What it says of Datadog was read on 2026-12-14 in Datadog's public
 documentation and the Terraform provider's `datadog_monitor` page
-(Sources). None of it has been run against an account. Where the
-documentation says nothing, the note says so; what only a real account can
-settle is marked **(account)**. What it says of Lapilli was read in the
-code at `5224cec7` (0.76.0).
+(Sources). Where the documentation says nothing, the note says so; what only
+a real account can settle was marked **(account)**, and on 2026-12-22 a trial
+account settled most of it: what it showed is in "Checked on an account", and
+where that differs from the text before it, that section holds. What it
+says of Lapilli was read in the code at `5224cec7` (0.76.0).
 
 ## Why
 
@@ -158,9 +159,8 @@ own in internal/rules/datadog.go, not a general Datadog query parser:
 - `by {k1,k2}` lists tag keys, each of letters, digits, `_`, `-`, `.` and
   `/`, 32 at most;
 - the operator and threshold, and the threshold equal to
-  `options.thresholds.critical`. The API takes both, and which one wins
-  when they differ isn't documented, so a monitor where they differ is
-  refused **(account)**.
+  `options.thresholds.critical`. The API refuses a monitor where they
+  differ, and so does the replay, of one from a file.
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
@@ -175,8 +175,8 @@ Refused in step 1, each with its reason as the rule's `Unsupported`:
 | a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
 | `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
 | `variables` (formula queries), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
-| `notify_by` other than the query's own `by` keys | which group a notification's event names then isn't documented, so the replay couldn't be tied to the history **(account)** |
-| a metric whose type is `count` (step 1 asks `GET /api/v1/metrics/{metric_name}`) | an empty evaluation of a "Count query" is zero, of any other the last status ("Configure Monitors"). Whether a count metric queried without `as_count()` is a "Count query" isn't documented, and it decides when an alert ends **(account)** |
+| `notify_by` other than the query's own `by` keys | which group a notification's event names then isn't documented, so the replay couldn't be tied to the history. On an account `notify_by: ["*"]` gave one event, of group `*`, while any group fired; later |
+| a metric whose type is `count` (step 1 asks `GET /api/v1/metrics/{metric_name}`) | an empty evaluation of a "Count query" is zero, of any other the last status ("Configure Monitors"). Whether a count metric queried without `as_count()` is a "Count query" isn't documented, and it decides when an alert ends: on an account the two ended at different times; later |
 
 ## How Datadog evaluates a metric monitor, and what step 1 does
 
@@ -189,7 +189,7 @@ replay reads. **Approximated** means close, and the report says so.
 Every minute for a window under 24 hours, every 10 minutes from 24 to 48
 hours, and every 30 minutes for 48 hours or more ("Configure Monitors",
 "Evaluation frequency"). On which second of the minute an evaluation runs
-isn't documented **(account)**.
+isn't documented; on an account each monitor had its own, and kept it.
 
 Step 1 evaluates at that frequency, on whole minutes (and on whole 10 and
 30 minutes) of the UNIX epoch. *Approximated*: a firing may start up to
@@ -240,9 +240,11 @@ So step 1 doesn't try to read the points Datadog's evaluator reads. It
 reads the metric at an interval where `max`, `min` and `sum` come out the
 same, and says that `avg` is approximated:
 
-- It asks the inner query with a rollup whose aggregator is the monitor's
-  own `time_aggr`: a `max(...)` monitor gets `.rollup(max, I)`, `min(...)`
-  gets `min`, `sum(...)` gets `sum` and `avg(...)` gets `avg`. Over a
+- It rolls the inner query up by the monitor's own `time_aggr`: a
+  `max(...)` monitor by `max`, `min(...)` by `min`, `sum(...)` by `sum` and
+  `avg(...)` by `avg`. The rollup is of the query as a whole, over its
+  points every 10 seconds: `rollup(avg:m{*} by {k}.rollup(avg, 10),
+  'max', 60)` ("Checked on an account" says why). Over a
   window made of whole
   intervals, the max of the intervals' maxima is the max of the points,
   and the same holds for min and sum. For `avg`, the mean of the
@@ -259,9 +261,9 @@ same, and says that `avg` is approximated:
   who want to compare. The request count grows with it.
 - Groups that hold several sources (a service's metric `by {service}`
   across hosts) depend on whether Datadog space-aggregates before or after
-  it aggregates in time. For a monitor's evaluation that isn't documented
-  **(account)**. A group of one source (a host's metric `by {host}`)
-  doesn't depend on it.
+  it aggregates in time. For a monitor's evaluation that isn't documented;
+  on an account it was space first. A group of one source (a host's metric
+  `by {host}`) doesn't depend on it.
 
 Each replayed monitor carries a new `rules.UnseenPoints` ("points") in
 `Rule.Unseen`, beside `UnseenLate`, which a cloud's rule already carries.
@@ -294,8 +296,10 @@ With a delay of 900 seconds, a `last_5m` window evaluated at 7:00 reads
 ### `new_group_delay` and `new_host_delay`
 
 `new_group_delay` delays evaluating a new group, "which has not been seen
-in the last 24 hours", by N seconds. It defaults to 60 and applies to
-multi alert only ("Configure Monitors", "New group delay").
+in the last 24 hours", by N seconds. It applies to multi alert only
+("Configure Monitors", "New group delay"). The documentation gives 60 as
+its default, but a monitor made through the API without one has none: on an
+account it alerted on a new group at its next evaluation.
 `new_host_delay` is deprecated, defaults to 300, and is "time ... to allow
 a host to boot" ("Monitor API options").
 
@@ -305,8 +309,8 @@ evaluated until the delay has passed. That is *exact* for
 `new_group_delay`, if "seen" means "had a point". For `new_host_delay`, a
 host's start isn't in the metric history, so step 1 applies it as a group
 delay to groups keyed by `host`. That is *approximated*, and the report
-says so **(account: whether an API answer carries `new_host_delay: 300`
-for monitors that never set it)**.
+says so. The API answers `new_host_delay: 300` for monitors that never set
+it.
 
 ### Thresholds and recovery
 
@@ -331,9 +335,8 @@ Step 1 keeps a state per group (OK, Warn, Alert, No Data):
 These are *exact* as documented, with one exception. Coming down from
 Alert past the critical recovery, into a value between the warning
 threshold and the warning recovery threshold, isn't documented. Step 1
-holds the group in Warn until the warning recovery condition holds. It
-marks monitors with both a critical recovery and a warning recovery
-*approximated* **(account)**. The firing doesn't change either way unless
+holds the group in Warn until the warning recovery condition holds, as an
+account did. The firing doesn't change either way unless
 the group would reach OK.
 
 ### No data
@@ -369,8 +372,7 @@ A query with `by {...}` is multi alert, one group for each set of the
 keys' values. Without it, it is simple alert, one group. "`N/A` groups are
 not included in monitors, so tag keys must have a value" ("Metric
 Monitor"). Step 1 asks the query with its `by`, takes each answer series
-as a group, and leaves out a series that doesn't give every key a value
-**(account: how the API marks a group whose tag has no value)**. A monitor
+as a group, and leaves out a series that doesn't give every key a value (the API answers one as `key:N/A`). A monitor
 whose `multi` field disagrees with its query is refused.
 
 ### Renotify
@@ -413,8 +415,8 @@ nothing, and the replay ignores renotify. *Exact*.
   isn't documented. As for every rule, Lapilli replays the edited monitor
   as a new version started afresh (`replay.Run`'s stints).
 - **Downtimes and mutes** aren't replayed, as silences aren't
-  ([mutes.md](mutes.md)). Whether a monitor under a downtime still writes
-  its events isn't documented **(account)**.
+  ([mutes.md](mutes.md)). A monitor under a downtime writes no events, so
+  the replay has firings its history doesn't.
 
 ## Asking the history
 
@@ -432,8 +434,8 @@ as a field, and the query goes in a body, never in a URL, which proxies
 log. One query a request, `data_source: "metrics"`, no formula: the
 monitor's own query without its window and threshold, with the rollup
 above. For example
-`avg:system.cpu.user{env:prod} by {host}.rollup(avg, 60)` with
-`interval: 60000`.
+`rollup(avg:system.cpu.user{env:prod} by {host}.rollup(avg, 10), 'avg',
+60)` with `interval: 60000`.
 
 The answer's interval isn't stated in v2, so step 1 checks `times`. Each
 step between them must be the interval asked. An answer that comes back
@@ -483,15 +485,14 @@ instead of one.
 That is slow for a first run over many monitors and many days. Step 1
 keeps it inside the limit and says how long it will take:
 
-- `--datadog-max-rate N`, requests an hour, 600 by default. That is
-  under half the documented 1,600, so dashboards' and other tools' API
-  use keeps the rest. It goes through `prom.Limiter` and its `Pace`, as
-  `--max-rate` does for a Prometheus.
+- `--datadog-max-rate N`, requests an hour. Without it the pace is half the
+  limit Datadog's answers say, so dashboards' and other tools' API use keeps
+  the rest, and 600 an hour until one says it. It goes through
+  `prom.Limiter` and its `Pace`, as `--max-rate` does for a Prometheus.
 - Any answer that gives `X-RateLimit-Remaining` and `X-RateLimit-Reset`
   slows the pace to what remains, and a 429 waits for `Retry-After` or
-  `X-RateLimit-Reset`, up to `prom.Limiter`'s cap. These headers are read
-  from documentation only **(account: which `X-RateLimit-Name` the v2
-  endpoint answers with, and its numbers)**.
+  `X-RateLimit-Reset`, up to `prom.Limiter`'s cap. An account's
+  answers gave 300 requests every 10 seconds.
 - Before asking, `lapilli verdict` writes on stderr how many requests
   and how long at `--datadog-max-rate` the run will take.
 - `lapilli serve` (step 2) asks only the days not yet replayed:
@@ -812,8 +813,8 @@ Where the code differs from the above, or adds to it:
   without the flag is as it was.
 - `require_full_window` with a window in weeks is refused: Datadog documents
   no bucket size for weeks.
-- Besides `UnseenPoints`, a monitor is marked for `new_host_delay`, for having
-  both recovery thresholds, and for an evaluation delay rounded to the points.
+- Besides `UnseenPoints`, a monitor is marked for `new_host_delay` and for an
+  evaluation delay rounded to the points.
   These texts are in the report, so they have Korean, Japanese and Spanish
   translations.
 - The aggregators guide's example counts both 3:00 and 3:10, eleven points; a
@@ -951,7 +952,57 @@ All answered on 2026-12-14: every proposed answer was accepted as written.
    for a loopback test as now. Step 1 leaves the recipe as it is.
 9. **`--datadog-max-rate` 600 an hour** by default, under half the only
    documented figure (1,600, from 2021). *Decided: yes*, with the run's
-   request count and time said before it starts.
+   request count and time said before it starts. Since 2026-12-22 the
+   default is half of what the answers' own headers say: an account's was
+   300 every 10 seconds, 180 times the documented figure's half.
+
+## Checked on an account
+
+On 2026-12-22 a trial account (US1) was given 100 minutes of custom metrics
+on a schedule, most every 10 seconds, and @@MON@@ monitors to evaluate them:
+`avg`, `max`, `min` and `sum`, a warning, both recovery thresholds, "below",
+No Data, `require_full_window`, `evaluation_delay`, `timeout_h`,
+`new_group_delay`, groups by host, groups of two sources, a downtime, count
+metrics, `notify_by`, and sources that report slowly or stop.
+`recipes/firings/datadog.sh` copied what fired, and `lapilli verdict
+--check-replay` set the replay beside it: @@RESULT@@
+
+It took these changes:
+
+- **A group's sources are brought together first**, every 10 seconds, and
+  then the window is aggregated. The replay had each source's own maximum
+  first, and fired where two sources peaked in turn.
+- **A slow source's points are filled in between**, so a sum over five
+  minutes of a source that reports every 60 seconds came to that of one that
+  reports every 10. After a source's last point nothing is filled.
+- **`N/A` groups**, of points without the tag, are left out, as the
+  documentation says. The API answers them as `key:N/A`, which the replay
+  took for a group.
+- **No new group delay when the monitor sets none** (above).
+- **A No Data event isn't a firing**: its status is `error`, as an alert's,
+  and `datadog.sh` took it for one. It is told by
+  `monitor.transition.destination_state`.
+- **A monitor of no priority** has `monitor.priority` 0, and so no severity.
+- **The pace** is half the limit the answers' headers say.
+
+What else it showed:
+
+- Each monitor is evaluated every minute at a second of its own.
+- With both recovery thresholds, a group coming down from Alert goes to Warn
+  until the warning recovery holds, as the replay had it.
+- **A monitor under a downtime writes no events**, so what it fired then is
+  only in the replay.
+- **A metric the account has never seen** alerted late, its first alert 215
+  to 256 seconds after its first point. A new group of a metric already
+  there didn't. The replay fires at once, so a metric's first minutes
+  differ.
+- `N/A` aside, a monitor's `new_host_delay: 300` held a new host back 300
+  seconds, as the replay does.
+
+What it didn't: whether dropping a group after 24 hours without data writes
+a recovery, dynamic retention, groups of several keys, windows of a day or
+more, how long old data keeps its resolution, and any monitor on an
+integration's or an agent's own metrics.
 
 ## Sources
 

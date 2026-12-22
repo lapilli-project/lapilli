@@ -225,6 +225,23 @@ func TestMonitorWarnAndAlert(t *testing.T) {
 	}
 }
 
+// Coming down from Alert past the critical recovery, a value between the
+// warning threshold and its recovery is Warn, as a real account's monitor
+// was at 21.667 (2026-12-22): one firing, until the warning recovery.
+func TestMonitorDownBetweenRecoveries(t *testing.T) {
+	r := monitor(t, "max(last_1m):avg:a.b{*} > 70", map[string]any{
+		"thresholds": th(70, "critical_recovery", 40.0, "warning", 50.0, "warning_recovery", 20.0)})
+	state := stateOK
+	for i, c := range []struct {
+		v    float64
+		want monitorState
+	}{{68.333, stateWarn}, {80, stateAlert}, {60, stateAlert}, {39.167, stateWarn}, {21.667, stateWarn}, {14.167, stateOK}, {21.667, stateOK}} {
+		if state = nextState(r.Monitor, state, c.v); state != c.want {
+			t.Errorf("%d: at %v, state %v, want %v", i, c.v, state, c.want)
+		}
+	}
+}
+
 // Auto resolve: after timeout_h without data a firing group resolves, and it
 // triggers again at its next point.
 func TestMonitorAutoResolve(t *testing.T) {
@@ -272,6 +289,12 @@ func TestMonitorNewGroup(t *testing.T) {
 	got = firingAt(t, r, &ddPoints{groups: groups}, ddT0, ddT0.Add(12*time.Minute))
 	if len(got[""]) != 0 {
 		t.Errorf("a group with no host fired: %v", got[""])
+	}
+	// Datadog answers such a group as host:N/A.
+	groups["N/A"] = now()
+	got = firingAt(t, r, &ddPoints{groups: groups}, ddT0, ddT0.Add(12*time.Minute))
+	if len(got["N/A"]) != 0 {
+		t.Errorf("a group with no host fired as N/A: %v", got["N/A"])
 	}
 }
 

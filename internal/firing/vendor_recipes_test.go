@@ -105,6 +105,48 @@ func TestDatadogRecipe(t *testing.T) {
 	}
 }
 
+// An event of a monitor with no priority says 5, as one of P5 does, and its
+// monitor 0: no severity. As an account wrote them on 2026-12-22.
+func TestDatadogNoPriority(t *testing.T) {
+	event := func(id int, monitor string) string {
+		return fmt.Sprintf(`{"id": "e%d", "type": "event", "attributes": {"timestamp": "2026-11-02T03:58:35Z", "attributes": {
+			"monitor": {"id": %d, "name": "M%d", "templated_name": "M%d"%s}, "monitor_groups": ["node:a"], "monitor_id": %d,
+			"priority": "5", "status": "error", "timestamp": 1793591915000}}}`, id, id, id, id, monitor, id)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"data": [%s, %s]}`, event(1, `, "priority": 0`), event(2, `, "priority": 5`))
+	}))
+	defer srv.Close()
+	got := runRecipe(t, "datadog.sh", "DATADOG_TOKEN_FILE="+keyFiles(t, "tok1")[0], "DATADOG_API="+srv.URL,
+		"SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z")
+	wantFirings(t, got,
+		Firing{Rule: "M1", Labels: map[string]string{"alarm_id": "1", "node": "a"}, Start: ts("2026-11-02T03:58:35Z")},
+		Firing{Rule: "M2", Labels: map[string]string{"alarm_id": "2", "node": "a", "severity": "P5"}, Start: ts("2026-11-02T03:58:35Z")})
+}
+
+// A group that goes to No Data writes an event of status error, as an Alert
+// does: it fires nothing, and ends no firing.
+func TestDatadogNoDataEvent(t *testing.T) {
+	event := func(id int, group, at, status, state string) string {
+		return fmt.Sprintf(`{"id": "e%d", "type": "event", "attributes": {"attributes": {
+			"monitor": {"id": 7, "name": "M", "templated_name": "M", "priority": 0, "transition": {"destination_state": "%s"}},
+			"monitor_groups": ["node:%s"], "monitor_id": 7, "status": "%s", "timestamp": %d}}}`, id, state, group, status, ts(at).UnixMilli())
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"data": [%s]}`, strings.Join([]string{
+			event(1, "a", "2026-11-02T03:00:00Z", "error", "No Data"),
+			event(2, "b", "2026-11-02T03:00:00Z", "error", "Alert"),
+			event(3, "b", "2026-11-02T03:20:00Z", "error", "No Data"),
+			event(4, "a", "2026-11-02T03:30:00Z", "ok", "OK"),
+			event(5, "b", "2026-11-02T03:40:00Z", "ok", "OK")}, ","))
+	}))
+	defer srv.Close()
+	got := runRecipe(t, "datadog.sh", "DATADOG_TOKEN_FILE="+keyFiles(t, "tok1")[0], "DATADOG_API="+srv.URL,
+		"SINCE=2026-11-01T00:00:00Z", "UNTIL=2026-11-08T00:00:00Z")
+	wantFirings(t, got,
+		Firing{Rule: "M", Labels: map[string]string{"alarm_id": "7", "node": "b"}, Start: ts("2026-11-02T03:00:00Z"), End: ts("2026-11-02T03:40:00Z")})
+}
+
 // nrqlQuery is the query newrelic.sh asks NerdGraph, and the millisecond
 // it pages from.
 var nrqlQuery = regexp.MustCompile(`^\{ actor \{ account\(id: 1234567\) \{ nrql\(query: "SELECT \* FROM NrAiIncident WHERE event IN \('open', 'close', 'Open', 'Close'\) SINCE ([0-9]+) UNTIL ([0-9]+) ORDER BY timestamp ASC LIMIT 1000"\) \{ results \} \} \} \}$`)

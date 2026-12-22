@@ -381,7 +381,8 @@ its own, the others held, the report naming which each row moves.
   in standing in for `ALERTS`, CloudWatch's replay put together as the
   alarm as a whole. Still to do, every cloud alike (see
   [GOVERNANCE.md](GOVERNANCE.md)):
-  - Datadog's monitors past step 1, after a real account's `--check-replay`:
+  - Datadog's monitors past step 1, now that a real account's
+    `--check-replay` has been read:
     `lapilli serve`, `--alarms` of kind datadog, the chart, pull request
     backtests and MCP, window proposals, and holding `datadog.sh` to the same
     list of sites.
@@ -425,11 +426,12 @@ Service for Prometheus.
   clouds' documented answers with stand-ins for the CLIs; none of them yet
   against a real account. Two things the documentation doesn't show are
   guessed both ways: the key of the Azure CLI's skip token, and how the OCI
-  CLI pages alarm history. Datadog's and New Relic's recipes, and New
-  Relic's replay, too, are tested against their documentation's answers, not
-  real accounts.
-- The replay of Datadog's metric monitors (`lapilli verdict --datadog`) is
-  checked against Datadog's documentation only: no account has been read.
+  CLI pages alarm history.
+- Datadog's and New Relic's recipes and replays were each set beside one
+  trial or free account's history, on 2026-12-22
+  ([Datadog](docs/design/datadog.md#checked-on-an-account),
+  [New Relic](docs/design/newrelic.md#checked-on-an-account)). No
+  organisation's own monitors have been read.
 
 A contributor with an account could run `lapilli verdict --check-replay`
 there, report what differs, and keep a check that does it. It also needs

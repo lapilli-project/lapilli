@@ -481,3 +481,77 @@ func TestOneGroupTwice(t *testing.T) {
 		}
 	}
 }
+
+// With no rate given, requests go at half the limit the answers say, the
+// slowest of those named, and 600 an hour while none has said one; a rate
+// given is kept to whatever the answers say.
+func TestRateFromHeaders(t *testing.T) {
+	head := func(name, limit, period string) http.Header {
+		h := http.Header{}
+		h.Set("X-RateLimit-Name", name)
+		h.Set("X-RateLimit-Limit", limit)
+		h.Set("X-RateLimit-Period", period)
+		return h
+	}
+	auto, err := New(Options{Base: "https://api.datadoghq.com", Keys: keys(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []struct {
+		h    http.Header
+		want time.Duration
+	}{
+		{http.Header{}, 6 * time.Second},
+		{head("q", "0", "10"), 6 * time.Second},
+		{head("q", "300", "x"), 6 * time.Second},
+		{head("q", "200", "10"), 100 * time.Millisecond},
+		{head("metadata", "6000", "60"), 100 * time.Millisecond},
+		{head("old", "1600", "3600"), 4500 * time.Millisecond},
+		{head("old", "200", "10"), 100 * time.Millisecond},
+	} {
+		auto.heard(s.h)
+		if got := auto.gap(); got != s.want {
+			t.Errorf("after %v: a request each %s, want %s", s.h, got, s.want)
+		}
+	}
+	given, err := New(Options{Base: "https://api.datadoghq.com", Keys: keys(t), PerHour: 3600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	given.heard(head("q", "300", "10"))
+	if got := given.gap(); got != time.Second {
+		t.Errorf("a rate given: a request each %s, want 1s", got)
+	}
+}
+
+// A request waiting for its turn before any answer goes as soon as one
+// says a faster limit, and one whose turn is past its deadline is given up.
+func TestTurnHears(t *testing.T) {
+	c, err := New(Options{Base: "https://api.datadoghq.com", Keys: keys(t), Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.turn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := c.turn(short); !errors.Is(err, prom.ErrPastDeadline) {
+		t.Errorf("past its deadline: %v", err)
+	}
+	c.mu.Lock()
+	c.sent = now.Add(-5 * time.Second) // its turn is a second off
+	c.now = func() time.Time { return now }
+	c.gaps["q"] = time.Hour
+	c.mu.Unlock()
+	done := make(chan error, 1)
+	go func() { done <- c.turn(context.Background()) }()
+	h := http.Header{}
+	h.Set("X-RateLimit-Name", "q")
+	h.Set("X-RateLimit-Limit", "300")
+	h.Set("X-RateLimit-Period", "10")
+	c.heard(h)
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+}
