@@ -311,7 +311,9 @@ backtest port counts. Still to do:
 
 `internal/source`, `internal/verdict`
 
-A noisy rule gets a longer `for` that would quiet it; a rule that nearly caught
+A noisy rule gets a longer `for` that would quiet it, and a rule that fires
+again soon after resolving a `keep_firing_for` (step 1 of
+[docs/design/keepfiringfor.md](docs/design/keepfiringfor.md)); a rule that nearly caught
 an incident nothing caught gets the shorter `for`, or the number short of its
 threshold, that would have. With no incident written down, nothing is
 noisy: a rule that fires as often says what its firings were (0.41). A

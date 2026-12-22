@@ -413,6 +413,10 @@ func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []
 	if err != nil {
 		return err
 	}
+	keep, err := s.lastWeeksKeeps(ctx, t)
+	if err != nil {
+		return err
+	}
 	d0 := s.l.Day(v.From)
 	markCells(found, func(at time.Time) *boardCell {
 		di := int(s.l.Day(at) - d0)
@@ -423,7 +427,7 @@ func (s *Server) boardReads(ctx context.Context, l string, v *boardView, rows []
 	})
 	for i, f := range found {
 		k := i + 1
-		r := s.sayRead(l, f, k, near, sugg, t.o)
+		r := s.sayRead(l, f, k, near, sugg, keep, t.o)
 		if k <= readsShown {
 			v.Reads = append(v.Reads, r)
 		} else {
@@ -466,14 +470,23 @@ func markCells(found []readFound, cell func(time.Time) *boardCell) {
 // is of another week, as when the digest hasn't run since: a pattern says
 // "last week's backtest" of last week's alone.
 func (s *Server) lastWeeksSuggestions(ctx context.Context, t *tallies) ([]verdict.Suggestion, error) {
-	rs, err := s.l.Results(ctx, "suggestions", 1)
+	return s.lastWeeksOf(ctx, "suggestions", t)
+}
+
+// lastWeeksKeeps are lastWeeksSuggestions of the keep_firing_fors.
+func (s *Server) lastWeeksKeeps(ctx context.Context, t *tallies) ([]verdict.Suggestion, error) {
+	return s.lastWeeksOf(ctx, "keep_suggestions", t)
+}
+
+func (s *Server) lastWeeksOf(ctx context.Context, kind string, t *tallies) ([]verdict.Suggestion, error) {
+	rs, err := s.l.Results(ctx, kind, 1)
 	if err != nil || len(rs) == 0 {
 		return nil, err
 	}
 	if !rs[0].From.Equal(s.l.Midnight(ledger.Week(s.l.Day(s.now())) - 7)) {
 		return nil, nil
 	}
-	return s.suggestionsIn(ctx, t)
+	return s.suggestionsKindIn(ctx, kind, t)
 }
 
 // clockWords is a span in words: the weekday and the time it begins, to the
@@ -491,7 +504,7 @@ func clockWords(l string, loc *time.Location, a, b time.Time) (string, string) {
 }
 
 // sayRead is a pattern as its line says it, and what it links to.
-func (s *Server) sayRead(l string, f readFound, k int, near []ledger.Incident, sugg []verdict.Suggestion, opt verdict.Options) boardPattern {
+func (s *Server) sayRead(l string, f readFound, k int, near []ledger.Incident, sugg, keep []verdict.Suggestion, opt verdict.Options) boardPattern {
 	loc := s.cfg.Loc
 	r := boardPattern{N: k, Kind: f.Kind, Rules: f.Rules, Firings: f.Firings}
 	from, to := clockWords(l, loc, f.From, f.To)
@@ -551,22 +564,38 @@ func (s *Server) sayRead(l string, f readFound, k int, near []ledger.Incident, s
 		r.Links = []readLink{ruleLink, {Text: tr(l, "Add a quiet window"), Href: "/windows?" + url.Values{"for_rule": {rule}, "add": {"1"}}.Encode() + "#add", Write: true}}
 	}
 	// What last week's backtest says of the rule of it that fired most, if
-	// it has a longer for for one.
-	var best *verdict.Suggestion
-	most := 0
-	for i := range sugg {
-		sg := &sugg[i]
-		n := 0
-		for _, u := range f.Units {
-			if u.Rule == sg.Rule {
-				n += u.N
+	// it has one: for a run mostly refired, a keep_firing_for, and else a
+	// longer for.
+	mostOf := func(ss []verdict.Suggestion) *verdict.Suggestion {
+		var best *verdict.Suggestion
+		most := 0
+		for i := range ss {
+			sg := &ss[i]
+			n := 0
+			for _, u := range f.Units {
+				if u.Rule == sg.Rule {
+					n += u.N
+				}
+			}
+			if n > 0 && (best == nil || n > most || n == most && sg.Rule < best.Rule) {
+				best, most = sg, n
 			}
 		}
-		if n > 0 && (best == nil || n > most || n == most && sg.Rule < best.Rule) {
-			best, most = sg, n
+		return best
+	}
+	if f.Kind == readRun && f.RefiredMost {
+		if best := mostOf(keep); best != nil {
+			if best.Incidents > 0 {
+				r.Backtest = trBDI(l, "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.",
+					best.Rule, verdict.Duration(best.KeepFiringFor), verdict.Duration(best.NewKeepFiringFor), best.Before.Firings, best.After.Firings, best.Incidents)
+			} else {
+				r.Backtest = trBDI(l, "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.",
+					best.Rule, verdict.Duration(best.KeepFiringFor), verdict.Duration(best.NewKeepFiringFor), best.Before.Firings, best.After.Firings)
+			}
+			return r
 		}
 	}
-	if best != nil {
+	if best := mostOf(sugg); best != nil {
 		if best.Incidents > 0 {
 			r.Backtest = trBDI(l, "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.",
 				best.Rule, verdict.Duration(best.For), verdict.Duration(best.NewFor), best.Before.Firings, best.After.Firings, best.Incidents)

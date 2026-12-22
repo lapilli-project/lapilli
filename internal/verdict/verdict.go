@@ -690,6 +690,12 @@ type Report struct {
 	// Suggestions are noisy rules that would have kept their catches with
 	// a longer "for".
 	Suggestions []Suggestion `json:"suggestions,omitempty"`
+	// KeepSuggestions are rules that mostly fired again soon after resolving
+	// and would have kept their catches, firing at most half as often, with
+	// a keep_firing_for (docs/design/keepfiringfor.md). A list of its own, so
+	// that Suggestions keeps its meaning: a program that reads new_for_ns
+	// there reads what a longer "for" did.
+	KeepSuggestions []Suggestion `json:"keep_firing_for_suggestions,omitempty"`
 	// SomeRules says the report is of some of the rules: see Options.
 	SomeRules bool `json:"some_rules,omitempty"`
 	// UnreplayedMetric makes Prometheus write the fourth state of
@@ -870,13 +876,21 @@ func (o Options) Settings() *Settings {
 }
 
 // Suggestion is a noisy rule replayed with a longer "for": it would have
-// fired less and still caught every incident it caught, if later.
+// fired less and still caught every incident it caught, if later. Or a rule
+// that fired again soon after resolving, replayed with a keep_firing_for
+// (Report.KeepSuggestions): then For and NewFor are the rule's own "for", and
+// KeepFiringFor and NewKeepFiringFor are what it was and would be (an own
+// keep of 0 is left out of the JSON).
 type Suggestion struct {
 	Rule   string        `json:"rule"`
 	For    time.Duration `json:"for_ns"`
 	NewFor time.Duration `json:"new_for_ns"`
-	Before RuleResult    `json:"before"`
-	After  RuleResult    `json:"after"`
+	// KeepFiringFor and NewKeepFiringFor are, of a keep suggestion, the
+	// rule's keep_firing_for and the one suggested; 0 in a longer "for".
+	KeepFiringFor    time.Duration `json:"keep_firing_for_ns,omitempty"`
+	NewKeepFiringFor time.Duration `json:"new_keep_firing_for_ns,omitempty"`
+	Before           RuleResult    `json:"before"`
+	After            RuleResult    `json:"after"`
 	// Incidents is how many incidents the rule caught, and still would.
 	Incidents int `json:"incidents"`
 	// Later is the most any of them would have been caught later.

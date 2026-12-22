@@ -4148,6 +4148,9 @@
  "FOR": "FOR",
  "INCIDENTS": "インシデント",
  "CAUGHT LATER BY": "検知が遅れる時間",
+ "Rules that fired again soon after resolving, that a keep_firing_for would hold as one alert, still catching every incident they caught:": "解消の直後にまた発火したルールです。keep_firing_for を付けると 1 つのアラートとして扱えます。検知していたインシデントはすべて引き続き検知します:",
+ "KEEP_FIRING_FOR": "KEEP_FIRING_FOR",
+ "RESOLVES LATER BY": "解消が遅れる時間",
  "up to %s": "最大 %s",
  "Could not replay %d more rule:": "バックテストできなかったルールがさらに %d 件あります:",
  "Could not replay %d more rules:": "バックテストできなかったルールがさらに %d 件あります:",
@@ -4533,5 +4536,11 @@
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "先週のバックテスト: %[1]s の for を %[2]s → %[3]s に延ばすと発火は %[4]d → %[5]d 件、検知していた %[6]d 件はそのままです。",
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.": "先週のバックテスト: %[1]s の for を %[2]s → %[3]s に延ばすと発火は %[4]d → %[5]d 件です。",
  "Show 1 more pattern": "パターンをさらに 1 件表示",
- "Show %d more patterns": "パターンをさらに %d 件表示"
+ "Show %d more patterns": "パターンをさらに %d 件表示",
+ "keep_firing_for %s → %s: fired %d → %d, still catching %d": "keep_firing_for %s → %s: 発火 %d → %d、%d 件は引き続き検知",
+ "%s, keep_firing_for %s → %s (%d → 1 firing)": "%s、keep_firing_for %s → %s（発火 %d → 1 件）",
+ "%s, keep_firing_for %s → %s (%d → %d firings)": "%s、keep_firing_for %s → %s（発火 %d → %d 件）",
+ "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.": "keep_firing_for を置けば、すぐ再発火した発火を 1 つにまとめても同じものを検知できたルール: %s。",
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "先週のバックテスト: %[1]s に keep_firing_for を %[2]s → %[3]s に置くと発火は %[4]d → %[5]d 件、検知していた %[6]d 件はそのままです。",
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "先週のバックテスト: %[1]s に keep_firing_for を %[2]s → %[3]s に置くと発火は %[4]d → %[5]d 件です。"
 }

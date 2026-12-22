@@ -622,18 +622,6 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 	// ledger that handed them judged (a caller with none).
 	byUseful := o.NoisyBy == verdict.NoisyByUseful
 	o.Responder = nil
-	// caughtBy is when the rule caught each incident it caught.
-	caughtBy := func(r *verdict.Report, rule string) map[string]time.Duration {
-		at := map[string]time.Duration{}
-		for _, in := range r.Incidents {
-			for _, c := range in.CaughtBy {
-				if c.Rule == rule {
-					at[in.ID] = c.Delay
-				}
-			}
-		}
-		return at
-	}
 	// The work: each noisy rule, with the longer "for"s to try.
 	type try struct {
 		rr   verdict.RuleResult
@@ -645,8 +633,8 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 		if !rr.Noisy || !rr.Replayed {
 			continue
 		}
-		i := slices.IndexFunc(rs, func(r rules.Rule) bool { return r.Name == rr.Rule })
-		if i < 0 || slices.ContainsFunc(rs[i+1:], func(r rules.Rule) bool { return r.Name == rr.Rule }) {
+		i, ok := only(rs, rr.Rule)
+		if !ok {
 			continue
 		}
 		// A Datadog monitor has no "for" to lengthen.
@@ -667,12 +655,170 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 	if len(tries) == 0 {
 		return nil, true
 	}
-	// Each is a replay of the whole period again: as many at once as the
-	// replays were. What each would do is judged here, one at a time, in
-	// the order of the rules, as soon as it and those before it are in, and
-	// let go: excuse may keep a map of its own, as the ledger's does, that
-	// it writes, and only so many replays are held at once.
-	st := replay.Begin(ctx, `a longer "for" for the noisy rules`, "rules", len(tries), false)
+	wait := replayEach(ctx, `a longer "for" for the noisy rules`, tries, parallel, func(t try) (map[time.Duration][]firing.Firing, error) {
+		return replay.WithFor(ctx, h, t.rule, t.fors, o.From, o.To, step)
+	})
+	var out []verdict.Suggestion
+	done = true
+	for n, t := range tries {
+		a := wait(n)
+		if a == nil {
+			done = false
+			continue
+		}
+		caught := caughtBy(rep, t.rr.Rule)
+		for _, d := range t.fors {
+			// Its firings with the longer "for" held that much before.
+			for i := range a[d] {
+				if a[d][i].Held.IsZero() && d+t.rule.Lag() > 0 {
+					a[d][i].Held = a[d][i].Start.Add(-d - t.rule.Lag())
+				}
+			}
+			after, kept, later := judgeAlternative(rep, t.rr, caught, a[d], incs, o, excuse, byUseful)
+			if kept && 2*after.Firings <= t.rr.Firings {
+				out = append(out, verdict.Suggestion{Rule: t.rr.Rule, For: t.rule.For, NewFor: d, Before: t.rr, After: after,
+					Incidents: len(caught), Later: later})
+				break
+			}
+		}
+	}
+	return out, done
+}
+
+// SuggestKeep replays each rule in rep that mostly fired again soon after
+// resolving (more than half its firings Refired, as many firings as make a
+// rule noisy, noisy or not) with longer keep_firing_fors (verdict.KeepSteps,
+// those longer than its own and than one evaluation) and keeps the shortest
+// that would have caught every incident the rule caught, and every firing
+// marked useful where rules are found noisy by usefulness, firing at most
+// half as often. A name shared by several rules has no one keep to change,
+// and a rule whose source can't set one (rules.Rule.KeepSettable) is passed
+// over. A period with no record has nothing suggested, as Suggest's has not.
+// The arguments, and what done says, are Suggest's.
+func SuggestKeep(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdict.Report, incs []incident.Incident, o verdict.Options, step time.Duration,
+	parallel int, excuse func(firing.Firing) bool) (_ []verdict.Suggestion, done bool) {
+	// With no record, which catches a keep would lose can't be known.
+	if rep.NoRecord {
+		return nil, true
+	}
+	o.SomeRules = true
+	byUseful := o.NoisyBy == verdict.NoisyByUseful
+	o.Responder = nil
+	type try struct {
+		rr    verdict.RuleResult
+		rule  rules.Rule
+		keeps []time.Duration
+	}
+	var tries []try
+	for _, rr := range rep.Rules {
+		if !rr.Replayed || rr.Firings < rep.NoisyAt.Firings || 2*rr.Refired <= rr.Firings {
+			continue
+		}
+		i, ok := only(rs, rr.Rule)
+		if !ok || !rs[i].KeepSettable() {
+			continue
+		}
+		// A keep shorter than the evaluations keeps nothing.
+		every := replay.Every(rs[i], step)
+		var keeps []time.Duration
+		for _, k := range verdict.KeepSteps {
+			if k > rs[i].KeepFiringFor && k >= every {
+				keeps = append(keeps, k)
+			}
+		}
+		if len(keeps) > 0 {
+			tries = append(tries, try{rr, rs[i], keeps})
+		}
+	}
+	if len(tries) == 0 {
+		return nil, true
+	}
+	wait := replayEach(ctx, "a keep_firing_for for the rules that fired again", tries, parallel, func(t try) (map[time.Duration][]firing.Firing, error) {
+		return replay.WithKeepFiringFor(ctx, h, t.rule, t.keeps, o.From, o.To, step)
+	})
+	var out []verdict.Suggestion
+	done = true
+	for n, t := range tries {
+		a := wait(n)
+		if a == nil {
+			done = false
+			continue
+		}
+		caught := caughtBy(rep, t.rr.Rule)
+		for _, k := range t.keeps {
+			after, kept, later := judgeAlternative(rep, t.rr, caught, a[k], incs, o, excuse, byUseful)
+			if kept && 2*after.Firings <= t.rr.Firings {
+				out = append(out, verdict.Suggestion{Rule: t.rr.Rule, For: t.rule.For, NewFor: t.rule.For,
+					KeepFiringFor: t.rule.KeepFiringFor, NewKeepFiringFor: k, Before: t.rr, After: after, Incidents: len(caught), Later: later})
+				break
+			}
+		}
+	}
+	return out, done
+}
+
+// only is where in rs the one rule of that name is, and false when there are
+// none or several: a name shared has no one setting to change.
+func only(rs []rules.Rule, name string) (int, bool) {
+	i := slices.IndexFunc(rs, func(r rules.Rule) bool { return r.Name == name })
+	if i < 0 || slices.ContainsFunc(rs[i+1:], func(r rules.Rule) bool { return r.Name == name }) {
+		return 0, false
+	}
+	return i, true
+}
+
+// caughtBy is when the rule caught each incident it caught.
+func caughtBy(r *verdict.Report, rule string) map[string]time.Duration {
+	at := map[string]time.Duration{}
+	for _, in := range r.Incidents {
+		for _, c := range in.CaughtBy {
+			if c.Rule == rule {
+				at[in.ID] = c.Delay
+			}
+		}
+	}
+	return at
+}
+
+// judgeAlternative judges a rule's firings with another setting as the rule
+// was judged: its result, whether it still catches every incident it caught
+// (and, byUseful, every firing marked useful), and how much later it catches
+// the latest of them. caught is when it caught each in rep.
+func judgeAlternative(rep *verdict.Report, rr verdict.RuleResult, caught map[string]time.Duration, fs []firing.Firing, incs []incident.Incident,
+	o verdict.Options, excuse func(firing.Firing) bool, byUseful bool) (after verdict.RuleResult, kept bool, later time.Duration) {
+	alt := verdict.Judge(nil, fs, incs, o)
+	after = verdict.RuleResult{Rule: rr.Rule}
+	if j := slices.IndexFunc(alt.Rules, func(r verdict.RuleResult) bool { return r.Rule == rr.Rule }); j >= 0 {
+		after = alt.Rules[j]
+	}
+	Excuse(&after, alt.Firings, excuse)
+	still := caughtBy(alt, rr.Rule)
+	kept = true
+	for id, was := range caught {
+		now, ok := still[id]
+		kept = kept && ok
+		later = max(later, now-was)
+	}
+	if byUseful {
+		for _, j := range rep.Firings {
+			if j.Rule == rr.Rule && j.Response != nil && j.Response.Useful != nil && *j.Response.Useful {
+				kept = kept && keeps(j, alt.Firings, o.To)
+			}
+		}
+	}
+	return after, kept, later
+}
+
+// replayEach runs run for each of tries, as many at once as parallel, and
+// gives a function that waits for the nth and returns what it found, nil
+// when it failed or the time ran out first. Each is a replay of the whole
+// period again. What each would do is judged by the caller, one at a time,
+// in the order of the rules, as soon as it and those before it are in, and
+// let go: excuse may keep a map of its own, as the ledger's does, that it
+// writes, and only so many replays are held at once.
+func replayEach[T any](ctx context.Context, label string, tries []T, parallel int,
+	run func(T) (map[time.Duration][]firing.Firing, error)) func(n int) map[time.Duration][]firing.Firing {
+	st := replay.Begin(ctx, label, "rules", len(tries), false)
 	alts := make([]map[time.Duration][]firing.Firing, len(tries))
 	ready := make([]chan struct{}, len(tries))
 	for n := range ready {
@@ -683,8 +829,7 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 	for range max(1, parallel) {
 		wg.Go(func() {
 			for n := range work {
-				t := tries[n]
-				if a, err := replay.WithFor(ctx, h, t.rule, t.fors, o.From, o.To, step); err == nil {
+				if a, err := run(tries[n]); err == nil {
 					alts[n] = a
 				}
 				st.Did(1)
@@ -714,50 +859,10 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 			}
 		}
 	}()
-	var out []verdict.Suggestion
-	done = true
-	for n, t := range tries {
+	return func(n int) map[time.Duration][]firing.Firing {
 		<-ready[n]
 		a := alts[n]
 		alts[n] = nil
-		if a == nil {
-			done = false
-			continue
-		}
-		caught := caughtBy(rep, t.rr.Rule)
-		for _, d := range t.fors {
-			// Its firings with the longer "for" held that much before.
-			for i := range a[d] {
-				if a[d][i].Held.IsZero() && d+t.rule.Lag() > 0 {
-					a[d][i].Held = a[d][i].Start.Add(-d - t.rule.Lag())
-				}
-			}
-			alt := verdict.Judge(nil, a[d], incs, o)
-			after := verdict.RuleResult{Rule: t.rr.Rule}
-			if j := slices.IndexFunc(alt.Rules, func(r verdict.RuleResult) bool { return r.Rule == t.rr.Rule }); j >= 0 {
-				after = alt.Rules[j]
-			}
-			Excuse(&after, alt.Firings, excuse)
-			still := caughtBy(alt, t.rr.Rule)
-			kept, later := true, time.Duration(0)
-			for id, was := range caught {
-				now, ok := still[id]
-				kept = kept && ok
-				later = max(later, now-was)
-			}
-			if byUseful {
-				for _, j := range rep.Firings {
-					if j.Rule == t.rr.Rule && j.Response != nil && j.Response.Useful != nil && *j.Response.Useful {
-						kept = kept && keeps(j, alt.Firings, o.To)
-					}
-				}
-			}
-			if kept && 2*after.Firings <= t.rr.Firings {
-				out = append(out, verdict.Suggestion{Rule: t.rr.Rule, For: t.rule.For, NewFor: d, Before: t.rr, After: after,
-					Incidents: len(caught), Later: later})
-				break
-			}
-		}
+		return a
 	}
-	return out, done
 }

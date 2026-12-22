@@ -724,7 +724,7 @@ func reportForPullRequest(c *verdict.Comparison) ([]byte, error) {
 	for _, side := range []string{"before", "after"} {
 		if rep, ok := m[side].(map[string]any); ok {
 			for _, k := range []string{"firings", "incidents", "settings", "noisy_at", "hours", "impact_short", "near_misses", "near_misses_cut",
-				"unrecorded", "suggestions", "extras", "rules_changed"} {
+				"unrecorded", "suggestions", "keep_firing_for_suggestions", "extras", "rules_changed"} {
 				delete(rep, k)
 			}
 		}

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- `lapilli verdict` suggests a `keep_firing_for` for a rule whose firings
+  mostly came soon after the last one resolved: the shortest of 5m, 10m, 15m,
+  30m and 1h that keeps every catch the rule had and fires at most half as
+  often, with how much later its alerts resolve. It is
+  `keep_firing_for_suggestions` in the JSON report, beside `suggestions` (the
+  longer `for`s), and a table in the text; `--redact` aliases its rule
+  names. A period with no record has none. A Loki ruler's rule, a Datadog
+  monitor, a New Relic condition, a Google Cloud policy and a rule resolved by
+  hand are passed over. `lapilli serve` works them out in the weekly digest,
+  with the longer `for`s, and says them in the digest, on the rules list and
+  a rule's page, on the board's "same rule again and again" line, and over
+  MCP (`keep_suggestion`) and the API (`keep_firing_for_suggestions`)
+  ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), steps 1 and
+  2).
+
 ### Changed
 
 - lapilli.dev's front page names the board, which says what to fix, and the

@@ -18,6 +18,12 @@ import (
 // against.
 var ForSteps = []time.Duration{5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour}
 
+// KeepSteps are the keep_firing_fors a person tries a rule's with, the
+// shortest first: those tried for a rule that fires again soon after
+// resolving. None is past an hour: an alert held longer doesn't resolve when
+// it should.
+var KeepSteps = []time.Duration{5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour}
+
 // RoomLongest is the longest "for" room is looked at: a week.
 const RoomLongest = 7 * 24 * time.Hour
 

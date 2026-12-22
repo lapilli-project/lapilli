@@ -826,7 +826,7 @@ func (s *Server) replaySection(ctx context.Context, from, to, checkedTo time.Tim
 	return line, nums, nil
 }
 
-// suggestionsSection: the longer fors the weekly digest worked out last,
+// suggestionsSection: the longer fors and keep_firing_fors the weekly digest worked out last,
 // and the spare rules over twelve weeks; for a week or longer only, as a
 // shorter span is too short to tell.
 func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in func(string) bool, team *ledger.Team) (string, any, error) {
@@ -840,6 +840,11 @@ func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in 
 		return "", nil, err
 	}
 	sugg = slices.DeleteFunc(sugg, func(x verdict.Suggestion) bool { return !in(x.Rule) })
+	keep, _, err := s.keepSuggestionsNow(ctx, team)
+	if err != nil {
+		return "", nil, err
+	}
+	keep = slices.DeleteFunc(keep, func(x verdict.Suggestion) bool { return !in(x.Rule) })
 	spare, err := s.spareRules(ctx)
 	if err != nil {
 		return "", nil, err
@@ -860,10 +865,29 @@ func (s *Server) suggestionsSection(ctx context.Context, from, to time.Time, in 
 			items = append(items, trCount(l, x.After.Firings, 4, "%s, for %s → %s (%d → 1 firing)", "%s, for %s → %s (%d → %d firings)", verdict.Clean(x.Rule), verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings))
 		}
 	}
-	nums := map[string]any{"suggestions": out, "spare_rules": orNoneOf(spare)}
+	type keepSuggestion struct {
+		Rule       string `json:"rule"`
+		KeepFor    string `json:"keep_firing_for"`
+		NewKeepFor string `json:"new_keep_firing_for"`
+		Fired      int    `json:"fired"`
+		Would      int    `json:"would_fire"`
+	}
+	keeps := []keepSuggestion{}
+	var keepItems []string
+	for _, x := range keep {
+		keeps = append(keeps, keepSuggestion{x.Rule, verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor), x.Before.Firings, x.After.Firings})
+		if len(keepItems) < 10 {
+			keepItems = append(keepItems, trCount(l, x.After.Firings, 4, "%s, keep_firing_for %s → %s (%d → 1 firing)", "%s, keep_firing_for %s → %s (%d → %d firings)",
+				verdict.Clean(x.Rule), verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor), x.Before.Firings, x.After.Firings))
+		}
+	}
+	nums := map[string]any{"suggestions": out, "keep_firing_for_suggestions": keeps, "spare_rules": orNoneOf(spare)}
 	var lines []string
 	if len(items) > 0 {
 		lines = append(lines, tr(l, "Longer fors that would have caught the same with fewer firings: %s.", strings.Join(items, "; ")))
+	}
+	if len(keepItems) > 0 {
+		lines = append(lines, tr(l, "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.", strings.Join(keepItems, "; ")))
 	}
 	if len(spare) > 0 {
 		names := make([]string, 0, 20)

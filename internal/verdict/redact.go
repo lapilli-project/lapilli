@@ -711,18 +711,8 @@ func (x *Redactor) report(r *Report) *Report {
 	out.Firings = x.firings(r.Firings)
 	out.LongFirings = x.LongFirings(r.LongFirings)
 	out.Notifications = x.reportNotifications(r.Notifications)
-	if r.Suggestions != nil {
-		out.Suggestions = make([]Suggestion, len(r.Suggestions))
-		for i, s := range r.Suggestions {
-			s.Rule = x.alias("rule", s.Rule)
-			s.Before, s.After = x.ruleResult(s.Before), x.ruleResult(s.After)
-			out.Suggestions[i] = s
-		}
-		// As the rules they are of, noisiest first (source.Suggest).
-		slices.SortStableFunc(out.Suggestions, func(a, b Suggestion) int {
-			return cmp.Or(cmp.Compare(b.Before.Black, a.Before.Black), cmp.Compare(b.Before.Firings, a.Before.Firings), strings.Compare(a.Rule, b.Rule))
-		})
-	}
+	out.Suggestions = x.suggestions(r.Suggestions)
+	out.KeepSuggestions = x.suggestions(r.KeepSuggestions)
 	if r.NearMisses != nil {
 		out.NearMisses = make([]NearMiss, len(r.NearMisses))
 		for i, nm := range r.NearMisses {
@@ -1234,4 +1224,22 @@ func boundIsNumber(b string) bool {
 	}
 	_, err := strconv.ParseFloat(num, 64)
 	return err == nil && !strings.ContainsAny(num, "xXpP_")
+}
+
+// suggestions are suggestions with their rules aliased, the noisiest first as
+// the rules they are of (source.Suggest).
+func (x *Redactor) suggestions(in []Suggestion) []Suggestion {
+	if in == nil {
+		return nil
+	}
+	out := make([]Suggestion, len(in))
+	for i, s := range in {
+		s.Rule = x.alias("rule", s.Rule)
+		s.Before, s.After = x.ruleResult(s.Before), x.ruleResult(s.After)
+		out[i] = s
+	}
+	slices.SortStableFunc(out, func(a, b Suggestion) int {
+		return cmp.Or(cmp.Compare(b.Before.Black, a.Before.Black), cmp.Compare(b.Before.Firings, a.Before.Firings), strings.Compare(a.Rule, b.Rule))
+	})
+	return out
 }

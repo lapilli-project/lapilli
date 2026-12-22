@@ -502,7 +502,8 @@ replayed, that whether one would have isn't known ("nothing in time" when a
 rule fired once it was over, "nothing fired" when none did). No stones and
 no `noisy` are shown: a rule's stones over a few hours say nothing of the
 rule. The steps that look
-at the rules over the period (a longer `for` for noisy rules, firings with
+at the rules over the period (a longer `for` for noisy rules, a `keep_firing_for`
+for rules that fired again, firings with
 no record, rules that read nothing) are skipped.
 
 With `--compare`, each side's catches are shown, and one line for what the

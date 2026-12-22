@@ -6,7 +6,8 @@ late, and records the firings and their stones. It reads the rules every
 minute and records each change as a new version, so every hour is replayed
 with the rules as they stood then, and it replays a change over the week
 before it to show what the change would have done. Once a week it judges the
-week before, works out longer `for`s for the noisy rules and the rules that
+week before, works out longer `for`s for the noisy rules, a `keep_firing_for`
+for the rules that fire again soon after resolving, and the rules that
 nearly caught what nothing caught, and posts the report to Slack. An incident
 written down after that, or in the week under way, has the rules that nearly
 caught it worked out within the hour.
@@ -968,7 +969,9 @@ judged, `unjudged` says how many of them there were), `noise` (and what
 turned noisy; each rule's `nothing` and `unjudged` likewise), `missed`,
 `woken`, `notifications`, `replay`, `sources`,
 `tasks`, `content`, for a week or longer, `suggestions`, and `firings`
-(below). It goes to
+(below). `suggestions` says the longer `for`s and, after them, the
+`keep_firing_for`s of the week; its numbers have them as `suggestions` and
+`keep_firing_for_suggestions`. It goes to
 destinations by name, never a URL typed in a page: `--report-dest NAME=FILE`
 (repeatable, a Slack-style incoming webhook; in the chart,
 `serve.reports.destinations`), `slack`, `team:NAME`, and `webhook`, which gets

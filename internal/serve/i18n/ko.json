@@ -4148,6 +4148,9 @@
  "FOR": "FOR",
  "INCIDENTS": "인시던트",
  "CAUGHT LATER BY": "늦어지는 시간",
+ "Rules that fired again soon after resolving, that a keep_firing_for would hold as one alert, still catching every incident they caught:": "해소된 직후 다시 울린 규칙이에요. keep_firing_for를 두면 알림 하나로 이어져요. 탐지하던 인시던트는 모두 그대로 탐지해요:",
+ "KEEP_FIRING_FOR": "keep_firing_for",
+ "RESOLVES LATER BY": "해소가 늦어지는 시간",
  "up to %s": "최대 %s",
  "Could not replay %d more rule:": "백테스트하지 못한 규칙이 %d개 더 있어요:",
  "Could not replay %d more rules:": "백테스트하지 못한 규칙이 %d개 더 있어요:",
@@ -4531,7 +4534,13 @@
  "%[1]s fired at %[2]s on %[3]d of the 7 days.": "%[1]s 규칙이 7일 중 %[3]d일, %[2]s에 울렸어요.",
  "At a set hour, as a scheduled job or a check that alerts get through fires. If it is a check, leave it out of judging (%[1]s); if a job, put a quiet window over that hour.": "정해진 시각에 울려요. 보통 배치 작업이나 알림 경로 점검이 이렇게 울려요. 점검용이면 판정에서 빼고(%[1]s), 배치 때문이면 그 시간에 메인터넌스 윈도우를 두세요.",
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "지난주 백테스트: %[1]s의 for를 %[2]s → %[3]s로 늘리면 알림 %[4]d → %[5]d, 탐지하던 %[6]d건은 그대로예요.",
- "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.": "지난주 백테스트: %[1]s의 for를 %[2]s → %[3]s로 늘리면 알림 %[4]d → %[5]d이에요.",
+ "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.": "지난주 백테스트: %[1]s의 for를 %[2]s → %[3]s로 늘리면 알림이 %[4]d건 → %[5]d건이에요.",
  "Show 1 more pattern": "패턴 1개 더 보기",
- "Show %d more patterns": "패턴 %d개 더 보기"
+ "Show %d more patterns": "패턴 %d개 더 보기",
+ "keep_firing_for %s → %s: fired %d → %d, still catching %d": "keep_firing_for를 %s → %s로 두면: 알림 %d → %d, 탐지하던 %d건은 그대로",
+ "%s, keep_firing_for %s → %s (%d → 1 firing)": "%s, keep_firing_for %s → %s (알림 %d건 → 1건)",
+ "%s, keep_firing_for %s → %s (%d → %d firings)": "%s, keep_firing_for %s → %s (알림 %d건 → %d건)",
+ "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.": "keep_firing_for를 두면 곧 다시 울린 알림을 하나로 묶고도 같은 것을 탐지했을 규칙: %s.",
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "지난주 백테스트: %[1]s에 keep_firing_for를 %[2]s → %[3]s로 두면 알림 %[4]d → %[5]d, 탐지하던 %[6]d건은 그대로예요.",
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "지난주 백테스트: %[1]s에 keep_firing_for를 %[2]s → %[3]s로 두면 알림이 %[4]d건 → %[5]d건이에요."
 }
