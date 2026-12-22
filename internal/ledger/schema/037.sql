@@ -11,7 +11,7 @@
 CREATE TABLE service_accounts (
 	id INTEGER PRIMARY KEY,
 	name TEXT NOT NULL UNIQUE CHECK (name LIKE 'sa:_%'),
-	role TEXT NOT NULL CHECK (role IN ('viewer', 'editor')),
+	role TEXT NOT NULL CHECK (role = 'viewer' OR role = 'editor'),
 	team_id INTEGER NOT NULL DEFAULT 0,
 	created INTEGER NOT NULL,
 	created_by TEXT NOT NULL,
