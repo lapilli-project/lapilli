@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/report"
@@ -282,6 +283,11 @@ each history API (lapilli_serve_history_*). Off by default:
   --check-grafana URL the Grafana that runs the Grafana rules --rules or
                       --rules-history gives, whose alert state history says
                       what they really fired, read with --grafana-token-file
+  --grafana-promql-types TYPES
+                      data source types, a plugin's id each, comma-separated
+                      and repeatable, whose queries are PromQL, beside those
+                      known: a Grafana rule on one is replayed against
+                      --prometheus, as one on prometheus is
   --grafana-history=false
                       don't judge the rules --grafana holds that can't be
                       replayed by Grafana's own alert state history. It is on
@@ -1692,6 +1698,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	}
 	cfg.CheckContent, cfg.Severities, cfg.ScrapeInterval = checkContentOn(f), f.severities, f.scrapeInterval
 	cfg.NoGrafanaPoints = f.noGrafanaPoints
+	cfg.GrafanaPromQLTypes = f.promQLTypes
 	cfg.AlertmanagerConfig = f.amConfig
 	// Who each firing reached, worked out for each run's hours from the
 	// configuration read (docs/design/routing.md).
@@ -1892,13 +1899,13 @@ func badChangesIn(in []string, f *verdictFlags) string {
 }
 
 // iamRole is an IAM role's ARN, in any partition.
-var iamRole = regexp.MustCompile(`^arn:aws(-cn|-us-gov)?:iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
+var iamRole = regexp.MustCompile(`^` + cloud.ARNStart + `iam::[0-9]{12}:role/[\w+=,.@/-]{1,512}$`)
 
 // clientID is a Microsoft Entra application's client ID.
 var clientID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // snsTopic is an SNS topic's ARN, in any partition.
-var snsTopic = regexp.MustCompile(`^arn:aws(-cn|-us-gov)?:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
+var snsTopic = regexp.MustCompile(`^` + cloud.ARNStart + `sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}$`)
 
 // labelName is a Prometheus label's name.
 var labelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,127}$`)

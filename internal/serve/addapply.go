@@ -229,7 +229,7 @@ func (s *Server) alarmAdd(ctx context.Context, p ledger.Proposal, ev evidence, a
 	var tells []string
 	for _, d := range docs {
 		tells = append(tells, alarmTells(al.Kind, d.Data)...)
-		if rules.AlarmName(d.Data, cloudOf[al.Kind]) == a.Alert || d.Source == p.Source {
+		if rules.AlarmName(d.Data, source.AlarmsRulesCloud(al.Kind)) == a.Alert || d.Source == p.Source {
 			return refusal{"an alarm of its name is in the cloud now: propose it again under another name"}
 		}
 	}
@@ -239,7 +239,7 @@ func (s *Server) alarmAdd(ctx context.Context, p ledger.Proposal, ev evidence, a
 		}
 	}
 	u := apiUnit{Gone: true, alarm: source.AlarmUnit{ID: p.Source}, ns: al.Source}
-	if al.Kind == source.AlarmsAWS {
+	if w, ok := alarmWriters[al.Kind].(alarmAdder); ok && w.readsByName() {
 		// Read by its name, as CloudWatch names one: not there.
 		if got, err := tg.unit(ctx, p.Source, *ev.Edit); err != nil {
 			return err

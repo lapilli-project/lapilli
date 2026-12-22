@@ -128,6 +128,13 @@ rules:
     # history says they fired (docs/design/grafanajudged.md); false
     # (--grafana-history=false) lists them, with why.
     history: true
+    # Data source types, a plugin's id each, whose queries are PromQL,
+    # beside those lapilli knows (prometheus, Amazon's and Azure's
+    # Prometheus, VictoriaMetrics): a fork's, or a plugin of your own. A
+    # Grafana rule on one, read from rules.grafana.url or from a
+    # provisioning file, is replayed against prometheus.url
+    # (--grafana-promql-types).
+    promqlTypes: []
   # Or the alert rules a managed Prometheus ruler holds, as written, read
   # through the API that writes them (docs/design/rulers.md):
   #   Mimir     http://mimir:8080/prometheus/config/v1/rules

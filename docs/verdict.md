@@ -659,6 +659,15 @@ identity, the cloud's CLI):
 | Google Cloud Managed Service for Prometheus | `https://monitoring.googleapis.com/v1/projects/PROJECT/location/global/prometheus` | `google` | `roles/monitoring.viewer` |
 | Amazon CloudWatch, its OpenTelemetry metrics | `https://monitoring.REGION.amazonaws.com` | `aws` (SigV4) | `cloudwatch:GetMetricData`, `cloudwatch:ListMetrics` |
 
+Amazon's hosts are those of each of its partitions: `amazonaws.com` (the US
+GovCloud's too), China's `amazonaws.com.cn` and the European Sovereign
+Cloud's `amazonaws.eu`, with their dual-stack, FIPS and VPC endpoint hosts.
+An Azure query endpoint under `prometheus.monitor.azure.cn` (China) or
+`prometheus.monitor.azure.us` (US Government) gets a token of that cloud's
+audience, and any other host the public cloud's. The European Sovereign
+Cloud, Azure China and Azure Government paths are held to the SDKs' values
+and not tried against a real account.
+
 `--aws-region` names the region to sign for when the URL doesn't (a VPC
 endpoint, say). `--google-project PROJECT` is short for Google Cloud's URL and
 `--auth google`. Lapilli only reads from these.

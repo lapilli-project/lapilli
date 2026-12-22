@@ -177,7 +177,7 @@ func (p *run) rules(ctx context.Context) *read {
 	if s.Grafana != "" && !p.c.Offline {
 		p.dataSources(ctx, rd, rs)
 	}
-	replaying := rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, Places: places,
+	replaying := rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, PromQLTypes: s.GrafanaPromQLTypes, Places: places,
 		NoLoki: s.Loki == "", NoGrafanaLoki: s.Loki == "" && s.Grafana == "", OneLoki: s.Loki != "" && s.Grafana == "", NoGrafanaPoints: s.NoGrafanaPoints}
 	// Searched in a copy: serve replays none of them, so what the rest of
 	// the report says of them is as without the flag.
@@ -399,7 +399,7 @@ func (p *run) readAlarms(ctx context.Context, src, raw string) ([]rules.Rule, er
 		return nil, err
 	}
 	a.Warn = func(string) {}
-	kind := map[string]string{source.AlarmsAWS: "aws", source.AlarmsAzure: "azure", source.AlarmsGoogle: "google", source.AlarmsOCI: "oci"}[a.Kind]
+	kind := source.AlarmsCredentials(a.Kind)
 	each, cancel := context.WithTimeout(ctx, eachTime)
 	defer cancel()
 	if a.Reads.Sign, err = cloud.Request(each, kind, a.URL, ""); err != nil {

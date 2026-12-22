@@ -898,11 +898,20 @@ func grafanaRules() map[string]map[string]any {
 
 func grafanaServer(t *testing.T, g *grafanaStandIn) *Server {
 	t.Helper()
+	return grafanaServerWith(t, g, nil)
+}
+
+// grafanaServerWith is grafanaServer with its config changed by more.
+func grafanaServerWith(t *testing.T, g *grafanaStandIn, more func(*Config)) *Server {
+	t.Helper()
 	ts := httptest.NewServer(g)
 	t.Cleanup(ts.Close)
 	s, _ := changesServer(t, func(c *Config) {
 		c.RulesPath, c.Grafana = "", ts.URL
 		c.ChangesGrafanaToken = tokenFile(t, "grafana-writes-0123456789")
+		if more != nil {
+			more(c)
+		}
 	})
 	return s
 }

@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/signin"
 )
 
@@ -764,6 +765,10 @@ func issuerWhy(u string) string {
 	return ""
 }
 
+// stsLabel finds AWS STS in a host's name: sts.REGION's, its FIPS one, or a
+// VPC endpoint's.
+var stsLabel = regexp.MustCompile(`(?:^|\.)sts(?:-fips)?\.`)
+
 // defaultAudience says why an audience is one a token made for another
 // service has, "" when it isn't: a CI's default (GitHub's is the
 // repository owner's URL, Forgejo's its own, under the issuer's origin,
@@ -774,6 +779,12 @@ func issuerWhy(u string) string {
 // here sent there.
 func defaultAudience(aud, issuer string) string {
 	a := strings.ToLower(strings.TrimSpace(aud))
+	// The host of an audience that is a URL, or a bare host's name. Of AWS's
+	// other partitions, and of a URL with a path or a port, STS's alone are
+	// refused: serve's own URL may be at an API gateway or a load balancer.
+	host := strings.TrimPrefix(strings.TrimPrefix(a, "https://"), "http://")
+	host, _, _ = strings.Cut(host, "/")
+	host, _, _ = strings.Cut(host, ":")
 	switch {
 	case a == "https://github.com" || strings.HasPrefix(a, "https://github.com/"):
 		return "GitHub's default, its repository owner's URL"
@@ -785,7 +796,7 @@ func defaultAudience(aud, issuer string) string {
 		return "Buildkite's default, its organization's URL"
 	case a == "sigstore":
 		return "sigstore's"
-	case a == "sts.amazonaws.com" || strings.HasSuffix(a, ".amazonaws.com"):
+	case strings.HasSuffix(a, ".amazonaws.com") || cloud.UnderAWS(host) && stsLabel.MatchString(host):
 		return "the audience AWS STS takes"
 	case a == "api://azureadtokenexchange":
 		return "the audience Microsoft Entra's token exchange takes"

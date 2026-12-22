@@ -209,7 +209,8 @@ whose type is known to speak PromQL is replayed against `--prometheus` as
 before: `prometheus` (Prometheus, Thanos, Mimir, Cortex and Google Cloud's
 managed Prometheus), `grafana-amazonprometheus-datasource`,
 `grafana-azureprometheus-datasource`, `victoriametrics-metrics-datasource`
-and its id before v0.12.0, `victoriametrics-datasource`.
+and its id before v0.12.0, `victoriametrics-datasource`; and those
+`--grafana-promql-types` names.
 A rule whose condition reads any other type that Grafana names is listed:
 "its condition reads a mysql data source: only PromQL and LogQL are
 replayed". A data source that can't be read is taken as before, as PromQL.
@@ -1380,8 +1381,11 @@ Taken while building; each is open to the review.
 - Should a Grafana rule on Loki be asked of `--loki` rather than through
   Grafana when both are given? Today `--loki` is for Loki's ruler, and for
   Grafana's rules only when they are read from files.
-- Is the list of types that speak PromQL right? A plugin that does and
-  isn't on it is listed as not replayed.
+- Decided: the list of types that speak PromQL stays short, and
+  `--grafana-promql-types` adds to it (a fork, a private plugin), so a plugin
+  that does and isn't on it needn't wait for a release. The reason a rule is
+  left out doesn't name the flag: the reason is in the rule's key, which the
+  ledger keeps, so other words would split the rule's history.
 - Decided in review: Loki's `max_query_series` is said apart, and a range
   over it asked again in halves (above).
 - Decided: no per-evaluation instant queries. A placed Loki group is asked

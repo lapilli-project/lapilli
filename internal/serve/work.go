@@ -1206,7 +1206,7 @@ func (s *Server) replayedAs() rules.Replaying {
 	s.places.Lock()
 	places := s.places.m
 	s.places.Unlock()
-	p := rules.Replaying{Late: s.cfg.Late, Scrape: s.cfg.ScrapeInterval, DataSources: ds, Kinds: kinds, Places: places,
+	p := rules.Replaying{Late: s.cfg.Late, Scrape: s.cfg.ScrapeInterval, DataSources: ds, Kinds: kinds, PromQLTypes: s.cfg.GrafanaPromQLTypes, Places: places,
 		NoLoki: s.cfg.Loki == "", NoGrafanaLoki: s.cfg.Loki == "" && s.cfg.Grafana == "", OneLoki: s.cfg.Loki != "" && s.cfg.Grafana == "", NoGrafanaPoints: s.cfg.NoGrafanaPoints}
 	s.listing.Lock()
 	p.Listing, p.LokiListing, p.Unplaced = s.listing.prom, s.listing.loki, s.listing.unplaced
@@ -1215,6 +1215,20 @@ func (s *Server) replayedAs() rules.Replaying {
 		p.ScrapeOf = sc.Shortest
 	}
 	return p
+}
+
+// takePromQL has each Grafana rule of rs that a type of
+// --grafana-promql-types lets be read be so where rules are compared too
+// (rules.Replaying.TakePromQL): a change proposed is for the rule the runs
+// replay.
+func (s *Server) takePromQL(rs []rules.Rule) {
+	if len(s.cfg.GrafanaPromQLTypes) == 0 {
+		return
+	}
+	s.dataSources.Lock()
+	kinds := s.dataSources.kinds
+	s.dataSources.Unlock()
+	rules.Replaying{Kinds: kinds, PromQLTypes: s.cfg.GrafanaPromQLTypes}.TakePromQL(rs)
 }
 
 // askedInOnePlace is replayedAs for the versions of a pull request's or an
@@ -1306,6 +1320,7 @@ func (s *Server) namedDocsAs(ctx context.Context, id int64, rec *[]rules.Recordi
 		// the Grafana as it is now.
 		all = rules.UseFingerprint134(all)
 	}
+	s.takePromQL(all)
 	if len(all) == len(full.Names) {
 		return all, full.Names, full.Docs, nil
 	}
@@ -1711,7 +1726,9 @@ func (s *Server) readRules(ctx context.Context) ([]rules.Rule, []rules.Doc, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	return append(rs, r...), append(docs, d...), nil
+	rs = append(rs, r...)
+	s.takePromQL(rs)
+	return rs, append(docs, d...), nil
 }
 
 // readListings asks the history's rules API, and --loki's, for the groups

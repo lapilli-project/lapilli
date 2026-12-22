@@ -78,8 +78,9 @@ func Auth(ctx context.Context, kind, endpoint, region string) (prom.Option, erro
 // awsHost finds the service and the region in an Amazon Managed Service
 // for Prometheus URL (https://aps-workspaces.REGION.amazonaws.com/workspaces/ws-...)
 // or a CloudWatch one (https://monitoring.REGION.amazonaws.com), dual-stack
-// (REGION.api.aws) or through a VPC endpoint (vpce-...SERVICE.REGION.vpce.amazonaws.com).
-var awsHost = regexp.MustCompile(`(?:^|\.)(aps-workspaces|aps|monitoring)(?:-fips)?\.([a-z0-9-]+)\.(?:vpce\.)?(?:amazonaws\.com(?:\.cn)?|api\.aws)$`)
+// (REGION.api.aws) or through a VPC endpoint (vpce-...SERVICE.REGION.vpce.amazonaws.com),
+// in any of Partitions. Its groups are the service, the region and the suffix.
+var awsHost = regexp.MustCompile(`(?:^|\.)(aps-workspaces|aps|monitoring)(?:-fips)?\.([a-z0-9-]+)\.(?:vpce\.)?(` + endpointSuffixPattern + `)$`)
 
 // awsService is the service an endpoint's requests are signed for:
 // monitoring for CloudWatch, aps for anything else.
@@ -141,9 +142,16 @@ func azureToken(cred azcore.TokenCredential, endpoint string) func(context.Conte
 // a Prometheus rule group is read and written.
 var AzureHosts = []string{"management.azure.com", "management.usgovcloudapi.net", "management.chinacloudapi.cn"}
 
+// azurePrometheus are the audiences of Azure's managed Prometheus, in each
+// of Azure's clouds (public, China, US Government), as grafana-azure-sdk-go
+// has them: a query endpoint's host is under its cloud's, and the public
+// one comes first.
+var azurePrometheus = []string{"prometheus.monitor.azure.com", "prometheus.monitor.azure.cn", "prometheus.monitor.azure.us"}
+
 // AzureScope is the scope of a token for an endpoint, told by its host:
 // Resource Manager's, for a rule group, or the managed Prometheus query
-// endpoint's.
+// endpoint's of the cloud it is in. A host of neither, as a private
+// endpoint's or a proxy's, gets the public cloud's Prometheus.
 func AzureScope(endpoint string) string {
 	if u, err := url.Parse(endpoint); err == nil {
 		for _, h := range AzureHosts {
@@ -151,8 +159,13 @@ func AzureScope(endpoint string) string {
 				return "https://" + h + "/.default"
 			}
 		}
+		for _, a := range azurePrometheus {
+			if atOrUnder(u.Hostname(), a) {
+				return "https://" + a + "/.default"
+			}
+		}
 	}
-	return "https://prometheus.monitor.azure.com/.default"
+	return "https://" + azurePrometheus[0] + "/.default"
 }
 
 // AWSHost says what an Amazon host name is: the service (aps for Amazon
@@ -166,6 +179,16 @@ func AWSHost(host string) (service, region string, ok bool) {
 		return "", "", false
 	}
 	return m[1], m[2], true
+}
+
+// AWSSuffix is the suffix of a host name AWSHost knows, after its region
+// (and vpce, for a VPC endpoint's): amazonaws.com, amazonaws.eu, api.aws and
+// so on; "" for any other host.
+func AWSSuffix(host string) string {
+	if m := awsHost.FindStringSubmatch(strings.ToLower(host)); m != nil {
+		return m[3]
+	}
+	return ""
 }
 
 // Request authenticates a plain HTTP request to a cloud's API, as a ruler's

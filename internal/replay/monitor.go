@@ -30,19 +30,15 @@ type Datadog interface {
 	MaxSamples() int
 }
 
-// withDatadog is a history with Datadog beside it.
-type withDatadog struct {
-	History
-	dd Datadog
-}
-
 // WithDatadog is h, the history of the rules written in PromQL and LogQL,
 // with Datadog beside it, for its monitors. Without it, a monitor fails.
 func WithDatadog(h History, dd Datadog) History {
 	if dd == nil {
 		return h
 	}
-	return &withDatadog{h, dd}
+	w := besides(h)
+	w.dd = dd
+	return w
 }
 
 var errNoDatadog = errors.New("it is a Datadog monitor, and there is no Datadog to ask (--datadog)")
@@ -715,8 +711,10 @@ func datadogOf(h History) (Datadog, bool) {
 	switch x := h.(type) {
 	case *asker:
 		return datadogOf(x.h)
-	case *withDatadog:
-		return x.dd, true
+	case *beside:
+		if x.dd != nil {
+			return x.dd, true
+		}
 	}
 	dd, ok := h.(Datadog)
 	return dd, ok

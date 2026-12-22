@@ -98,9 +98,8 @@ func (p *run) changes(ctx context.Context) {
 		if k, _ := source.RulerKind(s.Ruler); s.Ruler != "" && (kind == "aws" && k == source.RulerAmazon || kind == "azure" && k == source.RulerAzure) {
 			return s.Ruler
 		}
-		want := map[string]string{"aws": source.AlarmsAWS, "azure": source.AlarmsAzure, "google": source.AlarmsGoogle, "oci": source.AlarmsOCI}[kind]
 		for _, a := range s.Alarms {
-			if k, _ := source.AlarmsKind(a.URL); k == want {
+			if k, _ := source.AlarmsKind(a.URL); source.AlarmsCredentials(k) == kind {
 				return a.URL
 			}
 		}

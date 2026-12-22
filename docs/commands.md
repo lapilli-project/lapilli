@@ -744,6 +744,13 @@ Output:
                       more than N evaluations (default 11520, eight days of a
                       rule evaluated every minute: the default week and a day
                       of look-back), whole, never in part
+  --grafana-promql-types TYPES
+                      data source types, a plugin's id each, comma-separated
+                      and repeatable, whose queries are PromQL, beside those
+                      known (prometheus, Amazon's and Azure's Prometheus,
+                      VictoriaMetrics): for a fork or a plugin of your own. A
+                      Grafana rule on one is replayed against --prometheus,
+                      as one on prometheus is
   --grafana-points=false
                       work a Grafana reduce over math or a threshold of one
                       kind's range queries (Prometheus alone, or one Loki
@@ -1096,6 +1103,11 @@ each history API (lapilli_serve_history_*). Off by default:
   --check-grafana URL the Grafana that runs the Grafana rules --rules or
                       --rules-history gives, whose alert state history says
                       what they really fired, read with --grafana-token-file
+  --grafana-promql-types TYPES
+                      data source types, a plugin's id each, comma-separated
+                      and repeatable, whose queries are PromQL, beside those
+                      known: a Grafana rule on one is replayed against
+                      --prometheus, as one on prometheus is
   --grafana-history=false
                       don't judge the rules --grafana holds that can't be
                       replayed by Grafana's own alert state history. It is on

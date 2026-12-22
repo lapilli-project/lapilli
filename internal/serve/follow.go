@@ -59,6 +59,8 @@ var unreadable = struct {
 func (s *Server) readVersion(h rules.Then, xrs []rules.Rule, xdocs []rules.Doc, picked *rules.Picked) (historyVersion, bool) {
 	rs, docs, p, err := rules.ReadPicked(h.Path, s.pickHistory())
 	picked.Add(p)
+	// As readRules reads them: a version's digest is held to the one read then.
+	s.takePromQL(rs)
 	if err == nil && len(s.matching(rs)) == 0 {
 		err = errors.New("no alert rules to replay")
 	}
