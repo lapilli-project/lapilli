@@ -4536,5 +4536,11 @@
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "Backtest de la semana pasada: %[1]s con for %[2]s → %[3]s se disparó %[4]d → %[5]d, y sigue detectando %[6]d.",
  "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.": "Backtest de la semana pasada: %[1]s con for %[2]s → %[3]s se disparó %[4]d → %[5]d.",
  "Show 1 more pattern": "Mostrar 1 patrón más",
- "Show %d more patterns": "Mostrar %d patrones más"
+ "Show %d more patterns": "Mostrar %d patrones más",
+ "keep_firing_for %s → %s: fired %d → %d, still catching %d": "keep_firing_for %s → %s: disparos %d → %d, sigue detectando %d",
+ "%s, keep_firing_for %s → %s (%d → 1 firing)": "%s, keep_firing_for %s → %s (%d → 1 disparo)",
+ "%s, keep_firing_for %s → %s (%d → %d firings)": "%s, keep_firing_for %s → %s (%d → %d disparos)",
+ "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.": "Un keep_firing_for habría mantenido como una sola alerta los disparos que volvieron enseguida, y seguiría detectando lo mismo: %s.",
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "Backtest de la semana pasada: %[1]s con keep_firing_for %[2]s → %[3]s se disparó %[4]d → %[5]d, y sigue detectando %[6]d.",
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "Backtest de la semana pasada: %[1]s con keep_firing_for %[2]s → %[3]s se disparó %[4]d → %[5]d."
 }

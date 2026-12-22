@@ -12,8 +12,12 @@
   longer `for`s), and a table in the text; `--redact` aliases its rule
   names. A period with no record has none. A Loki ruler's rule, a Datadog
   monitor, a New Relic condition, a Google Cloud policy and a rule resolved by
-  hand are passed over
-  ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), step 1).
+  hand are passed over. `lapilli serve` works them out in the weekly digest,
+  with the longer `for`s, and says them in the digest, on the rules list and
+  a rule's page, on the board's "same rule again and again" line, and over
+  MCP (`keep_suggestion`) and the API (`keep_firing_for_suggestions`)
+  ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), steps 1 and
+  2).
 
 ## [0.76.7] - 2026-12-22
 

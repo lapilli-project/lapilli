@@ -88,8 +88,11 @@ the board, a rule and a quarter of an hour at a time, and nothing else.
   07:15." Then what it is, then what to do, in a sentence each. Where last
   week's backtest has a longer `for` for one of its rules, that too: "Last
   week's backtest: CheckoutLatencyP99 with for 2m → 30m fired 41 → 9, still
-  catching 2." (A digest that hasn't run since leaves it out: an older
-  week's is not last week's.) A pile-up's incident is the one it overlaps
+  catching 2." For a run most of which fired again soon after resolving, a
+  `keep_firing_for` of last week's digest is said in its place: "Last
+  week's backtest: IndexerCrashLooping with keep_firing_for 0s → 30m fired
+  17 → 3, still catching 1." (A digest that hasn't run since leaves it out:
+  an older week's is not last week's.) A pile-up's incident is the one it overlaps
   most, any team's, so that the line never says none was written down when
   another team's was. Each line links to what it says: the rule's firings
   over the span, the incident, the hour's firings; and, for a reader who may write,

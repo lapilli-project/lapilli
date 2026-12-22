@@ -411,7 +411,7 @@ func TestReadsPileWithoutAnIncident(t *testing.T) {
 	parallel(t)
 	s := demoServer(t)
 	f := readFound{Kind: readPile, Rules: []string{"A", "B", "C"}, Firings: 6, From: rdFrom.Add(34 * time.Hour), To: rdFrom.Add(35 * time.Hour)}
-	p := s.sayRead("en", f, 1, nil, nil, s.cfg.Options)
+	p := s.sayRead("en", f, 1, nil, nil, nil, s.cfg.Options)
 	if got := tagRE.ReplaceAllString(string(p.What), ""); got != "3 rules fired 6 times, Thu 10:00 to 11:00." {
 		t.Errorf("what it says: %q", got)
 	}
@@ -586,7 +586,7 @@ func TestReadsPileDuringTheIncidentItOverlapsMost(t *testing.T) {
 	f := readFound{Kind: readPile, Rules: []string{"A", "B", "C"}, Firings: 6, From: rdFrom.Add(34 * time.Hour), To: rdFrom.Add(35 * time.Hour)}
 	long := ledger.Incident{Incident: incident.Incident{ID: "INC-1", Title: "Long", Start: rdFrom.Add(20 * time.Hour), End: rdFrom.Add(34*time.Hour + 5*time.Minute)}, Counts: true}
 	most := ledger.Incident{Incident: incident.Incident{ID: "INC-2", Title: "Most", Start: rdFrom.Add(34*time.Hour + 10*time.Minute), End: rdFrom.Add(36 * time.Hour)}, Counts: true}
-	p := s.sayRead("en", f, 1, []ledger.Incident{long, most}, nil, s.cfg.Options)
+	p := s.sayRead("en", f, 1, []ledger.Incident{long, most}, nil, nil, s.cfg.Options)
 	if got := tagRE.ReplaceAllString(string(p.What), ""); !strings.HasPrefix(got, "During INC-2 Most,") || p.Links[0].Href != "/incidents/INC-2" {
 		t.Errorf("during: %q %+v", got, p.Links)
 	}

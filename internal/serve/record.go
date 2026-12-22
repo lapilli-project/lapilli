@@ -500,7 +500,17 @@ func teamKeeps(own *owners, team *ledger.Team) func(ledger.Incident) bool {
 // with team, by what it owns: the firings they were worked out from are no
 // longer judged, after an upgrade or an incident taken away.
 func (s *Server) suggestionsNow(ctx context.Context, team *ledger.Team) ([]verdict.Suggestion, time.Time, error) {
-	rs, err := s.l.Results(ctx, "suggestions", 1)
+	return s.suggestionsKindNow(ctx, "suggestions", team)
+}
+
+// keepSuggestionsNow are suggestionsNow of the keep_firing_fors.
+func (s *Server) keepSuggestionsNow(ctx context.Context, team *ledger.Team) ([]verdict.Suggestion, time.Time, error) {
+	return s.suggestionsKindNow(ctx, "keep_suggestions", team)
+}
+
+// suggestionsKindNow are suggestionsNow of the digest's results of one kind.
+func (s *Server) suggestionsKindNow(ctx context.Context, kind string, team *ledger.Team) ([]verdict.Suggestion, time.Time, error) {
+	rs, err := s.l.Results(ctx, kind, 1)
 	if err != nil || len(rs) == 0 {
 		return nil, time.Time{}, err
 	}
@@ -518,7 +528,17 @@ func (s *Server) suggestionsNow(ctx context.Context, team *ledger.Team) ([]verdi
 // suggestionsIn are suggestionsNow, of t's weeks as they are kept: everyone's,
 // or the team's they are kept to.
 func (s *Server) suggestionsIn(ctx context.Context, t *tallies) ([]verdict.Suggestion, error) {
-	rs, err := s.l.Results(ctx, "suggestions", 1)
+	return s.suggestionsKindIn(ctx, "suggestions", t)
+}
+
+// keepSuggestionsIn are suggestionsIn of the keep_firing_fors.
+func (s *Server) keepSuggestionsIn(ctx context.Context, t *tallies) ([]verdict.Suggestion, error) {
+	return s.suggestionsKindIn(ctx, "keep_suggestions", t)
+}
+
+// suggestionsKindIn are suggestionsIn of the digest's results of one kind.
+func (s *Server) suggestionsKindIn(ctx context.Context, kind string, t *tallies) ([]verdict.Suggestion, error) {
+	rs, err := s.l.Results(ctx, kind, 1)
 	if err != nil || len(rs) == 0 {
 		return nil, err
 	}

@@ -2110,7 +2110,7 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 		if err != nil {
 			return true, err
 		}
-		var sugg []verdict.Suggestion
+		var sugg, keep []verdict.Suggestion
 		var near []verdict.NearMiss
 		var rooms []verdict.Room
 		roomsCut := false
@@ -2135,6 +2135,10 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 					return true, err
 				} else if ok {
 					sugg, _ = source.Suggest(rctx, s.h, steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
+					// A keep_firing_for for the rules that fired again soon
+					// after resolving, in the same time. Cut short, what was
+					// found stands, as the longer fors' does.
+					keep, _ = source.SuggestKeep(rctx, s.h, steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 				}
 			}
 			var done bool
@@ -2192,6 +2196,9 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 			}
 		}
 		if err := s.l.AddResult(ctx, "suggestions", s.now(), from, to, orNone(sugg)); err != nil {
+			return true, err
+		}
+		if err := s.l.AddResult(ctx, "keep_suggestions", s.now(), from, to, orNone(keep)); err != nil {
 			return true, err
 		}
 		if err := s.l.ReplaceResult(ctx, "unrecorded", s.now(), from, to, orNoneOf(unrec)); err != nil {
@@ -2826,6 +2833,13 @@ func (s *Server) digestReportHours(ctx context.Context, from, to time.Time, o ve
 	if len(rs) > 0 && rs[0].From.Equal(from) && !rep.NoRecord && !s.decodeKept(rs[0], &rep.Suggestions) {
 		rep.Suggestions = nil
 	}
+	ks, err := s.l.Results(ctx, "keep_suggestions", 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(ks) > 0 && ks[0].From.Equal(from) && !rep.NoRecord && !s.decodeKept(ks[0], &rep.KeepSuggestions) {
+		rep.KeepSuggestions = nil
+	}
 	// The week's near misses, as last worked out: by the digest, or since,
 	// for an incident written down later.
 	r, ok, err := s.l.ForPeriod(ctx, "near_misses", from)
@@ -3164,12 +3178,26 @@ func digestAbout(rep *verdict.Report, text, team string, spare []string) map[str
 	for _, x := range rep.Suggestions {
 		suggestions = append(suggestions, suggestion{x.Rule, verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings})
 	}
+	type keepSuggestion struct {
+		Rule       string `json:"rule"`
+		For        string `json:"for"`
+		NewFor     string `json:"new_for"`
+		KeepFor    string `json:"keep_firing_for"`
+		NewKeepFor string `json:"new_keep_firing_for"`
+		Fired      int    `json:"fired"`
+		Would      int    `json:"would_fire"`
+	}
+	keeps := []keepSuggestion{}
+	for _, x := range rep.KeepSuggestions {
+		keeps = append(keeps, keepSuggestion{x.Rule, verdict.Duration(x.For), verdict.Duration(x.NewFor), verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor),
+			x.Before.Firings, x.After.Firings})
+	}
 	if spare == nil {
 		spare = []string{}
 	}
 	about := map[string]any{"from": rep.From.UTC(), "to": rep.To.UTC(), "firings": firings, "caught": white, "nothing": firings - white, "unjudged": unjudged,
 		"never_fired": silent, "incidents": len(rep.Incidents), "missed": missed, "only_noisy": onlyNoisy,
-		"noisy_rules": noisy, "spare_rules": spare, "suggestions": suggestions,
+		"noisy_rules": noisy, "spare_rules": spare, "suggestions": suggestions, "keep_firing_for_suggestions": keeps,
 		// With no record, no rule is noisy: what the firings of those that
 		// fired as often were.
 		"no_record": rep.NoRecord, "unrecorded": orNoneOf(rep.Unrecorded),
@@ -3200,6 +3228,7 @@ func teamReport(rep *verdict.Report, o *owners, t ledger.Team, server *verdict.H
 		out.Hours = o.schedules(server).used(nil, &t)
 	}
 	out.Suggestions = slices.DeleteFunc(slices.Clone(rep.Suggestions), func(x verdict.Suggestion) bool { return o.rule[x.Rule] != t.ID })
+	out.KeepSuggestions = slices.DeleteFunc(slices.Clone(rep.KeepSuggestions), func(x verdict.Suggestion) bool { return o.rule[x.Rule] != t.ID })
 	// The firings with no record are its rules' alone, as the report's text
 	// puts them beside the firings it says.
 	out.Unjudged = 0

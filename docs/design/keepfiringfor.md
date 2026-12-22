@@ -1,8 +1,8 @@
 # A keep_firing_for backtested
 
-Status: step 1 (`lapilli verdict`) is built; step 2 (`lapilli serve`) is
-being built; step 3 (`--sweep`, a pull request's `--sweep-changed`, and a
-proposal that sets it) comes after.
+Status: step 1 (`lapilli verdict`) and step 2 (`lapilli serve`) are built;
+step 3 (`--sweep`, a pull request's `--sweep-changed`, and a proposal that
+sets it) comes after.
 
 ## Why
 
@@ -99,15 +99,19 @@ Step 2, `lapilli serve`:
 - The weekly digest works them out with the longer `for`s, for the rules
   that stayed as they were all week, in the same `--timeout`, and keeps them
   as `keep_suggestions` results of the week.
-- The digest says them with the longer `for`s; a rule's page says its own,
-  under the longer `for` where there is one; MCP's `rule` and the API give
-  them where they give the longer `for`.
+- The digest says them after the longer `for`s, in the same section; the
+  rules list and a rule's page say a rule's own under its longer `for`
+  where there is one; MCP's `rules` (`keep_suggestion`) and the digest's
+  JSON (`keep_firing_for_suggestions`) give them beside the longer `for`s.
 - The board: a pattern of one rule firing again and again, most of it
   refired, says last week's backtest of a keep for that rule where there is
   one ("with keep_firing_for 0s → 30m it fired 24 → 4, still catching 2"), as
   a pile-up says a longer `for`, and only when the digest's result is of last
   week.
-- The demo has one: the crash loop that fires again every 45 minutes.
+- The demo has none yet. `lapilli demo`'s week has no rule most of whose
+  firings were refired: the closest, CheckoutLatencyP99, fired 14 times and
+  refired 2. The board's crash loop in `serve`'s test fixture is a ledger
+  seeded with firings, with no history to replay a keep over.
 
 Step 3, after:
 

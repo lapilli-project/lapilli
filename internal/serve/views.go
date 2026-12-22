@@ -394,6 +394,9 @@ type ruleLine struct {
 	FiredOn                 *firedOnView
 	Spark                   []spark
 	Suggestion, Unsupported string
+	// KeepSuggestion is the keep_firing_for the last digest would suggest,
+	// beside Suggestion, the longer for: a rule may have both.
+	KeepSuggestion string
 	// Source is where a rule's firings were recorded before they were
 	// copied in: one not replayed.
 	Source string
@@ -801,6 +804,10 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 	if err != nil {
 		return nil, nil, err
 	}
+	keeps, err := s.keepSuggestions(ctx, l, t)
+	if err != nil {
+		return nil, nil, err
+	}
 	unrec, unrecWeek, err := s.unrecordedWeek(ctx, t)
 	if err != nil {
 		return nil, nil, err
@@ -951,6 +958,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		}
 		l.Spark = s.sparkOf(reader, t, id)
 		l.Suggestion = sugg[l.Name]
+		l.KeepSuggestion = keeps[l.Name]
 		if u, ok := unrec[l.Name]; ok && l.Unjudged > 0 {
 			l.Unrecord = unrecordedViewOf(u, unrecWeek)
 		}
@@ -1031,6 +1039,20 @@ func (s *Server) suggestions(ctx context.Context, l string, t *tallies) (map[str
 	out := map[string]string{}
 	for _, x := range ss {
 		out[x.Rule] = tr(l, `"for" %s → %s: fired %d → %d, still catching %d`, verdict.Duration(x.For), verdict.Duration(x.NewFor),
+			x.Before.Firings, x.After.Firings, x.Incidents)
+	}
+	return out, nil
+}
+
+// keepSuggestions are suggestions of the keep_firing_fors.
+func (s *Server) keepSuggestions(ctx context.Context, l string, t *tallies) (map[string]string, error) {
+	ss, err := s.keepSuggestionsIn(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, x := range ss {
+		out[x.Rule] = tr(l, "keep_firing_for %s → %s: fired %d → %d, still catching %d", verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor),
 			x.Before.Firings, x.After.Firings, x.Incidents)
 	}
 	return out, nil
