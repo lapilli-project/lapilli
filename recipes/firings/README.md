@@ -168,8 +168,8 @@ start in `[SINCE, UNTIL)`, as `put.sh` sends them.
 - **Labels.** Datadog: the group's tags (the group `env:prod,service:checkout`
   gives `env` and `service`), the monitor's priority as `severity` (`P1` to
   `P5`), and the monitor's own tags where the group's don't say. New Relic:
-  the incident's priority as `severity` (`critical`, `high`, `medium`,
-  `low`), the policy's name as `policy`, the entity's name as `entity` (or,
+  the incident's priority as `severity` (`critical`, `warning`, `high`,
+  `medium`, `low`), the policy's name as `policy`, the entity's name as `entity` (or,
   without one, the incident's target), and the incident's tags (`tags.team`
   gives `team`). Rename them in the `.jq` file to what `--match` needs,
   usually `service`. A tag of no value is left out, and so are labels

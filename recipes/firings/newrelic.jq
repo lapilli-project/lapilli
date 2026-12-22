@@ -6,8 +6,8 @@
 # one opened before is left out, though it closed in the period.
 #
 # The rule is the condition's name. Its labels are the condition's ID as
-# alarm_id, the incident's priority as severity (critical, high, medium,
-# low), the policy's name as policy, the entity's name as entity (or,
+# alarm_id, the incident's priority as severity (critical, warning, high,
+# medium, low), the policy's name as policy, the entity's name as entity (or,
 # without one, the incident's target), and the incident's tags (tags.team
 # gives team); rename them to what --match needs, such as service. Two
 # conditions of one name, in two policies, are one rule: tell them apart

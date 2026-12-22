@@ -92,6 +92,20 @@
 
 ### Fixed
 
+- New Relic: a condition on `apdex` is replayed, its score held to the
+  threshold, where it was refused as "more than one number". A replayed
+  condition's incident is dated by its data, as New Relic's own `openTime`
+  is: "for at least" at the end of the threshold duration's last window, "at
+  least once" at the start of the window that breached, and after the time
+  limit a whole duration on from the first window past it. It opened the
+  delay later (and, "at least once", a window more), so `--check-replay`
+  found it two or three minutes off what really fired, and each catch that
+  much slower. Under event flow a window is evaluated only once a later
+  point came past its end and delay, so the last windows of a signal that
+  stops aren't, and what they would have opened or closed stays as New
+  Relic left it. Set beside a free account's 36 incidents, the replay of
+  its 13 conditions agrees with each, start and end
+  ([docs/design/newrelic.md](docs/design/newrelic.md#checked-on-an-account)).
 - CloudWatch and Amazon Managed Service for Prometheus in the European
   Sovereign Cloud (`amazonaws.eu`, partition `aws-eusc`) are taken by
   `--alarms`, `--ruler`, `--auth aws`, the flags that name a role or an SNS

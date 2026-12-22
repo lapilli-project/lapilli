@@ -12,5 +12,5 @@ checkout errors [severity=critical]  critical  0 → 1  0 → 1     0 → 0     
 
 INCIDENT             START
 INC-7 Checkout down  2026-11-02 01:00
-  before  checkout errors [severity=warning] +3m
-  after   checkout errors [severity=warning] +3m, checkout errors [severity=critical] +7m
+  before  checkout errors [severity=warning] +0s
+  after   checkout errors [severity=warning] +0s, checkout errors [severity=critical] +5m

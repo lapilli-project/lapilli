@@ -196,16 +196,21 @@ func TestNewRelicCheckReplay(t *testing.T) {
 	}
 	_, _, key := nrStand(t)
 	var events []map[string]any
-	event := func(kind string, at time.Time, severity string) {
-		events = append(events, map[string]any{"incidentId": "i-" + severity, "event": kind, "timestamp": at.UnixMilli(),
-			"conditionId": 111, "conditionName": "checkout errors", "priority": severity, "targetName": "a"})
+	// As an account writes them: each event at when New Relic knew, a
+	// window and its delay on, and dated by the data, openTime and
+	// closeTime. The critical opens at the end of its threshold duration,
+	// the warning ("at least once") at the start of the window that
+	// breached; both close at the start of the recovery.
+	event := func(kind string, at, dated time.Time, severity string) {
+		e := map[string]any{"incidentId": "i-" + severity, "event": kind, "timestamp": at.UnixMilli(),
+			"conditionId": 111, "conditionName": "checkout errors", "priority": severity, "targetName": "a"}
+		e[strings.ToLower(kind)+"Time"] = dated.UnixMilli()
+		events = append(events, e)
 	}
-	// The critical opens at its window's end plus the delay, the warning at
-	// the first breaching window's.
-	event("Open", t0.Add(67*time.Minute), "critical")
-	event("Close", t0.Add(80*time.Minute), "critical")
-	event("open", t0.Add(63*time.Minute), "high")
-	event("close", t0.Add(80*time.Minute), "high")
+	event("open", t0.Add(70*time.Minute), t0.Add(65*time.Minute), "critical")
+	event("close", t0.Add(85*time.Minute), t0.Add(80*time.Minute), "critical")
+	event("Open", t0.Add(65*time.Minute), t0.Add(60*time.Minute), "warning")
+	event("Close", t0.Add(85*time.Minute), t0.Add(80*time.Minute), "warning")
 	var in strings.Builder
 	for _, e := range events {
 		b, _ := json.Marshal(e)

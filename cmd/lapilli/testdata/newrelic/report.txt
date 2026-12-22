@@ -14,7 +14,7 @@ checkout errors [severity=warning]   1          1      0
 Could not replay 1 rule:
   checkout anomaly: it is an anomaly condition, whose band is New Relic's own model of the signal
 
-2 rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now, and they opened a window's delay after the window, not when its data came (checkout errors [severity=critical], checkout errors [severity=warning]).
+2 rules are New Relic conditions, replayed on their data as New Relic keeps it now, by each point's own time: points that came too late for them then, or too early, are counted now; they are dated by their data, as New Relic dates an incident, though New Relic told of one only once its window and delay had passed (checkout errors [severity=critical], checkout errors [severity=warning]).
 
 INCIDENT             START             LASTED  CAUGHT BY
-INC-7 Checkout down  2026-11-02 01:00  30m     checkout errors [severity=warning] +3m, checkout errors [severity=critical] +7m
+INC-7 Checkout down  2026-11-02 01:00  30m     checkout errors [severity=warning] +0s, checkout errors [severity=critical] +5m
