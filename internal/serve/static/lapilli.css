@@ -2057,9 +2057,11 @@ div.panel.scroll { overflow-x: auto; }
 .panel table { width: 100%; margin: 0; }
 .panel table.list { table-layout: fixed; }
 .panel table.rules-table { table-layout: auto; }
-.panel table.rules-table svg.trend { min-width: 8rem; }
+.panel table.rules-table svg.trend { min-width: 5rem; }
 .panel table.rules-table th.rule { min-width: 13rem; }
-.panel table.rules-table a.do { min-width: 9rem; }
+.panel table.rules-table a.do { min-width: 6.5rem; padding-inline: .5rem; }
+.panel table.rules-table :is(th, td).n { padding-inline: .15rem; }
+.panel table.rules-table .meter b { min-width: 0; }
 .panel table :is(th, td) { padding: .5rem .6rem; border: 0; vertical-align: middle; text-align: left; }
 .panel table :is(th, td).n { text-align: right; }
 .panel table thead td { border-bottom: 1px solid var(--line); }

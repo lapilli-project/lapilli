@@ -45,7 +45,7 @@ Bars grow once on load, transforms only, none with reduced motion.
   state is said in the line under the name.
 - **Columns**: pick, Rule, 12 weeks, Fired, Precision, What to do next.
   `cols=all` ("More columns", a link that keeps the filters, order and page)
-  adds the rest as they are today. The headers still sort.
+  adds the rest of the numbers as they are today. The headers still sort.
 - **Under the name**: the team, how many weeks noisy, then what the other
   badges say, in words with their sign: still firing, differs, not
   backtested, recorded, disposition, proposed, to check, expectation broken.

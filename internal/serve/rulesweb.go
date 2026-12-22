@@ -155,9 +155,6 @@ type rulesList struct {
 	Hidden []field
 	Clear  string
 	Active bool
-	// SevCol is whether the table has a Severity column: some rule shown
-	// has one.
-	SevCol bool
 	Empty  *emptyView
 	// Teamless is, where no team is kept, how many the labels suggest.
 	Teamless *teamless
@@ -713,9 +710,6 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 				}
 			}
 		}
-	}
-	for _, row := range v.Rows {
-		v.SevCol = v.SevCol || row.Severity != ""
 	}
 	for _, row := range v.Rows {
 		x := &v.Sum

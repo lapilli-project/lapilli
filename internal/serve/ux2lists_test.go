@@ -18,8 +18,8 @@ import (
 )
 
 // TestRulesSeverityAgrees: a rule whose severity is in its definition, and
-// not in the ledger, has it in the list, as its page says it; and the
-// column is there for it.
+// not in the ledger, has it in the list, as its page says it,
+// under the rule's name.
 func TestRulesSeverityAgrees(t *testing.T) {
 	parallel(t)
 	s := glanceServer(t)
@@ -36,11 +36,8 @@ func TestRulesSeverityAgrees(t *testing.T) {
 	if !found {
 		t.Fatalf("Errors isn't in the list: %q", rowNames(v.Rows))
 	}
-	if !v.SevCol {
-		t.Error("a rule with a severity, and no Severity column")
-	}
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
-	if !strings.Contains(body, `<th scope="col">Severity</th>`) || !strings.Contains(body, `<td class="name sev"><bdi>page</bdi></td>`) {
+	if !strings.Contains(body, `<span class="vh">Severity: </span><bdi>page</bdi>`) {
 		t.Error("the list doesn't show the severity of its definition")
 	}
 	_, page, _ := get(t, s.Handler(), "/rules/Errors")
@@ -49,8 +46,7 @@ func TestRulesSeverityAgrees(t *testing.T) {
 	}
 }
 
-// TestRulesNoSeverityNoColumn: with no rule shown having a severity, the
-// table has no Severity column, in the head, the rows or the sum.
+// TestRulesNoSeverityNoColumn: a rule with no severity says none in its row.
 func TestRulesNoSeverityNoColumn(t *testing.T) {
 	parallel(t)
 	// A rule with no severity in its definition or the ledger.
@@ -69,12 +65,12 @@ func TestRulesNoSeverityNoColumn(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := rulesFor(t, s, "weeks=12")
-	if len(v.Rows) == 0 || v.SevCol {
-		t.Fatalf("%d rows, column %v: want rows and no column", len(v.Rows), v.SevCol)
+	if len(v.Rows) == 0 {
+		t.Fatal("no rows")
 	}
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
-	if !strings.Contains(body, `<th scope="col">Team</th>`) || strings.Contains(body, `<th scope="col">Severity</th>`) {
-		t.Error("a list of rules with no severity has the column")
+	if strings.Contains(body, `<span class="vh">Severity: `) {
+		t.Error("a rule with no severity says one")
 	}
 	if !strings.Contains(body, `<legend>Severity</legend>`) {
 		t.Error("the severity's facet is gone")

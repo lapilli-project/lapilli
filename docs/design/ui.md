@@ -1118,10 +1118,12 @@ Near the filters, "What the badges mean", a `<details>`, lists each badge,
 its sign and its name as the facet names it, with a line on what it means,
 facet by facet (`legendOf`, from the facets and `badgeMeans`).
 
-The Severity column is a rule's own `severity` label as the rules in effect
-have it, the ledger's where it has one (`row` sets it from the same value
-the facet uses, as its page's header does). It is left out of the table, head,
-rows and sum, when no rule shown has one; its facet stays.
+A rule's team and severity are said under its name, not in columns of their
+own: said twice, they made the table with every column wider than a laptop's
+screen. The severity is the rule's own `severity` label as the rules in
+effect have it, the ledger's where it has one (`row` sets it from the same
+value the facet uses, as its page's header does); a rule with none says
+none, and the facet stays.
 
 ### Filters
 
@@ -1243,9 +1245,10 @@ step, and shows copies of them in the rule's cell, the table still a table
 
 The list has the pick, Rule, 12 weeks, Fired, Precision and What to do
 next. "More columns" (`cols=all`, kept by every link) adds ○ Caught, ●
-Nothing, not judged, episodes, actionable, re-fired, during deploys,
-incidents, Team and Severity, in a panel that scrolls sideways. A rule's
-team is also under its name, and its label chips and notes are behind a
+Nothing, not judged, episodes, actionable, re-fired, during deploys
+and incidents, and leaves out the precision's gauge; it fits a laptop's
+screen, and scrolls sideways in its panel on a narrower one. A rule's team
+and severity are under its name, and its label chips and notes are behind a
 `<details>` in the rule's cell. The sums are a line under the list.
 
 The headers of the columns are links that sort
