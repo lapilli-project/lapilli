@@ -266,11 +266,12 @@ func TestDemoServe(t *testing.T) {
 		// INC-41 and INC-42 are, INC-40 is missed like INC-43, and none is
 		// said missed that wasn't.
 		"incidents": {"missed 2",
-			"INC-40 Orders stuck 2026-11-07 03:05 2026-11-07 03:30 incidents file ✕ nothing fired",
-			"INC-39 Search timeouts 2026-11-05 21:15 2026-11-05 21:50 incidents file ✓ SearchErrors 3m after",
-			"INC-38 Checkout errors 2026-11-03 12:01 2026-11-03 12:39 incidents file ✓ CheckoutErrors 3m after", "INC-43 Orders stuck 2026-11-14 03:05 2026-11-14 03:30 incidents file ✕ nothing fired nearly caught by OrdersQueueBacklog",
-			"INC-42 Search timeouts 2026-11-12 21:15 2026-11-12 21:50 incidents file ✓ SearchErrors 3m after",
-			"INC-41 Checkout errors 2026-11-10 12:01 2026-11-10 12:39 incidents file ✓ CheckoutErrors 3m after"},
+			"✕ missed Orders stuck INC-43 · 2026-11-14 03:05 · lasted 25m · incidents file Missed OrdersQueueBacklog",
+			"✕ missed Orders stuck INC-40 · 2026-11-07 03:05 · lasted 25m · incidents file Missed nothing fired",
+			"✓ caught Search timeouts INC-42 · 2026-11-12 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
+			"✓ caught Checkout errors INC-41 · 2026-11-10 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors",
+			"✓ caught Search timeouts INC-39 · 2026-11-05 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
+			"✓ caught Checkout errors INC-38 · 2026-11-03 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors"},
 		"rules/CheckoutLatencyP99": {"CheckoutLatencyP99", "1m → 5m"},
 	} {
 		code, body := d.get(page, en)

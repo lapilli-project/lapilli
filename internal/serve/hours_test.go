@@ -136,8 +136,8 @@ func TestNearMisses(t *testing.T) {
 	}
 	h := s.Handler()
 	_, body, _ := get(t, h, "/incidents/INC-2")
-	if !strings.Contains(body, "Nearly caught by") || !strings.Contains(body, `under its &#34;for&#34; of 30m: with 10m it would have fired at &#43;10m`) ||
-		!strings.Contains(body, "fired 14 times instead of 0, 12 of them catching nothing") {
+	if !strings.Contains(body, "Why it was missed, and what to change") || !strings.Contains(body, `shorten its &#34;for&#34;: 30m → 10m`) || !strings.Contains(body, `it would have fired at &#43;10m`) ||
+		!strings.Contains(body, "12 of those 14 would catch nothing") {
 		t.Errorf("incident: %s", body)
 	}
 	if l := nearText("ko", nms[0]); !strings.Contains(l.Text, "조건이 +0s부터 11m 동안") {
@@ -260,7 +260,7 @@ func TestNearMissesLater(t *testing.T) {
 	if n := near("INC-4"); len(n) != 1 || n[0].Rule != "Late" || n[0].Delay != 10*time.Minute {
 		t.Fatalf("INC-4: %+v", n)
 	}
-	if _, body, _ := get(t, s.Handler(), "/incidents/INC-4"); !strings.Contains(body, "Nearly caught by") {
+	if _, body, _ := get(t, s.Handler(), "/incidents/INC-4"); !strings.Contains(body, "Why it was missed, and what to change") {
 		t.Errorf("INC-4's page: %s", body)
 	}
 	if n := near("INC-2"); len(n) != 1 {

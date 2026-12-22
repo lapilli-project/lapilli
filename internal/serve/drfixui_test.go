@@ -46,7 +46,10 @@ func TestRulesCountSortAndDefaultOrder(t *testing.T) {
 	if !strings.Contains(body, "17 that fired, of 25 rules") {
 		t.Error("the count doesn't say it is of the rules that fired")
 	}
-	if !strings.Contains(body, `aria-sort="descending"><a class="sort" href="/rules?sort=-nothing`) && !strings.Contains(body, `aria-sort="descending"><a class="sort"`) {
+	// The default order is by state, which no column says; with every
+	// column shown, what caught nothing has the arrow of the order in them.
+	_, every, _ := get(t, s.Handler(), "/rules?weeks=4&cols=all")
+	if !strings.Contains(every, `aria-sort="descending"><a class="sort"`) {
 		t.Error("the default order has no aria-sort")
 	}
 	if v := rulesFor(t, s, "weeks=4&sort=episodes"); v.Sort != "episodes" {

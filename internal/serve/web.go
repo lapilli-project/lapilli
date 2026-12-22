@@ -118,7 +118,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", page("overview", s.overview))
 	mux.HandleFunc("GET /rules", page("rules", s.rulesList))
 	mux.HandleFunc("GET /rules/{name...}", page("rule", s.rulePage))
-	mux.HandleFunc("GET /incidents", page("incidents", s.incidentsPage))
+	mux.HandleFunc("GET /incidents", page("incidents", s.incidentsList))
 	mux.HandleFunc("GET /incidents/{id...}", page("incident", s.incidentPage))
 	mux.HandleFunc("GET /firings", page("firings", s.firingsPage))
 	s.firingRoutes(mux, page)
@@ -1615,7 +1615,7 @@ func (s *Server) postIncident(w http.ResponseWriter, r *http.Request) {
 // as, with its fields' labels and the rules that say which field a refusal
 // is at.
 func (s *Server) incidentAddFail() formPage {
-	return formPage{name: "incidents", view: s.incidentsPage, path: "/incidents?add=1", form: "incident-add", anchor: "#add",
+	return formPage{name: "incidents", view: s.incidentsList, path: "/incidents?add=1", form: "incident-add", anchor: "#add",
 		labels: map[string]string{"title": "Title", "start": "Start", "end": "End", "labels": "Labels", "id": "Id"},
 		rules: []fieldRule{{"needs a start", "start"}, {"can't end before", "end"}, {"lasts 31 days", "end"}, {"an id is", "id"}, {"title is", "title"},
 			{"times are from", "start"}, {"label", "labels"}, {"want a time", "start"}},

@@ -104,7 +104,7 @@ func TestEpisodesShown(t *testing.T) {
 			t.Errorf("%s: %d episodes, want %d", r.Name, r.Episodes, want)
 		}
 	}
-	_, page, _ := get(t, h, "/rules?weeks=4")
+	_, page, _ := get(t, h, "/rules?weeks=4&cols=all")
 	if !regexp.MustCompile(`<th scope="col" class="n"><a class="sort" href="[^"]*sort=episodes[^"]*">Episodes</a></th>`).MatchString(page) {
 		t.Error("the rules list has no Episodes column")
 	}

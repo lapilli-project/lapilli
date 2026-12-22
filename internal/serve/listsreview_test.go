@@ -88,20 +88,21 @@ func TestSortRulesColumns(t *testing.T) {
 	}
 }
 
-// The 12-week bars share one scale: a rule that fired twice in its
-// busiest week is drawn small beside one that fired ninety.
-func TestSparkOneScale(t *testing.T) {
+// Each rule's 12-week bars have a scale of their own, the most of 10 and
+// its busiest week: a rule that fired twice isn't drawn as tall as ten, and
+// one that fired ninety fills the cell.
+func TestTrendOwnScale(t *testing.T) {
 	parallel(t)
-	small := []spark{{white: 1, black: 1}}
-	big := []spark{{white: 30, black: 60}}
-	most := sparkMost(small, big)
-	if most != 90 {
-		t.Fatalf("most %d", most)
+	small := trendOf([]spark{{}, {white: 1, black: 1}}, 1)
+	big := trendOf([]spark{{white: 30, black: 60}, {unjudged: 9}}, 1)
+	if h := small[1].Yes + small[1].No; h > 10 || small[1].Yes == 0 || small[1].No == 0 {
+		t.Errorf("two of ten: %+v", small[1])
 	}
-	rescale(small, most)
-	rescale(big, most)
-	if small[0].WhiteH+small[0].BlackH > 1 || big[0].WhiteH+big[0].BlackH < 17.9 {
-		t.Errorf("small %+v, big %+v", small[0], big[0])
+	if h := big[0].Yes + big[0].No; h < 35 || big[0].Yes+1+big[0].No > trendHigh+1 || big[1].Unjudged == 0 || big[1].No != 0 {
+		t.Errorf("ninety: %+v, and the week after %+v", big[0], big[1])
+	}
+	if small[0].Now || !small[1].Now || small[1].YesY+small[1].Yes != trendHigh {
+		t.Errorf("the period's week, and what caught something at the foot: %+v", small)
 	}
 }
 

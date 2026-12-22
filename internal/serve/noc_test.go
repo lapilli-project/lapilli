@@ -214,13 +214,13 @@ func TestNOCPages(t *testing.T) {
 	parallel(t)
 	s := nocServer(t)
 	h := s.Handler()
-	_, body, _ := get(t, h, "/rules?weeks=4")
+	_, body, _ := get(t, h, "/rules?weeks=4&cols=all")
 	// Each rule's link carries the period, as every link does.
 	flap, noise := strings.Index(body, `href="/rules/Flap?weeks=4"`), strings.Index(body, `href="/rules/Noise?weeks=4"`)
 	if flap < 0 || noise < 0 || noise > flap {
 		t.Errorf("/rules: the noisiest first, Noise before Flap: %d %d", noise, flap)
 	}
-	for _, want := range []string{"During deploys", "88% of firings, 1 of 2 whole weeks", "precision 0% without them", `<a class="sort" href="/rules?sort=refired&amp;weeks=4">Refired</a>`} {
+	for _, want := range []string{"During deploys", "88% of firings, 1 of 2 whole weeks", "precision 0% without them", `<a class="sort" href="/rules?cols=all&amp;sort=refired&amp;weeks=4">Refired</a>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules: no %q", want)
 		}
@@ -268,7 +268,7 @@ func TestNOCIncidents(t *testing.T) {
 		t.Error("/incidents?source=impact: the impact window alone")
 	}
 	for _, want := range []string{`✓ caught <span class="quiet">1</span>`,
-		"The first alert of a rule that isn&#39;t noisy came, at the median, 5m before.", `</bdi></a> 5m before</span>`} {
+		"The first alert of a rule that isn&#39;t noisy came, at the median, 5m before.", `<b class="k-ok">5m before it started</b>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/incidents?source=impact: no %q", want)
 		}
@@ -755,14 +755,14 @@ func TestNOCRendered(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range paths {
 		_, body, _ := get(t, h, p)
-		for _, want := range []string{`id="refired"`, ">During deploys<", "<dt>Firings during deploys</dt>", "nearly caught by", `aria-sort="descending"><a class="sort"`,
+		for _, want := range []string{`id="refired"`, ">During deploys<", "<dt>Firings during deploys</dt>", "Why it was missed, and what to change", `aria-sort="descending"><a class="sort"`,
 			`<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h">`, `<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week">`} {
 			if strings.Contains(body, want) {
 				seen[want] = true
 			}
 		}
 	}
-	for _, want := range []string{`id="refired"`, ">During deploys<", "<dt>Firings during deploys</dt>", "nearly caught by", `aria-sort="descending"><a class="sort"`,
+	for _, want := range []string{`id="refired"`, ">During deploys<", "<dt>Firings during deploys</dt>", "Why it was missed, and what to change", `aria-sort="descending"><a class="sort"`,
 		`<div class="scroll" tabindex="0" role="region" aria-labelledby="refired-h">`, `<div class="scroll" tabindex="0" role="region" aria-labelledby="by-week">`} {
 		if !seen[want] {
 			t.Errorf("%s isn't on any page the accessibility tests check", want)

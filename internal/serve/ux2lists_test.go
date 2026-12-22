@@ -39,7 +39,7 @@ func TestRulesSeverityAgrees(t *testing.T) {
 	if !v.SevCol {
 		t.Error("a rule with a severity, and no Severity column")
 	}
-	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
+	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
 	if !strings.Contains(body, `<th scope="col">Severity</th>`) || !strings.Contains(body, `<td class="name sev"><bdi>page</bdi></td>`) {
 		t.Error("the list doesn't show the severity of its definition")
 	}
@@ -53,12 +53,6 @@ func TestRulesSeverityAgrees(t *testing.T) {
 // table has no Severity column, in the head, the rows or the sum.
 func TestRulesNoSeverityNoColumn(t *testing.T) {
 	parallel(t)
-	if got := (rulesList{SevCol: false}).Cols(); got != 10 {
-		t.Errorf("a list without severity has %d columns after the one to pick by, want 10", got)
-	}
-	if got := (rulesList{SevCol: true}).Cols(); got != 11 {
-		t.Errorf("a list with severity has %d columns after the one to pick by, want 11", got)
-	}
 	// A rule with no severity in its definition or the ledger.
 	ctx := context.Background()
 	s, rules := server(t, func(c *Config) { c.Backfill, c.CheckReplay = time.Hour, true })
@@ -78,8 +72,8 @@ func TestRulesNoSeverityNoColumn(t *testing.T) {
 	if len(v.Rows) == 0 || v.SevCol {
 		t.Fatalf("%d rows, column %v: want rows and no column", len(v.Rows), v.SevCol)
 	}
-	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
-	if strings.Contains(body, `<th scope="col">Severity</th>`) {
+	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
+	if !strings.Contains(body, `<th scope="col">Team</th>`) || strings.Contains(body, `<th scope="col">Severity</th>`) {
 		t.Error("a list of rules with no severity has the column")
 	}
 	if !strings.Contains(body, `<legend>Severity</legend>`) {
@@ -93,7 +87,8 @@ func TestRulesNoSeverityNoColumn(t *testing.T) {
 func TestRulesBadgesQuiet(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
-	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
+	// In the order of a column, each row says how its rule did.
+	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&sort=fired")
 	re := regexp.MustCompile(`<(?:span|a) class="badge ([^"]*)"`)
 	var perf, quiet int
 	for _, m := range re.FindAllStringSubmatch(body, -1) {
@@ -139,7 +134,7 @@ func TestRulesBadgesQuiet(t *testing.T) {
 func TestTeamSaidInWords(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
-	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
+	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
 	if strings.Contains(body, ">by its") {
 		t.Error("the team cell still says \"by its\"")
 	}
@@ -299,7 +294,9 @@ func TestIncidentsCountsAndAddForm(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}()
-	if !regexp.MustCompile(`인시던트 \d+건`).MatchString(ko) || strings.Contains(ko, "건 중") {
+	// The count's line, not the heading, which is of those missed.
+	of := regexp.MustCompile(`<p class="of">[^<]*`).FindString(ko)
+	if !regexp.MustCompile(`인시던트 \d+건`).MatchString(of) || strings.Contains(of, "건 중") {
 		t.Error("in Korean, an unfiltered list says '인시던트 N건' alone")
 	}
 	// Not on the page unless it is asked for.

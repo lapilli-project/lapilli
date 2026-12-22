@@ -195,7 +195,7 @@ func TestManyLabelsSummedUp(t *testing.T) {
 	}
 	// One with a label of one value reads as before.
 	_, body, _ = get(t, h, "/incidents/INC-1")
-	if !strings.Contains(body, " · <span class=\"labelsum\"><span class=\"labelname\"><code><bdi>service=checkout</bdi></code></span> </span><br>") ||
+	if !strings.Contains(body, " · <span class=\"labelsum\"><span class=\"labelname\"><code><bdi>service=checkout</bdi></code></span> </span></p>") ||
 		strings.Contains(body, `<details class="labels-all">`) {
 		t.Errorf("INC-1's labels:\n%s", body)
 	}

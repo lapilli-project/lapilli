@@ -89,7 +89,8 @@ func TestFacetsNoRecord(t *testing.T) {
 	if code, _, hd := get(t, h, "/rules?q=is:unrecorded"); code != http.StatusSeeOther || hd.Get("Location") != "/rules?perf=unrecorded" {
 		t.Errorf("is:unrecorded: %d %q", code, hd.Get("Location"))
 	}
-	_, body, _ := get(t, h, "/rules?weeks=4")
+	// In a column's order, where each row says how its rule did.
+	_, body, _ := get(t, h, "/rules?weeks=4&sort=fired")
 	for _, want := range []string{"No incident written down for these weeks or the two weeks before", `<span aria-hidden="true">?</span> No record`} {
 		if !strings.Contains(html.UnescapeString(body), want) {
 			t.Errorf("/rules: no %q", want)

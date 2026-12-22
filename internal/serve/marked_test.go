@@ -449,7 +449,7 @@ func TestRulesDuringKind(t *testing.T) {
 		for _, part := range strings.Split(body, `<th scope="row" class="rule id"><a href="/rules/`)[1:] {
 			name, _, _ := strings.Cut(part[:strings.Index(part, `"`)], "?")
 			// The firings, the first number after the rule's cells.
-			fired := part[strings.Index(part, `<td class="n">`)+len(`<td class="n">`):]
+			fired := part[strings.Index(part, `<td class="n fired">`)+len(`<td class="n fired">`):]
 			out[name] = fired[:strings.Index(fired, "<")]
 		}
 		return out
@@ -538,7 +538,7 @@ func TestMarkedShown(t *testing.T) {
 	s := pagesServer(t)
 	h := s.Handler()
 	for path, want := range map[string]string{
-		"/incidents?weeks=4":                  `INC-1</a> Checkout down <span class="badge status-unknown"><bdi>sale</bdi></span>`,
+		"/incidents?weeks=4":                  `<bdi>Checkout down</bdi></a> <span class="badge status-unknown"><bdi>sale</bdi></span>`,
 		"/incidents/INC-1":                    `<span class="badge status-unknown"><bdi>sale</bdi></span>`,
 		"/rules/Flapping?tab=firings":         `<h2>During marked windows</h2>`,
 		"/rules/Flapping?tab=firings&weeks=4": `<span class="badge status-unknown"><bdi>launch</bdi></span>`,

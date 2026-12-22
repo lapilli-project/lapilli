@@ -3,6 +3,7 @@ package serve
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -343,10 +344,12 @@ func TestPointerHitAreas(t *testing.T) {
 		}
 		var hits, titled int
 		for _, n := range allNodes(doc) {
-			if n.DataAtom != atom.Svg || nodeAttr(n, "class") != c.svg {
+			if n.DataAtom != atom.Svg || !slices.Contains(strings.Fields(nodeAttr(n, "class")), c.svg) {
 				continue
 			}
-			for g := n.FirstChild; g != nil; g = g.NextSibling {
+			// A drawing's marks, or those of the group a phone's copy of
+			// it draws again.
+			for _, g := range allNodes(n) {
 				if g.Data != "g" {
 					continue
 				}

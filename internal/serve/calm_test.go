@@ -183,7 +183,7 @@ func TestRuleNumbersAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.jobs(ctx, true)
-		_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
+		_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
 		if !strings.Contains(body, `<th scope="col" class="n">? Not judged</th>`) {
 			t.Error("firings not judged have no column")
 		}
@@ -323,7 +323,7 @@ func TestRuleColumnRoom(t *testing.T) {
 func TestTeamSaidHow(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
-	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
+	_, body, _ := get(t, s.Handler(), "/rules?weeks=12&cols=all")
 	// Errors is payments' by its note, which comes before the team's
 	// pattern, as owners finds it.
 	if !strings.Contains(body, `<td class="name team"><bdi>payments</bdi></td>`) {
@@ -334,9 +334,10 @@ func TestTeamSaidHow(t *testing.T) {
 	}
 }
 
-// TestNarrowRulesTable: narrower than 1200 CSS px the rules list leaves
-// out its 12 weeks' column, which each rule's page has, so that the rule's
-// column has room; the column is marked in the head, each row and the sum.
+// TestNarrowRulesTable: a phone hides the rules list's 12 weeks,
+// precision and next step, and shows copies of them in the rule's cell,
+// the table still a table; narrower than 1200 CSS px the 12 weeks' column
+// is narrower, so that the rule's has room.
 func TestNarrowRulesTable(t *testing.T) {
 	parallel(t)
 	b, err := files.ReadFile("static/lapilli.css")
@@ -344,15 +345,17 @@ func TestNarrowRulesTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	css := string(b)
-	i := strings.Index(css, "@media (max-width: 1199.98px) {\n  .rules-main table .wk12 { display: none; }")
-	if i < 0 {
-		t.Fatal("the 12 weeks' column isn't left out below 1200 px")
+	for _, want := range []string{".panel table.rules-list th.trend-col { width: 9.5rem; }",
+		".panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go), .panel table.inc-list :is(th, td):is(.when, .first, .go) { display: none; }"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("the stylesheet lacks %s", want)
+		}
 	}
 	s := pagesServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules?weeks=12")
-	rows := strings.Count(body, `<td class="wk12"><svg class="spark"`)
-	if !strings.Contains(body, `<th scope="col" class="wk12">12 weeks</th>`) || rows == 0 || !strings.Contains(body, `<td class="wk12"></td>`) {
-		t.Errorf("the 12 weeks' column isn't marked: %d rows", rows)
+	rows := strings.Count(body, `<td class="trend-col"><svg class="spark trend"`)
+	if rows == 0 || rows != strings.Count(body, `<svg class="trend trend-copy"`) || rows != strings.Count(body, `<use href="#trend-`) {
+		t.Errorf("the 12 weeks aren't drawn and copied: %d rows", rows)
 	}
 }
 
@@ -630,9 +633,9 @@ func TestSentencesSetFlagsAsCode(t *testing.T) {
 	}
 }
 
-// A rule's suggestion is read under its name in the rules list, not behind
-// a count; the count is of the details, and a row whose only note is the
-// suggestion has none.
+// A rule's suggestion is read in its row of the rules list, as what to do
+// next and in the phone's copy of it in the rule's cell, not behind a
+// count; the count is of the details.
 func TestRuleSuggestionShownBesideName(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
@@ -653,9 +656,9 @@ func TestRuleSuggestionShownBesideName(t *testing.T) {
 			continue
 		}
 		found = true
-		hint := regexp.MustCompile(`<p class="row-hint"[^>]*><span aria-hidden="true">→ </span>[^<]*30m[^<]*</p>`)
-		if !hint.MatchString(r) {
-			t.Errorf("Errors' suggestion isn't under its name:\n%s", r)
+		hint := regexp.MustCompile(`<div class="next-copy"><a class="do" href="[^"]*for=30m[^"]*"><b>for 2m → 30m<`)
+		if !hint.MatchString(r) || !strings.Contains(body, `<td class="next"><a class="do"`) {
+			t.Errorf("Errors' suggestion isn't in its row:\n%s", r)
 		}
 		i := strings.Index(r, `<details class="row-more">`)
 		if i >= 0 && strings.Contains(r[i:], "30m") {

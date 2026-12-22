@@ -535,8 +535,8 @@ func TestSidebar(t *testing.T) {
 // sidebar calls it, in each language: its breadcrumb, its heading and the
 // browser's tab start with that name (the firings page's with its day
 // after, Outcomes' with "nothing judged yet" before anything is), so that
-// the menu, the page and the tab agree. The overview alone is headed by
-// what it shows, and named Overview in the sidebar and its breadcrumb.
+// the menu, the page and the tab agree. The overview and the lists of rules
+// and incidents are headed by what they show, the overview named Overview in the sidebar and its breadcrumb.
 func TestPageNamedAsInTheSidebar(t *testing.T) {
 	parallel(t)
 	h := pagesServer(t).Handler()
@@ -607,7 +607,10 @@ func checkPageName(t *testing.T, h http.Handler, code, page, href, english strin
 	if page == "overview" {
 		return
 	}
-	if !strings.HasPrefix(title, name) || !strings.HasPrefix(h1, name) {
+	// The rules and incidents lists are headed by what they show too
+	// (docs/design/lists.md).
+	said := page == "rules" || page == "incidents"
+	if !strings.HasPrefix(title, name) || !said && !strings.HasPrefix(h1, name) {
 		t.Errorf("%s %s: titled %q, headed %q, not %q", code, href, title, h1, name)
 	}
 }

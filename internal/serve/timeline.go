@@ -2,7 +2,6 @@ package serve
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -40,9 +39,15 @@ type timelineMark struct {
 	Ongoing bool
 	// Diamond is a near one's shape; Line, that it lasted long enough
 	// to draw as a line from its start.
-	Diamond   string
-	Line      bool
-	startText string
+	Diamond string
+	Line    bool
+	// Label is said over it: when the first firing that caught it came.
+	Label string
+	// HeldX and HeldTo are, of a near one, the stretch its condition held,
+	// when that was short of its "for"; HeldFor, how long, in words.
+	HeldX, HeldTo float64
+	HeldFor       string
+	startText     string
 }
 
 // timelineRow is a rule's row: Kind caught, near or fired, and what it
@@ -55,8 +60,10 @@ type timelineRow struct {
 	// Starts are when each firing drawn started, and its stone, as the
 	// table lists them.
 	Starts string
-	first  time.Time
-	delay  time.Duration
+	// Noisy says the rule was noisy the week the incident started.
+	Noisy bool
+	first time.Time
+	delay time.Duration
 }
 
 // timelineView is an incident's timeline: the axis, from From to To, the
@@ -197,7 +204,13 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 		}
 		at := in.Start.Add(nm.Delay)
 		r.Kind, r.Did, r.delay = "near", tr(lg, `nearly caught it: with "for" %s, it would have fired %s`, verdict.Duration(nm.NewFor), leadText(lg, -nm.Delay)), nm.Delay
-		r.Marks = append(r.Marks, timelineMark{Kind: "near", X: x(at), Start: at, Title: tr(lg, "it would have fired at %s", at.In(s.cfg.Loc).Format(clock))})
+		m := timelineMark{Kind: "near", X: x(at), Start: at, Title: tr(lg, "it would have fired at %s", at.In(s.cfg.Loc).Format(clock))}
+		if nm.Held > 0 {
+			from := in.Start.Add(nm.From)
+			m.HeldX, m.HeldTo = x(from), x(from.Add(nm.Held))
+			m.HeldFor = tr(lg, "its condition held for %s", verdict.Duration(nm.Held))
+		}
+		r.Marks = append(r.Marks, m)
 		v.Near = true
 	}
 	for _, f := range fs {
@@ -246,12 +259,24 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 			}
 		}
 		r.Starts = strings.Join(ts, ", ")
+		r.Noisy = t.noisy(week, t.id(r.Rule))
 		if r.Kind == "fired" {
 			r.Did = tr(lg, "fired around it")
 		}
+		if r.Noisy && r.Kind != "caught" {
+			r.Did = tr(lg, "%s, and noisy that week", r.Did)
+		}
+		if r.Kind == "caught" {
+			for i := range r.Marks {
+				if r.Marks[i].Kind == "caught" {
+					r.Marks[i].Label = sinceShort(lg, r.delay)
+					break
+				}
+			}
+		}
 		for i := range r.Marks {
 			if r.Marks[i].Kind == "near" {
-				r.Marks[i].Diamond = diamond(r.Marks[i].X)
+				r.Marks[i].Diamond = diamond
 			}
 		}
 	}
@@ -285,7 +310,28 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 	return v, nil
 }
 
-// diamond is a diamond at x on a row 16 high.
-func diamond(x float64) string {
-	return fmt.Sprintf("M%.1f 2L%.1f 8L%.1f 14L%.1f 8Z", x, x+5, x, x-5)
+// diamond is a diamond on a row's middle, drawn in an svg set at its place.
+const diamond = "M0 24L6 30L0 36L-6 30Z"
+
+// sinceShort is when an alert came after an incident's start, or before, as
+// a timeline says it over its bar.
+func sinceShort(l string, after time.Duration) string {
+	switch {
+	case after > 0:
+		return tr(l, "%s after", strings.TrimPrefix(verdict.Delay(after), "+"))
+	case after < 0:
+		return tr(l, "%s before", strings.TrimPrefix(verdict.Delay(-after), "+"))
+	}
+	return tr(l, "at its start")
 }
+
+// The timeline's places, in percents of its width, which its bars are drawn
+// by, so that they keep their shape at any width.
+func (v timelineView) Pct(x float64) string { return pct360(x) }
+
+// Wide is the width from x to to, in percents, a firing too short to see
+// drawn as a dot.
+func (v timelineView) Wide(x, to float64) string { return pct360(max(to-x, 3)) }
+
+// Anchor is which way a mark's words lie at x.
+func (v timelineView) Anchor(x float64) string { return anchorAt(x) }

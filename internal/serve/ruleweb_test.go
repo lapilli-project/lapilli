@@ -487,7 +487,7 @@ func TestRuleBar(t *testing.T) {
 func TestRuleBadgeLegend(t *testing.T) {
 	parallel(t)
 	s := facetServer(t)
-	_, body, _ := get(t, s.Handler(), "/rules")
+	_, body, _ := get(t, s.Handler(), "/rules?sort=fired")
 	doc, err := html.Parse(strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
