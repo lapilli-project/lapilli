@@ -201,6 +201,12 @@ func (s *Server) viaService(w http.ResponseWriter, r *http.Request) (*http.Reque
 	if !ok || openPath(r.URL.Path) {
 		return r, true
 	}
+	// Two Authorization headers, a token's and another's (a proxy's JWT,
+	// an ID token): two identities, whichever is read first.
+	if len(r.Header.Values("Authorization")) > 1 {
+		s.refuseService(w, r, refusedTwo)
+		return r, false
+	}
 	who, err := s.serviceIdentity(r, token)
 	if err != nil {
 		s.refuseService(w, r, err.(serviceRefusal))

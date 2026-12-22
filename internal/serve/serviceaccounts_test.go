@@ -609,3 +609,26 @@ func TestRequestWithNoTokenReadsNoServiceTokens(t *testing.T) {
 		t.Errorf("%d tokens read for requests with none", n)
 	}
 }
+
+// A token beside a second Authorization header is two identities, whichever
+// a reader takes first.
+func TestServiceTokenTwoAuthorizationHeaders(t *testing.T) {
+	parallel(t)
+	s, _, _ := rolesServer(t, nil)
+	h := s.Handler()
+	_, good := accountWith(t, s, "ci", "viewer", 0, "boss")
+	for _, order := range [][]string{{"Bearer " + good, "Bearer other.jwt.value"}, {"Bearer other.jwt.value", "Bearer " + good}} {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+		for _, v := range order {
+			r.Header.Add("Authorization", v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if order[0] == "Bearer "+good && w.Code != http.StatusBadRequest {
+			t.Errorf("the token first, then another: %d, want 400", w.Code)
+		}
+		if strings.Contains(w.Body.String(), good) {
+			t.Errorf("the answer holds the token: %s", w.Body.String())
+		}
+	}
+}
