@@ -81,6 +81,9 @@ type Replaying struct {
 	// Grafana rule whose condition reads a Loki one is LogQL
 	// (docs/design/loki.md).
 	Kinds map[string]string
+	// PromQLTypes are --grafana-promql-types: data sources' types, beside
+	// those lapilli knows, whose queries are PromQL.
+	PromQLTypes []string
 	// Places are where a Loki ruler runs each of its groups within its
 	// interval, as its rules API says, by Place.
 	Places map[Place]time.Duration
@@ -193,16 +196,17 @@ func (p Replaying) Apply(rs []Rule) {
 		if rs[i].Monitor != nil {
 			rs[i].Points = p.Points
 		}
-		if rs[i].unread != nil && len(p.Kinds) > 0 {
-			// Read again, with what Grafana says its data sources are.
-			if g, err := buildGraph(rs[i].unread, p.DataSources, p.Kinds, p.search()); err != nil {
+		if rs[i].unread != nil && (len(p.Kinds) > 0 || len(p.PromQLTypes) > 0) {
+			// Read again, with what Grafana says its data sources are, and
+			// the types taken as PromQL.
+			if g, err := buildGraph(rs[i].unread, p.DataSources, p.Kinds, p.search(), p.PromQLTypes); err != nil {
 				rs[i].Unsupported = err.Error()
 			} else {
 				rs[i].Graph, rs[i].Unsupported, rs[i].unread = g, "", nil
 			}
 		}
 		if rs[i].Graph != nil && rs[i].Unsupported == "" {
-			g, err := rs[i].Graph.withSources(p.DataSources, p.Scrape, p.Kinds)
+			g, err := rs[i].Graph.withSources(p.DataSources, p.Scrape, p.Kinds, p.PromQLTypes)
 			if err != nil {
 				rs[i].Unsupported = err.Error()
 			} else {
@@ -259,6 +263,21 @@ func (p Replaying) Apply(rs []Rule) {
 					rs[i].Scrapes[ref] = d
 				}
 			}
+		}
+	}
+}
+
+// TakePromQL reads again, with PromQLTypes, each Grafana rule of rs that
+// was left out when read without them, and changes nothing else of rs. It
+// is for rules that are compared and not replayed, so that each is the one
+// Apply makes of it (Rule.Key holds why a rule is left out).
+func (p Replaying) TakePromQL(rs []Rule) {
+	for i := range rs {
+		if rs[i].unread == nil || len(p.PromQLTypes) == 0 {
+			continue
+		}
+		if g, err := buildGraph(rs[i].unread, p.DataSources, p.Kinds, nil, p.PromQLTypes); err == nil {
+			rs[i].Graph, rs[i].Unsupported, rs[i].unread, rs[i].Logs = g, "", nil, g.Logs
 		}
 	}
 }

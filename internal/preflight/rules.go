@@ -177,7 +177,7 @@ func (p *run) rules(ctx context.Context) *read {
 	if s.Grafana != "" && !p.c.Offline {
 		p.dataSources(ctx, rd, rs)
 	}
-	replaying := rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, Places: places,
+	replaying := rules.Replaying{Late: s.Late, Scrape: s.ScrapeInterval, DataSources: p.ds, Kinds: rd.kinds, PromQLTypes: s.GrafanaPromQLTypes, Places: places,
 		NoLoki: s.Loki == "", NoGrafanaLoki: s.Loki == "" && s.Grafana == "", OneLoki: s.Loki != "" && s.Grafana == "", NoGrafanaPoints: s.NoGrafanaPoints}
 	// Searched in a copy: serve replays none of them, so what the rest of
 	// the report says of them is as without the flag.

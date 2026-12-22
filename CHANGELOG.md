@@ -4,6 +4,12 @@
 
 ### Added
 
+- `--grafana-promql-types TYPE[,TYPE...]` for `lapilli verdict`, `serve` and
+  `preflight` (the chart's `rules.grafana.promqlTypes`) names Grafana data
+  source types, beside those known, whose queries are PromQL: a fork, or a
+  plugin of your own. A Grafana rule on one is replayed against
+  `--prometheus`, as one on `prometheus` is. A rule left out for its data
+  source's type says so, unless the type is known to speak something else.
 - `lapilli verdict` suggests a `keep_firing_for` for a rule whose firings
   mostly came soon after the last one resolved: the shortest of 5m, 10m, 15m,
   30m and 1h that keeps every catch the rule had and fires at most half as

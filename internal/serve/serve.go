@@ -294,6 +294,10 @@ type Config struct {
 	// Grafana's points, and a mean asked of the server is asked at the scrape
 	// interval, not Grafana's step (rules.Replaying.NoGrafanaPoints).
 	NoGrafanaPoints bool
+	// GrafanaPromQLTypes are --grafana-promql-types: data sources' types,
+	// beside those lapilli knows, whose queries are PromQL
+	// (rules.Replaying.PromQLTypes).
+	GrafanaPromQLTypes []string
 	// AlertmanagerConfig is Alertmanager's configuration, whose templates
 	// the rules written in Prometheus's templates are sent with, checked
 	// beside them: a file, or Mimir's or Cortex's API, read with

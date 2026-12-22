@@ -656,7 +656,8 @@ rules never fired: …`, with a line after it for those whose condition read
 no series at all in the period, and one that couldn't be replayed is under
 `Could not replay N rules:`, or at the top when its replay failed, with its
 reason: the history (above), `paused`, `its
-condition reads a TYPE data source: only PromQL and LogQL are replayed`,
+condition reads a TYPE data source: only PromQL and LogQL are replayed` (if
+TYPE's queries are PromQL, give `--grafana-promql-types TYPE`),
 or a cloud's alarm in its own terms (`a CloudWatch metric alarm isn't
 PromQL`). [What it doesn't do yet](limits.md) lists what can't be
 replayed. On `lapilli serve`'s rules list, the rules that didn't fire over

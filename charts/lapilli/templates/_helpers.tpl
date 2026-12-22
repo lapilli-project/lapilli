@@ -951,6 +951,12 @@ the rules and the incidents are, and how to judge. */}}
 {{- if and $r.grafana.url (not $r.grafana.history) }}
 - --grafana-history=false
 {{- end }}
+{{- with $r.grafana.promqlTypes }}
+{{- if not (kindIs "slice" .) }}
+{{- fail (printf "rules.grafana.promqlTypes is a list of data sources' types, such as [example-promql-datasource] (not %s %v)" (kindOf .) .) }}
+{{- end }}
+- {{ printf "--grafana-promql-types=%s" (join "," .) | quote }}
+{{- end }}
 {{- with .Values.loki }}
 {{- if .url }}
 - {{ printf "--loki=%s" .url | quote }}
