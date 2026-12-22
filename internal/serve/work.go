@@ -175,7 +175,6 @@ func (s *Server) logLinked(ctx context.Context) {
 // jobs does each job in turn, each only while this replica still leads
 // (still): one whose lease ended starts none of them.
 func (s *Server) jobs(ctx context.Context, run bool) {
-	ctx = s.withNewRelic(ctx)
 	if !s.still(ctx) {
 		return
 	}
@@ -924,7 +923,7 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 			}
 			set = append(set, rv)
 		}
-		ran, fs := replay.Run(ctx, s.h, set, since, to, s.cfg.Step, s.cfg.Parallel)
+		ran, fs := replay.Run(ctx, s.withNewRelic(s.h), set, since, to, s.cfg.Step, s.cfg.Parallel)
 		fs, over := withinSeries(fs)
 		for _, r := range ran {
 			if over[r.Name] {
@@ -1997,7 +1996,7 @@ func (s *Server) replayCompared(ctx context.Context, h replay.History, parallel 
 func (s *Server) replayComparedBy(ctx context.Context, h replay.History, parallel int, gone, came []rules.Rule, same int, from, to time.Time, timeout time.Duration, o verdict.Options) (*verdict.Comparison, verdict.Options, error) {
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), timeout)
 	defer cancel()
-	ran, fired := replay.RunEach(rctx, h, [][]replay.Version{{{Rules: gone}}, {{Rules: came}}}, from, to, s.cfg.Step, parallel)
+	ran, fired := replay.RunEach(rctx, s.withNewRelic(h), [][]replay.Version{{{Rules: gone}}, {{Rules: came}}}, from, to, s.cfg.Step, parallel)
 	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, o, err

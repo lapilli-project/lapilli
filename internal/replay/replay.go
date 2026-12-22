@@ -36,13 +36,15 @@ const Unfinished = rules.Unfinished
 type Logs func(r rules.Rule) (History, error)
 
 // beside is a history with the others it is replayed with beside it: the
-// Lokis (WithLogs) and Datadog (WithDatadog). One wrapper holds them all,
+// Lokis (WithLogs), Datadog (WithDatadog) and New Relic (WithNewRelic).
+// One wrapper holds them all,
 // so it makes no difference which was put there first, and History is
 // never another.
 type beside struct {
 	History
 	logs Logs
 	dd   Datadog
+	nr   NewRelic
 }
 
 // besides is h in a wrapper of its own, to put one more history beside.
@@ -67,7 +69,7 @@ func WithLogs(h History, logs Logs) History {
 }
 
 // Base is the history of the rules written in PromQL, without what
-// WithLogs and WithDatadog put beside it: the Prometheus-compatible API
+// WithLogs, WithDatadog and WithNewRelic put beside it: the Prometheus-compatible API
 // itself, to ask for what only it has (its rules, its configuration).
 func Base(h History) History {
 	if w, ok := h.(*beside); ok {
@@ -333,7 +335,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 		outFs[setOf[i]] = append(outFs[setOf[i]], results[i]...)
 	}
 	if newRelic != nil {
-		theirs, fired := runNRQL(ctx, newRelic, from, to, step, parallel)
+		theirs, fired := runNRQL(ctx, newRelicOf(h), newRelic, from, to, step, parallel)
 		for i := range theirs {
 			outRan[i] = append(outRan[i], theirs[i]...)
 			outFs[i] = append(outFs[i], fired[i]...)

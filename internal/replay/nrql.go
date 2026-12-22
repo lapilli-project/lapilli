@@ -61,12 +61,24 @@ type NRQLSignal struct {
 	Windows []nrql.Window
 }
 
-type newRelicKey struct{}
+// WithNewRelic is h, the history of the rules written in PromQL and LogQL,
+// with New Relic beside it, for its conditions. Without it, a condition
+// fails.
+func WithNewRelic(h History, n NewRelic) History {
+	if n == nil {
+		return h
+	}
+	w := besides(h)
+	w.nr = n
+	return w
+}
 
-// WithNewRelic is ctx under which Run and RunEach replay New Relic's
-// conditions against n.
-func WithNewRelic(ctx context.Context, n NewRelic) context.Context {
-	return context.WithValue(ctx, newRelicKey{}, n)
+// newRelicOf is the New Relic WithNewRelic put beside h, nil for none.
+func newRelicOf(h History) NewRelic {
+	if w, ok := h.(*beside); ok {
+		return w.nr
+	}
+	return nil
 }
 
 // errNRQL is a New Relic condition asked for as a PromQL rule is.
@@ -266,9 +278,9 @@ func replayNRQL(ctx context.Context, history NewRelic, g *nrqlGroup, from, to ti
 	}
 }
 
-// runNRQL replays each set of versions of New Relic's conditions over
-// [from, to], a few stretches of them at a time.
-func runNRQL(ctx context.Context, sets [][]Version, from, to time.Time, step time.Duration, parallel int) ([][]rules.Rule, [][]firing.Firing) {
+// runNRQL replays each set of versions of New Relic's conditions against
+// history, nil for none, over [from, to], a few stretches of them at a time.
+func runNRQL(ctx context.Context, history NewRelic, sets [][]Version, from, to time.Time, step time.Duration, parallel int) ([][]rules.Rule, [][]firing.Firing) {
 	var runs [][]stint
 	var setOf []int
 	one := onePlace(sets)
@@ -288,7 +300,6 @@ func runNRQL(ctx context.Context, sets [][]Version, from, to time.Time, step tim
 			}
 		}
 	}
-	history, _ := ctx.Value(newRelicKey{}).(NewRelic)
 	type at struct {
 		nrqlRead
 		since, until int64
