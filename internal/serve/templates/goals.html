@@ -1,8 +1,8 @@
 {{define "goals"}}{{$title := t "Goals"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}{{$may := .May}}{{$none := ""}}{{if and (not .May) (editsAny $.Status)}}{{$may = true}}{{$none = "No team yet: an editor makes a team's goal"}}{{end}}
 <div class="head"><h1>{{dated $title}}</h1>{{template "scope" $}}</div>
 <p class="lede">{{t "Whether your alerting met the goals you set, week by week."}}</p>
-{{if not (and .Empty .May)}}<div class="actions">{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}</div>{{end}}
-<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team."}}</p><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in --config, under goals:: a goal declared there is changed there alone."}}</p></details>
+<div class="actions">{{if not (and .Empty .May)}}{{template "action" (quiet (mainAction $ "Add a goal" $may "team" $none))}}{{end}}
+<details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A goal is a bound on one of the weekly numbers, for everyone, for a team or for each team."}}</p><p class="quiet">{{tbdi "Each whole week is met, not met or not known, as its numbers read now, and the week under way as it stands. Goals are made here, or declared in --config, under goals:: a goal declared there is changed there alone."}}</p></details></div>
 {{template "saved" $}}{{template "formtop" $}}
 {{if .Empty}}<div class="empty empty-first"><span class="empty-ic">{{icon "goals"}}</span><p class="empty-title">{{t "No goals yet"}}</p><p class="quiet">{{tbdi "A goal is a bound on one of the weekly numbers: make one with Add a goal."}}</p>
 <details class="howto"><summary>{{tbdi "Declare it in --config"}}</summary><p class="quiet">{{tbdi "Declare goals in --config (serve.config in the Helm chart's values), under goals:, for example:"}}</p>

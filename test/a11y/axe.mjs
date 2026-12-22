@@ -10,7 +10,8 @@
 // way (target-24, WCAG 2.5.8); and that at 320 by 844 the bar's team and
 // period share one row, the period shown, and "All teams" not cut
 // (bar-row-320); and that a heat map's row under the pointer keeps every
-// week's shade (heat-hover). Run by axe.sh.
+// week's shade (heat-hover); and that a list that opens is over the page and
+// inside the window (layers). Run by axe.sh.
 //
 // BASE is where the pages are served. Prints the violations by rule, and
 // writes them all as JSON to OUT when it is set. Exits 1 when there are any.
@@ -271,6 +272,54 @@ async function targets(lang) {
   await context.close();
 }
 
+// layers is every list and panel that opens over the page (a picker, the
+// menu, the notices): opened, a team's name in it long, it is inside the window's width and nothing of
+// the page is drawn over it, at a grid of points on it. An element with a
+// view-transition-name is a stacking context, so a z-index inside it says
+// nothing of what is outside. The rows of quick filters, too: one under
+// another, their choices start on one line.
+async function layers(lang) {
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    const context = await browser.newContext({ viewport: { width, height }, extraHTTPHeaders: { 'Accept-Language': lang } });
+    const page = await context.newPage();
+    for (const path of paths) {
+      await page.goto(base + path);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        // A team's name as long as a real one's can be.
+        const team = document.querySelector('.bar details.picker:not(.period) li:last-child a');
+        if (team) team.textContent = 'payments and checkout platform reliability engineering, Asia Pacific';
+        for (const d of document.querySelectorAll('details.picker, details.menu, details.statuses-fold')) {
+          if (!d.getClientRects().length) continue;
+          d.open = true;
+          d.querySelectorAll('details').forEach((x) => { x.open = true; });
+          const panel = d.querySelector(':scope > :not(summary)');
+          panel.getAnimations().forEach((a) => a.finish());
+          const r = panel.getBoundingClientRect();
+          if (r.left < 0 || r.right > document.documentElement.clientWidth + 1) out.push(`${d.className}: from ${Math.round(r.left)} to ${Math.round(r.right)}px`);
+          const over = new Set();
+          for (let i = 1; i < 20; i++) {
+            for (let j = 1; j < 20; j++) {
+              const e = document.elementFromPoint(r.left + r.width * i / 20, r.top + r.height * j / 20);
+              if (e && !panel.contains(e)) over.add(`${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`);
+            }
+          }
+          if (over.size) out.push(`${d.className}: under ${[...over].slice(0, 3).join(', ')}`);
+          d.open = false;
+        }
+        const starts = new Set([...document.querySelectorAll('.instant:has(+ .instant) > ul, .instant + .instant > ul')].map((u) => Math.round(u.getBoundingClientRect().left)));
+        if (starts.size > 1) out.push(`the quick filters start at ${[...starts].join(', ')}px`);
+        return out;
+      });
+      if (bad.length) {
+        found.push({ rule: 'layers', impact: 'serious', path, lang, scheme: `${width}px`, nodes: bad.length, targets: bad.slice(0, 3),
+          help: 'A list that opens is over the page and inside the window, and rows of quick filters share a left edge' });
+      }
+    }
+    await context.close();
+  }
+}
+
 // heatHover is a row of a heat map (table.heat) under the pointer: every week
 // of it (td.hc) keeps the colour it has with the pointer elsewhere, so the
 // row is followed without losing its shades or its numbers. On a laptop's
@@ -321,7 +370,7 @@ async function heatHover(lang) {
   }
 }
 
-await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), heatHover(l), boxed(l), fold(l), barRow(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
+await Promise.all(langs.flatMap((l) => [...schemes.map((s) => check(l, s)), reflow(l), fit(l), heatHover(l), layers(l), boxed(l), fold(l), barRow(l), targets(l), ...(l === 'en' || l === 'ko' ? [phone(l)] : [])]));
 await browser.close();
 
 const rules = new Map();

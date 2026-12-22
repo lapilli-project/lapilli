@@ -122,11 +122,23 @@ says why beside it.
   cancels a neighbour's padding, a `calc()` that measures a column.
 - **Corners** (`--r-*`): `control` 8px (a field, a button, a notice, code
   blocks, a menu), `card` 12px (a card, a tile, a panel, an empty state),
-  `pill` (a tag, a chip), `xs` 4px (a swatch, inline code, a heat cell).
+  `pill` (a tag, a chip), `xs` 4px (a swatch, inline code, a heat cell). A
+  list that opens is a `card`, its rows `control`, .25rem in: the two
+  corners share a centre.
 - **Shadows**: `--shadow-1` for what is lifted a little (the skip link, a
   hovered name), `--shadow-2` for what floats over the page (a menu or a
   list that opens). A card has none. An inset ring or a bar drawn as a
   `box-shadow` (a picked row, a current tab) is a drawing, not a shadow.
+- **Layers** (`--z-*`): what is over what, said once: the bar fixed at the
+  foot, a list opened in the page (`menu`), the top bar with its own list
+  (`top`), the header (`head`), the skip link (`skip`). A component's own
+  order (the board's pebbles, capsules and bubbles) is under 10 and kept
+  inside it by `isolation: isolate`. An element with a
+  `view-transition-name` is a stacking context: a `z-index` inside it
+  counts there alone, so it takes a layer itself
+  (`TestLayersNamedForTransitions`). The top bar had none, and the page was
+  drawn over the account's list; `layers` in `axe.mjs` opens every list and
+  checks that nothing is over it and that it is inside the window.
 - **Surfaces**: two paddings, roomy (`--sp-4`: card, tile, panel, strip,
   empty state, note, filter form, danger zone) and compact (`--sp-2
   --sp-3`: notice, code, the bulk bar, the second tier's tiles, a statbar).
