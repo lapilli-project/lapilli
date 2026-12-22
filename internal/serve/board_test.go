@@ -984,8 +984,42 @@ func TestBoardHourOpens(t *testing.T) {
 	if len(seen) == 0 || alone == 0 || on == 0 {
 		t.Fatalf("the demo has %d hours, %d with an incident alone, %d incidents", len(seen), alone, on)
 	}
-	if n := strings.Count(body, `class="heap-link" href="/rules/`); n == 0 {
-		t.Error("a card's stones are no link")
+	// A card's stones open the firings they are: a backtest's, its rule's of
+	// the week backtested.
+	if !regexp.MustCompile(`class="heap-link" href="/firings\?from=[^"]*rule=CheckoutLatencyP99[^"]*to=`).MatchString(body) {
+		t.Error("a card's stones don't open its rule's firings of the week backtested")
+	}
+}
+
+// TestBoardHourUnread: an incident in an hour no run backtested doesn't say
+// that no alert fired, which nobody knows.
+func TestBoardHourUnread(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	incs, err := s.l.Incidents(context.Background(), s.boardFrom(), s.now(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, unread := range []bool{false, true} {
+		from := s.boardFrom().Add(-24 * time.Hour)
+		if unread {
+			from = s.now()
+		}
+		for _, d := range boardCall(t, s, incs, from, true).Days {
+			for h, c := range d.Cells {
+				if len(c.On) == 0 {
+					continue
+				}
+				n++
+				if c.Unread != unread || c.Unknown {
+					t.Errorf("%s %d: unread %v, not known %v; want %v, false", d.Name, h, c.Unread, c.Unknown, unread)
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no incident on the board")
 	}
 }
 

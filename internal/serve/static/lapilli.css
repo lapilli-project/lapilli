@@ -2283,8 +2283,11 @@ button.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box
 .st.u { background: var(--flat); }
 .st.e { background: none; border: 1.5px dashed var(--edge-unk); }
 .st + .st.u { z-index: 1; }
+/* On the red of a missed incident a dark stone has a light rim. */
+.cap.missed ~ .st.b, .cap.missed ~ .st.u { box-shadow: 0 0 0 1.5px var(--shell); }
+.cap.missed ~ .st.e { border-color: var(--shell); }
 /* What an hour says, in a bubble over it: no more than its name. */
-.tip { position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: 9; translate: var(--tip-x, -50%) var(--tip-y, 0px); padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--tip); color: var(--on-tip); font-size: var(--fs-s); line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform-origin: 50% 100%; box-shadow: var(--shadow-2); }
+.tip { position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: 9; translate: var(--tip-x, -50%); padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--tip); color: var(--on-tip); font-size: var(--fs-s); line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform-origin: 50% 100%; box-shadow: var(--shadow-2); }
 .tip b { display: block; font-weight: 600; }
 .tip span { display: block; }
 .tip::after { content: ""; position: absolute; top: calc(100% - 5px); left: 50%; width: 10px; height: 10px; margin-left: -5px; background: inherit; rotate: 45deg; border-radius: 2px; }
@@ -2299,7 +2302,8 @@ button.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box
    can place it there, else in the middle of the window. */
 .hour-pop { box-sizing: border-box; width: min(20rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--card); color: var(--ink); box-shadow: var(--shadow-2); font-size: var(--fs-s); line-height: 1.5; text-align: left; }
 @supports (position-area: top) {
-  .hour-pop { position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left, bottom span-right, bottom span-left; margin: 6px; }
+  .cell:has(> .hour-pop:popover-open) { anchor-name: --hour; }
+  .hour-pop { position-anchor: --hour; position-area: top; position-try-fallbacks: flip-block, top span-right, top span-left, bottom span-right, bottom span-left; margin: 6px; }
 }
 .hour-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .hour-top b { font-size: var(--fs-m); font-weight: 600; }
@@ -2396,6 +2400,7 @@ details.rest > .scroll { margin-top: var(--sp-1); }
 }
 @media (forced-colors: active) {
   .st { border: 2px solid CanvasText; forced-color-adjust: none; }
+  .cell:has(> .hour-pop:popover-open) > button.hit { outline: 2px solid Highlight; }
   .st.e { border-style: dashed; }
   .cell > .grain { background: CanvasText; forced-color-adjust: none; }
   /* The kinds of incident by their outline, as their colours are gone. */

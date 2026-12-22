@@ -4753,6 +4753,7 @@
  "No rule of this name is in effect now: there is nothing to change.": "この名前のルールは今は有効ではないため、変更するものがありません。",
  "Its \"for\" is %s now: there is nothing to change.": "\"for\" は今 %s なので、変更するものがありません。",
  "An alert has been on since before the period": "期間の前からアラートが続いています",
+ "Not known: no run backtested this hour.": "不明: この時間を再生した実行がありません。",
  "See them in the alert history": "アラート履歴で見る",
  "The firings of %s": "%s の発火",
  "Close": "閉じる",

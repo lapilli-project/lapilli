@@ -4753,6 +4753,7 @@
  "No rule of this name is in effect now: there is nothing to change.": "Ahora no hay ninguna regla en vigor con este nombre: no hay nada que cambiar.",
  "Its \"for\" is %s now: there is nothing to change.": "Su \"for\" ahora es %s: no hay nada que cambiar.",
  "An alert has been on since before the period": "Una alerta sigue activa desde antes del periodo",
+ "Not known: no run backtested this hour.": "No se sabe: ninguna ejecución reprodujo esta hora.",
  "See them in the alert history": "Verlos en el historial de alertas",
  "The firings of %s": "Los disparos de %s",
  "Close": "Cerrar",

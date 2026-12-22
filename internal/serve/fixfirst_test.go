@@ -190,7 +190,7 @@ func TestFixCardOfASuggestion(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", x, h)
 		}
 	}
-	if n, gone := strings.Count(h, "<i class="), strings.Count(h, `<i class="gone `); n != 41 || gone != 32 {
+	if n, gone := strings.Count(h, "<i class="), strings.Count(h, `<i class="gone"`); n != 41 || gone != 32 {
 		t.Errorf("%d stones, %d gone", n, gone)
 	}
 	// No incident caught: what it would miss isn't known, and it isn't

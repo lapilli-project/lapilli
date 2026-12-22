@@ -352,6 +352,8 @@ type action struct {
 	// its reason counts, which a card draws as stones.
 	Longer *verdict.Suggestion `json:"-"`
 	Count  int                 `json:"-"`
+	// CountHref is where the firings counted are.
+	CountHref string `json:"-"`
 	// Noisy says it is of a noisy rule with no longer "for" to suggest: the
 	// line a keep_firing_for may stand for.
 	Noisy bool `json:"-"`
@@ -894,6 +896,9 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Fixes = fixCards(l, v.Items, lines, look.span, waits)
+	if err := s.linkStones(ctx, v.Fixes, "suggestions"); err != nil {
+		return nil, err
+	}
 	if s.role(r) < editor {
 		for i, c := range v.Fixes {
 			if c.ProposeFor != "" {
@@ -1494,7 +1499,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 			d = tr(l, "%d went well past its bound, not a flicker at its edge: if they mattered, write them down. A longer for would hide them.", u.Clear)
 		}
 		out = append(out, action{Text: trCount(l, u.Firings, 1, "%s fired once with no incident written down", "%s fired %d times with no incident written down", u.Rule, u.Firings), Detail: d, Href: path(u.Rule),
-			Kind: "tune", Rule: u.Rule, Title: tr(l, "Find out why %s fires", u.Rule), Count: u.Firings,
+			Kind: "tune", Rule: u.Rule, Title: tr(l, "Find out why %s fires", u.Rule), Count: u.Firings, CountHref: s.ruleFirings(u.Rule, u.Week, s.l.Midnight(s.l.Day(u.Week)+7)),
 			Reason: trCount(l, u.Firings, 0, "fired once, with no incident written down", "fired %d times, none with an incident written down", u.Firings), Window: tr(l, "week of %s", md(u.Week)), Do: d})
 	}
 	if noRecord && slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > 0 }) {
@@ -1521,7 +1526,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 			}
 			out = append(out, action{Text: tr(l, "Look at %s", x.Name), Detail: d, Href: four(x.Name),
 				Kind: "tune", Rule: x.Name, Title: tr(l, "Tune %s", x.Name),
-				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it"), Count: x.Firings, Noisy: true})
+				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it"), Count: x.Firings, CountHref: four(x.Name) + "&tab=firings", Noisy: true})
 		}
 	}
 	sort.SliceStable(missed, func(a, b int) bool { return missed[a].Start.After(missed[b].Start) })

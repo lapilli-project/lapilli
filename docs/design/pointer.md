@@ -1,12 +1,13 @@
 # What answers the pointer
 
-Status: accepted, 2026-12-21. The board's motion ([board.md](board.md#motion))
-and lapilli.dev's ([small motions](site-scenes.md#small-motions)), said once
-for every page of `lapilli serve`.
+Status: accepted, 2026-12-21; the board itself was calmed on 2026-12-22
+([board.md](board.md#motion)). lapilli.dev's motion
+([small motions](site-scenes.md#small-motions)), said once for every page of
+`lapilli serve`.
 
 ## The problem
 
-On the board a pebble lifts under the pointer. On every other page a row's
+On the board an hour answers the pointer. On every other page a row's
 ground pales, a link's underline darkens, and nothing else moves: a chart's
 bar, a rule's day, an incident's firing look like a picture of data, not
 like something that can be read closer.

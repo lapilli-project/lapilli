@@ -169,7 +169,7 @@ what to change, or that nothing needs changing. */}}
 <p class="safe k-bad"><span aria-hidden="true">✕</span> {{.Why}}</p>
 <p class="safe k-ok"><span aria-hidden="true">✓</span> {{.Would}}</p>
 {{if .Week}}<p class="fix-num"><span>{{t "Firings that week"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span></p>
-{{if .Stones}}<a class="heap-link" href="{{$p.RuleAt .Rule "" "tab" "firings"}}" aria-label="{{t "The firings of %s" .Rule}}">{{template "heap" .Stones}}</a>{{end}}
+{{with .Stones}}{{template "heap" .}}{{end}}
 {{if gt .Per 1}}<p class="quiet">{{t "Each stone is %d firings." .Per}}</p>{{end}}
 {{if .Nothing}}<p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "%d of those %d would catch nothing" .Nothing .After}}</p>{{else if not .Unjudged}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{t "none of them would catch nothing"}}</p>{{end}}
 {{if .Unjudged}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "%d of them can't be judged" .Unjudged}}</p>{{end}}

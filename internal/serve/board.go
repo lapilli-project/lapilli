@@ -67,7 +67,8 @@ type boardCell struct {
 	H int
 	// Todo says the hour is still to come, Unknown that no run backtested
 	// it and nothing fired in it: not known, not a quiet hour.
-	Todo, Unknown bool
+	// Unread says no run backtested it, whatever is in it.
+	Todo, Unknown, Unread bool
 	// Href is the link of an hour with something in it, "" for none: the
 	// incident that was on, the worse of several, or the hour's firings.
 	Href string
@@ -204,7 +205,7 @@ type boardView struct {
 	only map[string]string // by kind of incident, the id of one: the one, where there is one
 }
 
-// mark, and what stands for it until it is a number counted up.
+// mark, and what stands for it until it is a number in its own span.
 const (
 	markOpen  = "\ue000"
 	markClose = "\ue001"
@@ -213,7 +214,7 @@ const (
 func numMark(i int) string { return markOpen + strconv.Itoa(i) + markClose }
 
 // spanNums turns each mark in a translation, escaped, into its number's
-// span: a number the page counts up where it can.
+// span, which the stylesheet makes stand out.
 func spanNums(escaped string, nums ...int) template.HTML {
 	for i, n := range nums {
 		v := strconv.Itoa(n)
@@ -417,8 +418,11 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 				began = true
 			}
 			cell := &v.Days[i].Cells[h]
+			if slices.ContainsFunc(cell.On, func(o boardOn) bool { return o.ID == x.ID }) {
+				continue // the hour again, where the clocks go back at a quarter to it
+			}
 			cell.kinds[kind]++
-			cell.On = append(cell.On, boardOn{ID: x.ID, Title: x.Title, Kind: kind, Word: capLabel(l, kind)})
+			cell.On = append(cell.On, boardOn{ID: x.ID, Title: shownTitle(l, x.Title), Kind: kind, Word: capLabel(l, kind)})
 			// The worse of the incidents picks the link; of two as bad,
 			// the one that began first.
 			if r := capRank[kind]; r > cell.bestRank || r == cell.bestRank && x.Start.Before(cell.bestAt) {
@@ -493,8 +497,9 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 				}
 				c.Caps = append(c.Caps, cp)
 			}
-			c.Unknown = !c.Todo && fired == 0 && c.Excused == 0 && len(c.kinds) == 0 && !c.from.IsZero() &&
+			c.Unread = !c.Todo && !c.from.IsZero() &&
 				(replayedFrom.IsZero() && tried || !replayedFrom.IsZero() && !c.to.After(replayedFrom) || v.Behind && c.to.After(read))
+			c.Unknown = c.Unread && fired == 0 && c.Excused == 0 && len(c.kinds) == 0
 			v.Unknown = v.Unknown || c.Unknown
 			if c.from.IsZero() {
 				// An hour the clocks skipped that day: nothing is in it.
