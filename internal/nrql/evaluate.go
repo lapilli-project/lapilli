@@ -113,6 +113,9 @@ func (e *Evaluator) Add(x Window) {
 		gap := start.Sub(prevEnd)
 		switch {
 		case c.Expiration > 0 && gap > c.Expiration:
+			// What came before the loss is evaluated before it, though a
+			// delay longer than the gap held it.
+			e.flush(time.Time{})
 			e.lose(prevEnd.Add(c.Expiration))
 		case c.Fill != FillNone && gap <= keep:
 			// A gap is filled as the window after it is evaluated, each of
@@ -151,11 +154,11 @@ func (e *Evaluator) Add(x Window) {
 
 // flush evaluates, in order, what is pending that a point at by lets be:
 // under event flow what is due with a window by is past the end and delay
-// of; under event timer and cadence, all of it.
+// of; under event timer and cadence, or with by zero, all of it.
 func (e *Evaluator) flush(by time.Time) {
 	n := 0
 	for _, s := range e.pending {
-		if e.c.Method == EventFlow && !s.due.Add(e.c.Delay).Before(by) {
+		if e.c.Method == EventFlow && !by.IsZero() && !s.due.Add(e.c.Delay).Before(by) {
 			break
 		}
 		n++

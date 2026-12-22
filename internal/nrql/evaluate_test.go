@@ -116,6 +116,13 @@ func TestEvaluate(t *testing.T) {
 		{"loss on a warning", func(c *Condition) {
 			c.Delay, c.Priority, c.Expiration, c.OpenOnExpiration, c.CloseOnExpiration = 0, Warning, 10*time.Minute, true, true
 		}, "hhhhhh", 60, "5-16"},
+		// A delay longer than the gap holds the windows before it: they are
+		// evaluated before the loss, not after, where they would open an
+		// incident again.
+		{"loss after windows held", func(c *Condition) {
+			c.Delay, c.Expiration, c.OpenOnExpiration, c.CloseOnExpiration = 5*time.Minute, time.Minute, true, true
+			c.Term.Duration = 2 * time.Minute
+		}, "hhh..." + strings.Repeat("l", 10), 60, "2-4 4-7! 17-!"},
 		{"loss alone", func(c *Condition) { c.Delay, c.Term, c.Expiration, c.OpenOnExpiration = 0, nil, 10*time.Minute, true }, "hhh", 60, "13-!"},
 		// The time limit closes an incident, and the evaluation starts
 		// over: still breaching, another opens after a whole duration,
