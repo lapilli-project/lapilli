@@ -50,10 +50,7 @@ func (s *Server) lookActions(ctx context.Context, l string, in lookIn) (lookOut,
 	noRecord := slices.ContainsFunc(in.lines, func(x ruleLine) bool { return x.Firings > 0 }) &&
 		!slices.ContainsFunc(in.lines, func(x ruleLine) bool { return x.Firings > x.Unjudged })
 	never, since := s.neverFired(in.t, in.silent, in.v, in.replayedFrom)
-	suggestWindow := ""
-	if rs, err := s.l.Results(ctx, "suggestions", 1); err == nil && len(rs) > 0 {
-		suggestWindow = tr(l, "backtest %s → %s", rs[0].From.In(s.cfg.Loc).Format("01-02"), rs[0].To.In(s.cfg.Loc).Format("01-02"))
-	}
+	suggestWindow, _ := s.resultsSpan(ctx, l, "suggestions")
 	actions := s.actions(l, in.lines, never, since, in.missed, in.undecided, noRecord, suggestWindow)
 	// What is already being seen to links to its task.
 	for i, a := range actions {

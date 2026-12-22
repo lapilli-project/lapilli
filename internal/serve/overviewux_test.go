@@ -283,10 +283,15 @@ func TestWeekNoRunReplayedIsNotZero(t *testing.T) {
 		if strings.Count(body, notice) != 1 {
 			t.Fatalf("the notice, once: %d", strings.Count(body, notice))
 		}
-		if strings.Index(body, notice) > strings.Index(body, `<section class="tiles`) {
-			t.Error("the notice comes after the tiles")
+		if at := strings.Index(body, notice); at < strings.Index(body, `<section class="tiles`) || at > strings.Index(body, `id="look-h"`) {
+			t.Error("the notice isn't under the status cards")
 		}
-		tiles := cutOf(body, `<section class="tiles`, "</section>")
+		// The week's tiles; the backtest's card says when it last ran.
+		tiles := cutOf(body, `<section class="tiles`, "</section>") + cutOf(body, `<div class="tier tier-rest">`, "</section>")
+		if i := strings.Index(tiles, `<div class="tile-label">Backtest</div>`); i > 0 {
+			j := strings.Index(tiles[i:], "</a>")
+			tiles = tiles[:i] + tiles[i+j:]
+		}
 		if n := strings.Count(tiles, `<div class="tile-value">–</div>`); n != strings.Count(tiles, `class="tile-value"`) || n < 6 {
 			t.Errorf("%d tiles of %d say –", n, strings.Count(tiles, `class="tile-value"`))
 		}
@@ -461,11 +466,10 @@ func TestOverviewHierarchy(t *testing.T) {
 		}
 	})
 	t.Run("tiers", func(t *testing.T) {
-		first, rest := cutOf(body, `<div class="tier tier-first">`, "</section>"), ""
-		if i := strings.Index(first, `<div class="tier tier-rest">`); i > 0 {
-			first, rest = first[:i], first[i:]
-		}
-		if n := strings.Count(first, `class="tile"`); n != 4 {
+		first, rest := cutOf(body, `<div class="tier tier-first">`, "</section>"), cutOf(body, `<div class="tier tier-rest">`, "</section>")
+		// The four main tiles as status cards, and the backtest's.
+		card := regexp.MustCompile(`<div class="tile(?: k-\w+)?">`)
+		if n := len(card.FindAllString(first, -1)); n != 5 {
 			t.Errorf("%d tiles lead", n)
 		}
 		for _, l := range []string{"Precision", "Incidents missed", "Noisy rules"} {
@@ -515,6 +519,15 @@ func TestOverviewHierarchy(t *testing.T) {
 			}
 		}
 		grouped := 0
+		// The first items are cards: one a rule, with one task control.
+		for _, c := range strings.Split(strings.SplitN(look, `<details class="rest more-fix">`, 2)[0], `<li class="fix">`)[1:] {
+			if strings.Contains(c, `class="plain fix-others"`) {
+				grouped++
+			}
+			if n := strings.Count(c, `action="/tasks"`); n > 1 {
+				t.Errorf("%d task controls on a card:\n%s", n, c)
+			}
+		}
 		for name, rows := range per {
 			if len(rows) > 1 {
 				grouped++
@@ -531,7 +544,8 @@ func TestOverviewHierarchy(t *testing.T) {
 			t.Fatalf("no rule has two things to look at in the demo:\n%s", look)
 		}
 		for _, a := range d.Actions {
-			if a.Rule != "" && per[a.Rule] != nil && !strings.Contains(look, html.EscapeString(cmpOr(a.Reason, a.Detail))) {
+			// A card's backtest says its suggestion's line in numbers.
+			if a.Rule != "" && a.Longer == nil && !strings.Contains(look, html.EscapeString(cmpOr(a.Reason, a.Detail))) {
 				t.Errorf("a line of %s is gone: %q", a.Rule, cmpOr(a.Reason, a.Detail))
 			}
 		}

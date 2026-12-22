@@ -93,19 +93,24 @@ two plain lists. */}}
 <p class="quiet menu-readonly">{{t "read-only"}}</p>{{end}}
 </div>{{end}}
 
-{{/* The sidebar's pages, in their groups: drawn twice, as the menu a narrow
-screen opens and the sidebar a wide one keeps, and shown one at a time. */}}
-{{/* In the sidebar the last group, Administration, is a disclosure, open
-when the page shown is one of its pages; the menu a narrow screen opens has
-every group open. */}}
-{{define "navlist"}}<nav class="nav-{{.Kind}}" aria-label="{{if eq .Kind "menu"}}{{t "Menu"}}{{else}}{{t "Pages"}}{{end}}">{{range .P.Nav}}
-  {{- if and (eq $.Kind "side") (eq .ID "manage")}}{{$open := false}}{{$bad := 0}}{{range .Items}}{{if eq .Page $.P.Here}}{{$open = true}}{{end}}{{if .Bad}}{{$bad = .Bad}}{{end}}{{end}}
-  <details class="nav-fold"{{if $open}} open{{end}}><summary class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}{{if $bad}} <span class="count bad" aria-hidden="true">✕</span>{{end}}</summary>
-  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul></details>
-  {{- else}}
-  <p class="nav-group" id="{{$.Kind}}-{{.ID}}">{{t .Name}}</p>
-  <ul aria-labelledby="{{$.Kind}}-{{.ID}}">{{range .Items}}<li><a href="{{.Href}}"{{if eq .Page $.P.Here}} aria-current="{{if $.P.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}</ul>{{end}}{{end}}
+{{/* The sidebar's pages: drawn twice, as the menu a narrow screen opens and
+the sidebar a wide one keeps, and shown one at a time. Three are always in
+view; the rest are in their groups, in the sidebar behind More, open when
+the page shown is among them; the menu, a list already asked for, has all
+in view. */}}
+{{define "navlist"}}<nav class="nav-{{.Kind}}" aria-label="{{if eq .Kind "menu"}}{{t "Menu"}}{{else}}{{t "Pages"}}{{end}}">
+  <ul class="nav-main">{{range .Top}}{{template "navitem" (navEntry $ .)}}{{end}}</ul>
+  {{- if eq .Kind "side"}}
+  <details class="nav-fold"{{if .Open}} open{{end}}><summary class="nav-group" id="side-more">{{t "More"}}{{with .Waiting}} <span class="count" aria-hidden="true">{{.}}</span><span class="vh">, {{t "%d waiting" .}}</span>{{end}}{{with .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .}}</span>{{end}}</summary>
+  {{- template "navgroups" .}}</details>
+  {{- else}}{{template "navgroups" .}}{{end}}
 </nav>{{end}}
+
+{{define "navgroups"}}{{$n := .}}{{range .Rest}}
+  <p class="nav-group{{if eq $n.Kind "side"}} inner{{end}}" id="{{$n.Kind}}-{{.ID}}">{{t .Name}}</p>
+  <ul aria-labelledby="{{$n.Kind}}-{{.ID}}">{{range .Items}}{{template "navitem" (navEntry $n .)}}{{end}}</ul>{{end}}{{end}}
+
+{{define "navitem"}}{{$p := .P}}{{with .I}}<li><a href="{{.Href}}"{{if eq .Page $p.Here}} aria-current="{{if $p.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
 {{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" aria-disabled="true" aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}

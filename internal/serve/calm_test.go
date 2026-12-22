@@ -116,15 +116,15 @@ func TestControlsOneShape(t *testing.T) {
 	}
 }
 
-// TestOverviewLookFirst: the board leads, what to look at is under it,
-// before the week's tiles and the charts; no link on the overview has an
+// TestOverviewLookFirst: the week's status leads, what to fix first is under
+// it, then the board, before the charts; no link on the overview has an
 // arrow after it.
 func TestOverviewLookFirst(t *testing.T) {
 	parallel(t)
 	s := pagesServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
 	board, tiles, look, charts := strings.Index(body, `class="board-card"`), strings.Index(body, `<section class="tiles`), strings.Index(body, `id="look-h"`), strings.Index(body, "Firings by week")
-	if board < 0 || look < board || tiles < look || charts < tiles {
+	if tiles < 0 || look < tiles || board < look || charts < board {
 		t.Errorf("the board at %d, what to look at at %d, the tiles at %d, the charts at %d", board, look, tiles, charts)
 	}
 	if regexp.MustCompile(`→\s*(</span>\s*)?</a>`).MatchString(body) {
@@ -379,7 +379,9 @@ func TestLookSaysWhatToCheck(t *testing.T) {
 			t.Fatalf("incident: %d %s", code, body)
 		}
 	}
-	line := regexp.MustCompile(`(?s)<th scope="row" class="look-what">(.*?)</tr>`)
+	// A row of the table, or what a card says: its change and its lines.
+	line := regexp.MustCompile(`(?s)(?:<th scope="row" class="look-what">|<p class="fix-change">|<div class="fix-body">)(.*?)(?:</tr>|</p>|<div class="fix-do">)`)
+	sign := regexp.MustCompile(`<span aria-hidden="true">[^<]*</span>`)
 	tags := regexp.MustCompile(`<[^>]*>`)
 	for name, s := range map[string]*Server{"first use": first, "a spare rule": spare} {
 		for _, n := range names {
@@ -397,7 +399,7 @@ func TestLookSaysWhatToCheck(t *testing.T) {
 			}
 			for _, m := range ms {
 				// The words read, not a link's query.
-				if words := tags.ReplaceAllString(m[1], ""); strings.ContainsAny(words, "?？¿") {
+				if words := tags.ReplaceAllString(sign.ReplaceAllString(m[1], ""), ""); strings.ContainsAny(words, "?？¿") {
 					t.Errorf("%s, %s: asks: %s", name, n.Code, words)
 				}
 			}

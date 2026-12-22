@@ -397,6 +397,9 @@ type ruleLine struct {
 	// KeepSuggestion is the keep_firing_for the last digest would suggest,
 	// beside Suggestion, the longer for: a rule may have both.
 	KeepSuggestion string
+	// Longer and Held are the two as the digest worked them out, for the
+	// cards that draw them.
+	Longer, Held *verdict.Suggestion `json:"-"`
 	// Source is where a rule's firings were recorded before they were
 	// copied in: one not replayed.
 	Source string
@@ -800,11 +803,11 @@ func (s *Server) workCredit(ctx context.Context, t *tallies, n int) (map[string]
 // first, and the rules that never fired.
 func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]ruleLine, []string, error) {
 	reader := l // l is each rule's line below
-	sugg, err := s.suggestions(ctx, l, t)
+	sugg, err := s.suggestions(ctx, t)
 	if err != nil {
 		return nil, nil, err
 	}
-	keeps, err := s.keepSuggestions(ctx, l, t)
+	keeps, err := s.keepSuggestions(ctx, t)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -957,8 +960,12 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 			l.Streak++
 		}
 		l.Spark = s.sparkOf(reader, t, id)
-		l.Suggestion = sugg[l.Name]
-		l.KeepSuggestion = keeps[l.Name]
+		if x, ok := sugg[l.Name]; ok {
+			l.Suggestion, l.Longer = suggestText(reader, x), &x
+		}
+		if x, ok := keeps[l.Name]; ok {
+			l.KeepSuggestion, l.Held = keepText(reader, x), &x
+		}
 		if u, ok := unrec[l.Name]; ok && l.Unjudged > 0 {
 			l.Unrecord = unrecordedViewOf(u, unrecWeek)
 		}
@@ -1031,31 +1038,43 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 
 // suggestions are the latest week's, by rule, while that week's record is
 // kept as t's weeks are judged (suggestionsIn).
-func (s *Server) suggestions(ctx context.Context, l string, t *tallies) (map[string]string, error) {
-	ss, err := s.suggestionsIn(ctx, t)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, x := range ss {
-		out[x.Rule] = tr(l, `"for" %s → %s: fired %d → %d, still catching %d`, verdict.Duration(x.For), verdict.Duration(x.NewFor),
-			x.Before.Firings, x.After.Firings, x.Incidents)
-	}
-	return out, nil
+func (s *Server) suggestions(ctx context.Context, t *tallies) (map[string]verdict.Suggestion, error) {
+	return byRuleOf(s.suggestionsIn(ctx, t))
 }
 
 // keepSuggestions are suggestions of the keep_firing_fors.
-func (s *Server) keepSuggestions(ctx context.Context, l string, t *tallies) (map[string]string, error) {
-	ss, err := s.keepSuggestionsIn(ctx, t)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
+func (s *Server) keepSuggestions(ctx context.Context, t *tallies) (map[string]verdict.Suggestion, error) {
+	return byRuleOf(s.keepSuggestionsIn(ctx, t))
+}
+
+func byRuleOf(ss []verdict.Suggestion, err error) (map[string]verdict.Suggestion, error) {
+	out := map[string]verdict.Suggestion{}
 	for _, x := range ss {
-		out[x.Rule] = tr(l, "keep_firing_for %s → %s: fired %d → %d, still catching %d", verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor),
-			x.Before.Firings, x.After.Firings, x.Incidents)
+		out[x.Rule] = x
 	}
-	return out, nil
+	return out, err
+}
+
+// suggestText is a suggestion of a longer "for" in a line. With no incident
+// caught, "still catching 0" would read as a promise: what it would miss
+// isn't known.
+func suggestText(l string, x verdict.Suggestion) string {
+	if x.Incidents == 0 {
+		return tr(l, `"for" %s → %s: fired %d → %d; it caught no incident then, so what this would miss isn't known`,
+			verdict.Duration(x.For), verdict.Duration(x.NewFor), x.Before.Firings, x.After.Firings)
+	}
+	return tr(l, `"for" %s → %s: fired %d → %d, still catching %d`, verdict.Duration(x.For), verdict.Duration(x.NewFor),
+		x.Before.Firings, x.After.Firings, x.Incidents)
+}
+
+// keepText is suggestText of a keep_firing_for.
+func keepText(l string, x verdict.Suggestion) string {
+	if x.Incidents == 0 {
+		return tr(l, "keep_firing_for %s → %s: fired %d → %d; it caught no incident then, so what this would miss isn't known",
+			verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor), x.Before.Firings, x.After.Firings)
+	}
+	return tr(l, "keep_firing_for %s → %s: fired %d → %d, still catching %d", verdict.Duration(x.KeepFiringFor), verdict.Duration(x.NewKeepFiringFor),
+		x.Before.Firings, x.After.Firings, x.Incidents)
 }
 
 type rulesView struct {
@@ -1484,6 +1503,9 @@ type ruleView struct {
 	Still   []stillRow    `json:"-"`
 	StillOf int           `json:"-"`
 	LongFor time.Duration `json:"-"`
+	// Fix is its first card, What to do first, when it has a backtest and
+	// no unrecorded firings to see to first.
+	Fix *fixCard `json:"-"`
 	// WindowFor is the link that adds a quiet window for the rule, with
 	// its name, team and labels in the form.
 	WindowFor string
@@ -1978,6 +2000,9 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	}
 	s.ruleHeader(&v, sev)
 	if err := s.glance(ctx, &v, t, vs, own); err != nil {
+		return ruleView{}, err
+	}
+	if err := s.ruleFix(ctx, lang(r), &v); err != nil {
 		return ruleView{}, err
 	}
 	v.Little = littleRooms(lang(r), v.Rooms)
@@ -4031,15 +4056,8 @@ var funcs = template.FuncMap{
 	// actionable is a rule's share of useful firings, as precision is shown.
 	"actionable": actionableText,
 	// navOf is the sidebar of a page, as the menu or the sidebar draws it.
-	"navOf": func(p page, kind string) struct {
-		P    page
-		Kind string
-	} {
-		return struct {
-			P    page
-			Kind string
-		}{p, kind}
-	},
+	"navOf":      func(p page, kind string) navView { return navView{p, kind} },
+	"navEntry":   func(n navView, i navItem) navEntry { return navEntry{n.P, i} },
 	"mainAction": mainAction,
 	// withHref is a main action that goes to href, where it has a link.
 	"withHref": func(a pageAction, href string) pageAction {
@@ -4048,7 +4066,10 @@ var funcs = template.FuncMap{
 		}
 		return a
 	},
-	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a} },
+	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a, "text-button"} },
+	"ctlAs":       func(p page, a *action, class string) lookCtl { return lookCtl{p, *a, class} },
+	"drawFix":     drawFix,
+	"drawRuleFix": drawRuleFix,
 	"wbr":         wbr,
 	"dated":       dated,
 	"ruleActions": ruleActions,

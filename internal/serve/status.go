@@ -1,0 +1,216 @@
+package serve
+
+import (
+	"strings"
+
+	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/verdict"
+)
+
+// The overview's first block (docs/design/fix-first.md, "Status cards"): a
+// sentence, and a card for each of the last whole week's main tiles and one
+// for the backtest's own health. What Lapilli can't judge is never green.
+
+// The states a card is in; "" has none, and isn't counted.
+const (
+	stateOK      = "ok"
+	stateWarn    = "warn"
+	stateBad     = "bad"
+	stateUnknown = "unknown"
+)
+
+// statusCard is a tile with its state, said in a word with its sign.
+type statusCard struct {
+	Tile        tile
+	State, Sign string
+	Word        string
+	// Line is what the card adds under the tile's own.
+	Line string
+}
+
+type weekStatus struct {
+	State, Sign, Say string
+	Cards            []statusCard
+}
+
+// missedState is of the incidents missed: bad with one in the week or in
+// the board's seven days; with no record, or a week not all backtested,
+// not known; warn when only noisy rules caught one.
+func missedState(w *weekView, board int) string {
+	switch {
+	case w.Missed > 0 || board > 0:
+		return stateBad
+	case w.NoRecord || !w.Kept || w.NotReplayed || w.Unreplayed > 0:
+		return stateUnknown
+	case w.NoisyOnly > 0:
+		return stateWarn
+	}
+	return stateOK
+}
+
+// precisionState is of the week's precision against the noisy line.
+func precisionState(w *weekView, noisy float64) string {
+	p, ok := w.precision()
+	switch {
+	case !ok:
+		return stateUnknown
+	case p < noisy:
+		return stateWarn
+	}
+	return stateOK
+}
+
+// countState is of a count that is fine at none; known says it is one.
+func countState(n int, known bool) string {
+	switch {
+	case !known:
+		return stateUnknown
+	case n > 0:
+		return stateWarn
+	}
+	return stateOK
+}
+
+// backtestHealth is what the runs that backtest the rules say of themselves.
+type backtestHealth struct {
+	Run        *ledger.Run
+	Failed, Of int
+	Behind     bool
+	// None says backtesting was tried and no rule has been.
+	None bool
+}
+
+func (h backtestHealth) state() string {
+	switch {
+	case h.Run == nil:
+		return stateUnknown
+	case h.Run.Kind == "held":
+		return stateWarn
+	case h.Of > 0 && h.Failed >= h.Of || h.Run.Error != "" || h.None:
+		return stateBad
+	case h.Failed > 0 || h.Behind:
+		return stateWarn
+	}
+	return stateOK
+}
+
+var stateSigns = map[string]string{stateOK: "✓", stateWarn: "⚠\uFE0E", stateBad: "✕", stateUnknown: "?"}
+
+// stateWord is a state in a word; bad says what is, by the card.
+func stateWord(l, state, bad string) string {
+	switch state {
+	case stateOK:
+		return tr(l, "Fine")
+	case stateWarn:
+		return tr(l, "To look at")
+	case stateBad:
+		return tr(l, bad)
+	case stateUnknown:
+		return tr(l, "Not known")
+	}
+	return ""
+}
+
+// statusSay is the sentence over the cards: what is bad; else how many to
+// look at; else that not all is known; else that all is well.
+func statusSay(l string, cards []statusCard, bad []string) (string, string) {
+	warn, unknown, of := 0, 0, 0
+	for _, c := range cards {
+		switch c.State {
+		case "":
+			continue
+		case stateWarn:
+			warn++
+		case stateUnknown:
+			unknown++
+		}
+		of++
+	}
+	switch {
+	case len(bad) > 0:
+		return strings.Join(bad, " · "), stateBad
+	case warn > 0:
+		return tr(l, "%d of %d to look at", warn, of), stateWarn
+	case unknown > 0:
+		return tr(l, "Not all is known"), stateUnknown
+	}
+	return tr(l, "All is well"), stateOK
+}
+
+// statusOf is the first block, from the dashboard so far and the last whole
+// week. none says backtesting was tried and no rule has been.
+func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Options, none bool) weekStatus {
+	// The board's incidents missed, and those of them not of the week.
+	board, other := 0, 0
+	if v.Board != nil {
+		week := ledger.Week(s.l.Day(last.Start))
+		for _, at := range v.Board.MissedAt {
+			board++
+			if ledger.Week(s.l.Day(at)) != week {
+				other++
+			}
+		}
+	}
+	var out weekStatus
+	var bad []string
+	for _, t := range v.TilesFirst {
+		c := statusCard{Tile: t}
+		switch t.key {
+		case "Incidents missed":
+			c.State = missedState(last, board)
+			switch {
+			case last.Missed > 0:
+				bad = append(bad, trCount(l, last.Missed, 0, "1 incident missed", "%d incidents missed", last.Missed))
+			case board > 0:
+				bad = append(bad, trCount(l, board, 0, "1 incident missed in the last 7 days", "%d incidents missed in the last 7 days", board))
+			}
+			if other > 0 {
+				c.Line = trCount(l, other, 0, "1 in the last 7 days", "%d in the last 7 days", other)
+			}
+		case "Precision":
+			c.State = precisionState(last, noisyAt(o).Precision)
+		case "Noisy rules":
+			c.State = countState(last.Noisy, !last.NotReplayed && !last.NoRecord)
+		case "Woken for nothing":
+			c.State = countState(last.Asleep, !last.NotReplayed && !last.Uncounted && (last.Kept || last.Asleep == 0))
+		}
+		out.Cards = append(out.Cards, c)
+	}
+	h := backtestHealth{Run: v.Run, Failed: v.ReplayFailed, Of: v.ReplayOf, Behind: v.Backlog, None: none}
+	c := statusCard{State: h.state(), Tile: tile{Label: tr(l, "Backtest"), Value: "–", Of: tr(l, "no run yet"), Href: "/runs", More: "Run history", key: "Backtest"}}
+	if r := v.Run; r != nil {
+		c.Tile.Value = r.Finished.In(s.cfg.Loc).Format("01-02 15:04")
+		switch {
+		case h.Run.Kind == "held":
+			c.Tile.Of = tr(l, "the last run waits")
+		case h.Of > 0 && h.Failed >= h.Of || h.None:
+			c.Tile.Of = tr(l, "no rule backtested")
+		case r.Error != "":
+			c.Tile.Of = tr(l, "the last run failed")
+		case h.Failed > 0:
+			c.Tile.Of = tr(l, "%d of %d rules couldn't be backtested", h.Failed, h.Of)
+		case h.Behind:
+			c.Tile.Of = tr(l, "firings are read up to %s", v.Cursor.In(s.cfg.Loc).Format("01-02 15:04"))
+		default:
+			c.Tile.Of = tr(l, "the last run read every rule")
+		}
+	}
+	if c.State == stateBad {
+		bad = append(bad, tr(l, "The backtest failed"))
+	}
+	out.Cards = append(out.Cards, c)
+	for i := range out.Cards {
+		c := &out.Cards[i]
+		if c.State == "" {
+			continue
+		}
+		word := "Failed"
+		if c.Tile.key == "Incidents missed" {
+			word = "Missed"
+		}
+		c.Sign, c.Word = stateSigns[c.State], stateWord(l, c.State, word)
+	}
+	out.Say, out.State = statusSay(l, out.Cards, bad)
+	out.Sign = stateSigns[out.State]
+	return out
+}

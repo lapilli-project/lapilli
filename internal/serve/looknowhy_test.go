@@ -67,7 +67,7 @@ func TestActionDisabledPointsAtItsReasonShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body := getAs(t, s.Handler(), "/?team=", "sam@example.com")
-	i := strings.Index(body, "What to look at")
+	i := strings.Index(body, `id="look-h"`)
 	j := strings.Index(body[i:], "</section>")
 	look := body[i : i+j]
 	for _, id := range idsDescribing(look) {

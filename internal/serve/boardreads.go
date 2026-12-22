@@ -589,7 +589,7 @@ func (s *Server) sayRead(l string, f readFound, k int, near []ledger.Incident, s
 				r.Backtest = trBDI(l, "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.",
 					best.Rule, verdict.Duration(best.KeepFiringFor), verdict.Duration(best.NewKeepFiringFor), best.Before.Firings, best.After.Firings, best.Incidents)
 			} else {
-				r.Backtest = trBDI(l, "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.",
+				r.Backtest = trBDI(l, "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d; it caught no incident then, so what this would miss isn't known.",
 					best.Rule, verdict.Duration(best.KeepFiringFor), verdict.Duration(best.NewKeepFiringFor), best.Before.Firings, best.After.Firings)
 			}
 			return r
@@ -600,7 +600,7 @@ func (s *Server) sayRead(l string, f readFound, k int, near []ledger.Incident, s
 			r.Backtest = trBDI(l, "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.",
 				best.Rule, verdict.Duration(best.For), verdict.Duration(best.NewFor), best.Before.Firings, best.After.Firings, best.Incidents)
 		} else {
-			r.Backtest = trBDI(l, "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d.",
+			r.Backtest = trBDI(l, "Last week's backtest: %[1]s with for %[2]s → %[3]s fired %[4]d → %[5]d; it caught no incident then, so what this would miss isn't known.",
 				best.Rule, verdict.Duration(best.For), verdict.Duration(best.NewFor), best.Before.Firings, best.After.Firings)
 		}
 	}

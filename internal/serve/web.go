@@ -1156,7 +1156,7 @@ func (s *Server) page(r *http.Request, name string, v any) page {
 	q := r.URL.Query()
 	p.Add = q.Get("add") == "1" || name == "tasks" && q.Get("title") != "" || name == "windows" && q.Get("for_rule") != ""
 	p.Here, p.HereName = navPage(name)
-	p.Nav, p.Crumb, p.Bar = s.nav(r, p), crumbsOf[name], barOf(name, r, p.Ctx)
+	p.Nav, p.Crumb, p.Bar = s.nav(r, p), crumbFor(name), barOf(name, r, p.Ctx)
 	s.weekBar(&p.Bar, name, r, p.Ctx)
 	back := unsaid(r.URL)
 	if len(r.URL.RawQuery) > maxQuery {
@@ -1460,7 +1460,7 @@ func (s *Server) oops(w http.ResponseWriter, r *http.Request, err error) {
 	if a, ok := absentOf(r, err); ok && code == http.StatusNotFound {
 		v.Heading, v.Err = tr(p.Lang, "Not found"), tr(p.Lang, a.msg, a.arg)
 		v.Links = append(v.Links, a.links...)
-		c := crumbsOf[a.list]
+		c := crumbFor(a.list)
 		p.Crumb, p.Short = crumbOf{Group: c.Group, Name: c.Name, Href: c.Href, Item: true}, v.Heading
 	}
 	p.View = v

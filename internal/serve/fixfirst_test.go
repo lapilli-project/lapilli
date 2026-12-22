@@ -1,0 +1,210 @@
+package serve
+
+import (
+	"bytes"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/verdict"
+)
+
+// The overview says first whether all is well, then what to fix first
+// (docs/design/fix-first.md).
+
+func TestStatusStates(t *testing.T) {
+	// Judged, all caught, nothing noisy.
+	fine := weekView{Kept: true}
+	with := func(f func(*weekView)) *weekView {
+		w := fine
+		w.Start = now
+		f(&w)
+		return &w
+	}
+	for _, c := range []struct {
+		name  string
+		w     *weekView
+		board int
+		want  string
+	}{
+		{"none missed", with(func(*weekView) {}), 0, stateOK},
+		{"only noisy rules caught one", with(func(w *weekView) { w.NoisyOnly = 1 }), 0, stateWarn},
+		{"one missed in the week", with(func(w *weekView) { w.Missed = 1 }), 0, stateBad},
+		{"one missed in the board's days", with(func(*weekView) {}), 1, stateBad},
+		{"missed, and no record", with(func(w *weekView) { w.Missed, w.NoRecord = 1, true }), 0, stateBad},
+		{"no record", with(func(w *weekView) { w.NoRecord = true }), 0, stateUnknown},
+		{"not backtested", with(func(w *weekView) { w.NotReplayed = true }), 0, stateUnknown},
+		{"some not backtested", with(func(w *weekView) { w.Unreplayed = 1 }), 0, stateUnknown},
+		{"no record kept", with(func(w *weekView) { w.Kept = false }), 0, stateUnknown},
+	} {
+		if got := missedState(c.w, c.board); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	for n, want := range map[int]string{0: stateOK, 2: stateWarn} {
+		if got := countState(n, true); got != want {
+			t.Errorf("count %d: %q", n, got)
+		}
+		if got := countState(n, false); got != stateUnknown {
+			t.Errorf("unknown count %d: %q", n, got)
+		}
+	}
+	if got := precisionState(&weekView{}, 0.5); got != stateUnknown {
+		t.Errorf("no precision: %q", got)
+	}
+	run := &ledger.Run{}
+	for _, c := range []struct {
+		name string
+		h    backtestHealth
+		want string
+	}{
+		{"no run", backtestHealth{}, stateUnknown},
+		{"read every rule", backtestHealth{Run: run, Of: 4}, stateOK},
+		{"some not", backtestHealth{Run: run, Failed: 1, Of: 4}, stateWarn},
+		{"behind", backtestHealth{Run: run, Behind: true}, stateWarn},
+		{"held", backtestHealth{Run: &ledger.Run{Kind: "held"}}, stateWarn},
+		{"all failed", backtestHealth{Run: run, Failed: 4, Of: 4}, stateBad},
+		{"failed run", backtestHealth{Run: &ledger.Run{Error: "boom"}}, stateBad},
+		{"none backtested", backtestHealth{Run: run, None: true}, stateBad},
+	} {
+		if got := c.h.state(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	cards := func(states ...string) []statusCard {
+		var out []statusCard
+		for _, x := range states {
+			out = append(out, statusCard{State: x})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		cards      []statusCard
+		bad        []string
+		say, state string
+	}{
+		{cards(stateOK, stateOK, stateOK, stateOK, stateOK), nil, "All is well", stateOK},
+		// Time to catch has no state, and isn't counted.
+		{cards(stateOK, stateWarn, stateOK, "", stateWarn), nil, "2 of 4 to look at", stateWarn},
+		{cards(stateOK, stateUnknown, stateOK), nil, "Not all is known", stateUnknown},
+		{cards(stateUnknown, stateWarn), nil, "1 of 2 to look at", stateWarn},
+		{cards(stateBad, stateWarn), []string{"1 incident missed"}, "1 incident missed", stateBad},
+	} {
+		if say, state := statusSay("en", c.cards, c.bad); say != c.say || state != c.state {
+			t.Errorf("%v: %q %q, want %q %q", c.cards, say, state, c.say, c.state)
+		}
+	}
+}
+
+// Whatever the week's tiles say, the sentence doesn't say all is well over a
+// board's missed incident, a failed or late run, or no record.
+func TestNotAllIsWell(t *testing.T) {
+	s := demoServer(t)
+	good := weekView{Kept: true, Start: now.AddDate(0, 0, -7)}
+	tiles := []tile{{key: "Incidents missed"}, {key: "Noisy rules"}}
+	say := func(w weekView, v dashboard) string {
+		v.TilesFirst = tiles
+		return s.statusOf("en", &v, &w, verdict.Options{}, false).Say
+	}
+	ran := &ledger.Run{Finished: now}
+	if got := say(good, dashboard{Run: ran}); got != "All is well" {
+		t.Fatalf("the good week: %q", got)
+	}
+	noRecord := good
+	noRecord.NoRecord = true
+	for name, got := range map[string]string{
+		"missed on the board": say(good, dashboard{Run: ran, Board: &boardView{MissedAt: []time.Time{now}}}),
+		"failed run":          say(good, dashboard{Run: &ledger.Run{Finished: now, Error: "boom"}}),
+		"behind":              say(good, dashboard{Run: ran, Backlog: true}),
+		"no run":              say(good, dashboard{}),
+		"no record":           say(noRecord, dashboard{Run: ran}),
+	} {
+		if got == "All is well" {
+			t.Errorf("%s: said all is well", name)
+		}
+	}
+}
+
+func card(t *testing.T, d fixDraw) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := pagesIn["en"].ExecuteTemplate(&b, "fixcard", d); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func TestFixCardOfASuggestion(t *testing.T) {
+	sugg := func(incidents int, later time.Duration, before, after int) *verdict.Suggestion {
+		x := &verdict.Suggestion{Rule: "CheckoutSlow", For: time.Minute, NewFor: 10 * time.Minute, Incidents: incidents, Later: later}
+		x.Before.Firings, x.After.Firings = before, after
+		return x
+	}
+	of := func(x *verdict.Suggestion) fixCard {
+		return fixCardOf(lookItem{Lines: []action{{Rule: "CheckoutSlow", Kind: "tune", Longer: x}}}, nil, "backtest 10-26 → 11-02")
+	}
+	// Caught and kept, later.
+	h := card(t, fixDraw{C: of(sugg(2, 28*time.Minute, 41, 9))})
+	for _, x := range []string{"Raise for: 1m → 10m", "still catches the 2 incidents it caught", "up to 28m later", "backtest 10-26 → 11-02", `class="pick-all">for: 10m<`} {
+		if !strings.Contains(h, x) {
+			t.Errorf("lacks %q:\n%s", x, h)
+		}
+	}
+	if n, gone := strings.Count(h, "<i class="), strings.Count(h, `<i class="gone `); n != 41 || gone != 32 {
+		t.Errorf("%d stones, %d gone", n, gone)
+	}
+	// No incident caught: what it would miss isn't known, and it isn't
+	// "still catching 0".
+	h = card(t, fixDraw{C: of(sugg(0, 0, 4, 1))})
+	if !strings.Contains(h, "it caught no incident then, so what this would miss isn&#39;t known") || strings.Contains(h, "still catches") || !strings.Contains(h, "k-unknown") {
+		t.Errorf("no incident:\n%s", h)
+	}
+	// Past sixty firings, a stone is several.
+	c := of(sugg(1, 0, 150, 40))
+	if h = card(t, fixDraw{C: c}); c.Per != 3 || len(c.Stones) != 50 || !strings.Contains(h, "Each stone is 3 firings.") || strings.Contains(h, "later</p>") {
+		t.Errorf("per %d, %d stones:\n%s", c.Per, len(c.Stones), h)
+	}
+	// A reader who may propose none is told why on the first card; a
+	// proposal already open turns the button off, with its link.
+	c = of(sugg(1, 0, 4, 1))
+	c.FirstPropose = true
+	ro := page{}
+	ro.Status.ReadOnly = true
+	if h = card(t, fixDraw{P: ro, C: c}); !strings.Contains(h, "fix-propose-why") || strings.Contains(h, `action="/proposals"`) || !strings.Contains(h, "disabled") {
+		t.Errorf("read-only:\n%s", h)
+	}
+	c.Waiting, c.FirstWaiting = 7, true
+	if h = card(t, fixDraw{C: c}); !strings.Contains(h, "one at a time") || !strings.Contains(h, `/proposals/7`) || strings.Contains(h, `action="/proposals"`) {
+		t.Errorf("waiting:\n%s", h)
+	}
+}
+
+// The parts the overview's links land on are there, and the menu keeps
+// three pages in view with the rest behind More, open when the page shown is
+// among them.
+func TestFixFirstPageAndMenu(t *testing.T) {
+	s := demoServer(t)
+	_, body, _ := get(t, s.Handler(), "/")
+	for _, x := range []string{`id="week"`, `id="heat-h"`, `id="trend"`, `id="by-week"`, `id="look-h"`, `class="say k-`} {
+		if !strings.Contains(body, x) {
+			t.Errorf("lacks %s", x)
+		}
+	}
+	main := regexp.MustCompile(`(?s)<ul class="nav-main">(.*?)</ul>`)
+	for _, path := range []string{"/", "/rules", "/incidents", "/tasks"} {
+		_, body, _ := get(t, s.Handler(), path)
+		for _, m := range main.FindAllStringSubmatch(body, -1) {
+			if got := regexp.MustCompile(`href="([^"?]*)`).FindAllStringSubmatch(m[1], -1); len(got) != 3 || got[0][1] != "/" || got[1][1] != "/rules" || got[2][1] != "/incidents" {
+				t.Errorf("%s: in view %v", path, got)
+			}
+		}
+		if open := strings.Contains(body, `<details class="nav-fold" open>`); open != (path == "/tasks") {
+			t.Errorf("%s: More open %v", path, open)
+		}
+		if strings.Count(body, `<ul class="nav-main">`) != 2 || strings.Count(body, `<details class="nav-fold"`) != 1 {
+			t.Errorf("%s: the menu and sidebar", path)
+		}
+	}
+}

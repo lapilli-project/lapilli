@@ -215,8 +215,9 @@ func TestPointerOnlyLinksRise(t *testing.T) {
 			continue
 		}
 		cards++
-		if nodeAttr(n, "class") != "" {
-			t.Errorf("a number card has a class: %q", nodeAttr(n, "class"))
+		// Its state's colour is the one class it may have.
+		if c := nodeAttr(n, "class"); c != "" && c != "k-ok" && c != "k-warn" && c != "k-unknown" {
+			t.Errorf("a number card has a class: %q", c)
 		}
 		for _, k := range allNodes(n) {
 			if k.DataAtom == atom.A && strings.Contains(nodeAttr(k, "class"), "more") {

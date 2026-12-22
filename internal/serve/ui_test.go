@@ -490,7 +490,7 @@ func TestSidebar(t *testing.T) {
 				items = append(items, nodeAttr(n, "href"))
 			}
 			switch {
-			case nodeAttr(n, "class") == "nav-group" && strings.HasPrefix(nodeAttr(n, "id"), "side-"):
+			case nodeAttr(n, "class") == "nav-group inner" && strings.HasPrefix(nodeAttr(n, "id"), "side-"):
 				groups = append(groups, nodeText(n))
 			case n.DataAtom == atom.Li && nodeWithin(n, atom.Ol):
 				crumbs = append(crumbs, nodeText(n))
@@ -501,8 +501,8 @@ func TestSidebar(t *testing.T) {
 		if !slices.Equal(groups, []string{"Monitoring", "Improve", "Administration"}) {
 			t.Errorf("%q: groups %q", who, groups)
 		}
-		// The pages, in their groups, in order; a group's name is no link.
-		want := []string{"/", "/goals", "/rules", "/incidents", "/firings",
+		// The three in view, then the rest in their groups, in order; a group's name is no link.
+		want := []string{"/", "/rules", "/incidents", "/goals", "/firings",
 			"/tasks", "/proposals", "/outcomes", "/windows", "/marked",
 			"/manage", "/teams", "/roles", "/sources", "/runs", "/reports", "/activity", "/settings", "/orphans"}
 		if !roles {
@@ -519,7 +519,7 @@ func TestSidebar(t *testing.T) {
 		if strings.Contains(body, `<nav class="side-lang"`) || strings.Contains(body, `<details class="sub" open>`) == (who != "") {
 			t.Errorf("%q: the languages are misplaced", who)
 		}
-		if !slices.Equal(crumbs, []string{"Monitoring", "Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {
+		if !slices.Equal(crumbs, []string{"Rules", "Errors"}) || !strings.Contains(body, `<span aria-current="page"><bdi>Errors</bdi></span>`) {
 			t.Errorf("%q: breadcrumb %q", who, crumbs)
 		}
 		if !slices.Equal(current, []string{"Rules true"}) {

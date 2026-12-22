@@ -144,17 +144,18 @@ func TestRuleLineHasBothSuggestions(t *testing.T) {
 			l = &ls[i]
 		}
 	}
-	if l == nil || l.KeepSuggestion != "keep_firing_for 0s → 10m: fired 24 → 1, still catching 0" || l.Suggestion == "" || strings.Contains(l.Suggestion, "keep_firing_for") {
+	if l == nil || l.KeepSuggestion != "keep_firing_for 0s → 10m: fired 24 → 1; it caught no incident then, so what this would miss isn't known" || l.Suggestion == "" || strings.Contains(l.Suggestion, "keep_firing_for") {
 		t.Fatalf("the rule's line: %+v", l)
 	}
 	body := httptestGet(s, "/rules", "en")
-	if !strings.Contains(body, "keep_firing_for 0s → 10m: fired 24 → 1, still catching 0") || !strings.Contains(body, `&#34;for&#34; 2m →`) {
+	if !strings.Contains(body, "keep_firing_for 0s → 10m: fired 24 → 1; it caught no incident then, so what this would miss isn&#39;t known") || !strings.Contains(body, `&#34;for&#34; 2m →`) {
 		t.Errorf("the rules page:\n%s", body)
 	}
-	if !strings.Contains(httptestGet(s, "/rules/Errors", "en"), "keep_firing_for 0s → 10m: fired 24 → 1, still catching 0") {
+	// The rule's first card has a longer "for" too: the keep is said under it.
+	if !strings.Contains(httptestGet(s, "/rules/Errors", "en"), "keep_firing_for 0s → 10m: fired 24 → 1; it caught no incident then, so what this would miss isn&#39;t known") {
 		t.Errorf("the rule's page has no keep_firing_for")
 	}
-	if ko := httptestGet(s, "/rules", "ko"); !strings.Contains(ko, "keep_firing_for를 0s → 10m로 두면: 알림 24 → 1, 탐지하던 0건은 그대로") {
+	if ko := httptestGet(s, "/rules", "ko"); !strings.Contains(ko, "keep_firing_for를 0s → 10m로 두면: 알림 24 → 1, 이 기간에 탐지한 인시던트가 없어, 놓칠 위험은 알 수 없어요") {
 		t.Errorf("the rules page in Korean:\n%s", ko)
 	}
 
@@ -164,7 +165,7 @@ func TestRuleLineHasBothSuggestions(t *testing.T) {
 	look := connect(t, srv.URL, "viewer@example.com")
 	var rs rulesOut
 	if failed, text := call(t, look, "rules", nil, &rs); failed || len(rs.Rules) != 1 ||
-		rs.Rules[0].KeepSuggestion != "keep_firing_for 0s → 10m: fired 24 → 1, still catching 0" || !strings.Contains(rs.Rules[0].Suggestion, `"for" 2m →`) {
+		rs.Rules[0].KeepSuggestion != "keep_firing_for 0s → 10m: fired 24 → 1; it caught no incident then, so what this would miss isn't known" || !strings.Contains(rs.Rules[0].Suggestion, `"for" 2m →`) {
 		t.Errorf("rules: %s %+v", text, rs.Rules)
 	}
 	// With no longer "for" for it, its page says the keep alone.
@@ -172,7 +173,7 @@ func TestRuleLineHasBothSuggestions(t *testing.T) {
 		[]verdict.Suggestion{}); err != nil {
 		t.Fatal(err)
 	}
-	if p := httptestGet(s, "/rules/Errors", "en"); !strings.Contains(p, "What to do first") || !strings.Contains(p, "keep_firing_for 0s → 10m: fired 24 → 1, still catching 0") {
+	if p := httptestGet(s, "/rules/Errors", "en"); !strings.Contains(p, "What to do first") || !strings.Contains(p, "Set keep_firing_for: 10m") || !strings.Contains(p, "it caught no incident then, so what this would miss isn&#39;t known") {
 		t.Errorf("the page of a rule with only a keep: no keep first")
 	}
 }
@@ -221,7 +222,7 @@ func TestReadRunSaysTheKeepBacktest(t *testing.T) {
 		t.Errorf("a run not mostly refired, with only a keep: %q", got)
 	}
 	keep[0].Incidents = 0
-	if got := say("en", run(true), longer, keep); got != "Last week's backtest: Loop with keep_firing_for 0s → 30m fired 17 → 2." {
+	if got := say("en", run(true), longer, keep); got != "Last week's backtest: Loop with keep_firing_for 0s → 30m fired 17 → 2; it caught no incident then, so what this would miss isn't known." {
 		t.Errorf("no incidents: %q", got)
 	}
 	keep[0].Incidents = 1

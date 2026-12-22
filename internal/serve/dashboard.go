@@ -348,6 +348,10 @@ type action struct {
 	May               bool
 	Why, WhyOf, WhyID string
 	Said              bool
+	// Longer is the backtest of a suggestion's line; Count, the firings
+	// its reason counts, which a card draws as stones.
+	Longer *verdict.Suggestion `json:"-"`
+	Count  int                 `json:"-"`
 }
 
 // TaskOff is, when the reader may make none of the tasks What to look at
@@ -437,6 +441,12 @@ type dashboard struct {
 	failedNames            map[string]bool
 	Items                  []lookItem
 	ItemsRest              []lookItem
+	// Status is whether all is well, of the last whole week; Fixes, the
+	// first items as the cards of What to fix first; After, the latest
+	// changes to rules that were measured (docs/design/fix-first.md).
+	Status weekStatus    `json:"-"`
+	Fixes  []fixCard     `json:"-"`
+	After  []afterChange `json:"-"`
 	// ByNothing says some rule entry judges its rules by nothing: the
 	// stones' legend says those not judged may be so for that.
 	ByNothing bool
@@ -867,6 +877,17 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Outcomes, v.OutcomesAll = outcomeLines(l, out), team != nil
+	v.After = s.afterChanges(l, o, team, out)
+	span, err := s.resultsSpan(ctx, l, "suggestions")
+	if err != nil {
+		return nil, err
+	}
+	waits, err := s.unfinished(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v.Fixes = fixCards(l, v.Items, lines, span, waits)
+	v.Status = s.statusOf(l, &v, last, t.o, replayedFrom.IsZero() && tried)
 	if v.MovedVerdicts, err = s.movedCount(r); err != nil {
 		return nil, err
 	}
@@ -1459,7 +1480,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 			d = tr(l, "%d went well past its bound, not a flicker at its edge: if they mattered, write them down. A longer for would hide them.", u.Clear)
 		}
 		out = append(out, action{Text: trCount(l, u.Firings, 1, "%s fired once with no incident written down", "%s fired %d times with no incident written down", u.Rule, u.Firings), Detail: d, Href: path(u.Rule),
-			Kind: "tune", Rule: u.Rule, Title: tr(l, "Find out why %s fires", u.Rule),
+			Kind: "tune", Rule: u.Rule, Title: tr(l, "Find out why %s fires", u.Rule), Count: u.Firings,
 			Reason: trCount(l, u.Firings, 0, "fired once, with no incident written down", "fired %d times, none with an incident written down", u.Firings), Window: tr(l, "week of %s", md(u.Week)), Do: d})
 	}
 	if noRecord && slices.ContainsFunc(lines, func(x ruleLine) bool { return x.Firings > 0 }) {
@@ -1475,7 +1496,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 		if x.Suggestion != "" && x.Unrecord == nil {
 			out = append(out, action{Text: tr(l, "Quiet %s", x.Name), Detail: x.Suggestion, Href: path(x.Name),
 				Kind: "tune", Rule: x.Name, Title: tr(l, "Quiet %s", x.Name) + ": " + x.Suggestion,
-				Reason: x.Suggestion, Window: suggestWindow, Do: tr(l, "quiet it with a longer for")})
+				Reason: x.Suggestion, Window: suggestWindow, Do: tr(l, "quiet it with a longer for"), Longer: x.Longer})
 		}
 	}
 	for _, x := range lines {
@@ -1486,7 +1507,7 @@ func (s *Server) actions(l string, lines []ruleLine, silent []string, silentSinc
 			}
 			out = append(out, action{Text: tr(l, "Look at %s", x.Name), Detail: d, Href: four(x.Name),
 				Kind: "tune", Rule: x.Name, Title: tr(l, "Tune %s", x.Name),
-				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it")})
+				Reason: d, Window: fourWeeks, Do: tr(l, "look at what fires it, and tune it"), Count: x.Firings})
 		}
 	}
 	sort.SliceStable(missed, func(a, b int) bool { return missed[a].Start.After(missed[b].Start) })
@@ -1636,7 +1657,7 @@ func headline(l string, w *weekView) template.HTML {
 // firstTiles are the tiles a page leads with, in their order: Time to
 // catch takes the place of Woken for nothing where notifications aren't
 // kept.
-var firstTiles = []string{"Precision", "Incidents missed", "Noisy rules", "Woken for nothing", "Time to catch"}
+var firstTiles = []string{"Incidents missed", "Precision", "Noisy rules", "Woken for nothing", "Time to catch"}
 
 // splitTiles are the tiles in two tiers: those it leads with, and the rest,
 // each in the order it had.
@@ -1806,6 +1827,9 @@ func (i lookItem) Rows() []lookRow {
 type lookCtl struct {
 	P page
 	A action
+	// Class is its button's: text-button in the list, filled or quiet on a
+	// card.
+	Class string
 }
 
 // WeekCols are the columns of the table of the weeks after the first.
