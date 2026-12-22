@@ -30,8 +30,12 @@ const browser = await chromium.launch();
 const found = []; // one per rule, page, language and scheme
 
 // The overview's parts behind More are closed until asked for; they are
-// measured open.
-const openMore = (page) => page.evaluate(() => document.querySelectorAll('.deeper > details').forEach((d) => { d.open = true; }));
+// measured open, and wholly: what is still unfolding is cut short, and its
+// controls measure less than they are.
+const openMore = (page) => page.evaluate(() => {
+  document.querySelectorAll('.deeper > details').forEach((d) => { d.open = true; });
+  document.getAnimations().filter((a) => a.effect?.pseudoElement === '::details-content').forEach((a) => a.finish());
+});
 
 async function check(lang, scheme) {
   const context = await browser.newContext({ colorScheme: scheme, extraHTTPHeaders: { 'Accept-Language': lang } });
