@@ -2630,7 +2630,10 @@ type incidentView struct {
 	// its labels and didn't fire for it (CandidatesMore, how many more),
 	// and MayPropose whether the reader may propose a rule or a change:
 	// an editor, or an editor of a team that owns it.
-	Retro          bool
+	Retro bool
+	// Looked says the near misses of its week were worked out with it as it
+	// is written down now, so that none kept means none was found.
+	Looked         bool
 	Candidates     []string
 	CandidatesMore int
 	MayPropose     bool
@@ -2679,7 +2682,49 @@ type nearLine struct {
 	// editor of its team).
 	NewFor, Team string
 	May          bool
+	// N is its place on the page. Gone says no rule of its name is in effect
+	// now, and NowFor, when it is as short as NewFor or shorter, its "for"
+	// now: either way there is nothing left to propose.
+	N      int
+	Gone   bool
+	NowFor string
 	nearCard
+}
+
+// forsNow are the "for"s of the rules in effect by the names the ledger
+// judges them under, when want; false when this server reads no rules of its
+// own, or hasn't yet, so that nothing is known of them.
+func (s *Server) forsNow(ctx context.Context, want bool) (map[string]time.Duration, bool, error) {
+	if !want || !s.replaying() {
+		return nil, false, nil
+	}
+	latest, ok, err := s.l.Latest(ctx)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	all, names, err := s.named(ctx, latest.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	out := map[string]time.Duration{}
+	for i, n := range names {
+		out[n] = all[i].For
+	}
+	return out, true, nil
+}
+
+// nearLooked says whether an incident's near misses were worked out: as it
+// was last written down, and with the ledger's firings past its end.
+func (s *Server) nearLooked(ctx context.Context, in ledger.Incident, unknown time.Duration) (bool, error) {
+	x, ok, err := s.nearSeen(ctx, ledger.Week(s.l.Day(in.Start)))
+	if err != nil || !ok || x.Failed != "" || x.Cursor < in.EndOr(unknown).Unix() {
+		return false, err
+	}
+	if x.Incidents == nil {
+		return in.Updated.Unix() <= x.Updated, nil
+	}
+	at, had := x.Incidents[in.ID]
+	return had && at == in.Updated.Unix(), nil
 }
 
 // nearMisses are the rules that nearly caught each incident, over the
@@ -2781,8 +2826,18 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, nm := range nms {
+		fors, read, err := s.forsNow(ctx, len(nms) > 0)
+		if err != nil {
+			return nil, err
+		}
+		for i, nm := range nms {
 			x := nearText(lang(r), nm)
+			x.N = i
+			if now, ok := fors[nm.Rule]; read && !ok {
+				x.Gone = true
+			} else if read && nm.Value == nil && now <= nm.NewFor {
+				x.NowFor = verdict.Duration(now)
+			}
 			if nm.Value == nil {
 				x.NewFor = verdict.Duration(nm.NewFor)
 			}
@@ -2831,6 +2886,9 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 	// for: not a window found from user impact that no one has confirmed.
 	v.Retro = v.Status == "missed" && in.Counts && len(v.Nearly) == 0 && (in.Origin != "impact" || in.State == "confirmed")
 	if v.Retro {
+		if v.Looked, err = s.nearLooked(ctx, in, t.o.UnknownLen); err != nil {
+			return nil, err
+		}
 		if v.Candidates, v.CandidatesMore, err = s.candidates(ctx, o, in, t.o.Match); err != nil {
 			return nil, err
 		}

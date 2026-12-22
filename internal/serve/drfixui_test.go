@@ -37,8 +37,8 @@ func TestNoPlaceholdersButSearch(t *testing.T) {
 }
 
 // The list's count says what it counts when rules that didn't fire are
-// left out of it, and its Episodes column sorts; with no order chosen, the
-// column of the default order has the arrow.
+// left out of it, and its Episodes column sorts; with no order chosen, no
+// column has the arrow.
 func TestRulesCountSortAndDefaultOrder(t *testing.T) {
 	parallel(t)
 	s := facetServer(t)
@@ -46,16 +46,15 @@ func TestRulesCountSortAndDefaultOrder(t *testing.T) {
 	if !strings.Contains(body, "17 that fired, of 25 rules") {
 		t.Error("the count doesn't say it is of the rules that fired")
 	}
-	// The default order is by state, which no column says; with every
-	// column shown, what caught nothing has the arrow of the order in them.
+	// The default order is by state, which no column says.
 	_, every, _ := get(t, s.Handler(), "/rules?weeks=4&cols=all")
-	if !strings.Contains(every, `aria-sort="descending"><a class="sort"`) {
-		t.Error("the default order has no aria-sort")
+	if strings.Contains(every, "aria-sort=") || !strings.Contains(every, `href="/rules?cols=all&amp;sort=nothing&amp;weeks=4"`) {
+		t.Error("the default order is said to be a column's")
 	}
 	if v := rulesFor(t, s, "weeks=4&sort=episodes"); v.Sort != "episodes" {
 		t.Errorf("sort=episodes is %q", v.Sort)
 	}
-	if v := rulesFor(t, s, "weeks=4"); v.Heads["episodes"].Href == "" || v.Heads["nothing"].Dir != "descending" {
+	if v := rulesFor(t, s, "weeks=4"); v.Heads["episodes"].Href == "" || v.Heads["nothing"].Dir != "" {
 		t.Errorf("heads: %+v", v.Heads)
 	}
 	_, body, _ = get(t, s.Handler(), "/rules?weeks=4&sort=-episodes")

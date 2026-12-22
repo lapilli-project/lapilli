@@ -299,7 +299,7 @@ func TestMissedIncidentRetro(t *testing.T) {
 	}
 	for _, who := range []string{"pia@example.com", "vi@example.com"} {
 		_, body := getAs(t, h, "/incidents/INC-110", who)
-		if strings.Contains(body, propose) || !strings.Contains(body, `disabled aria-describedby="near-why">Propose it`) {
+		if strings.Contains(body, propose) || !strings.Contains(body, `disabled aria-describedby="near-why-0">Propose it`) {
 			t.Errorf("%s: proposing a change to another team's rule isn't disabled:\n%s", who, between(body, `class="v-do"`, "</div>"))
 		}
 	}

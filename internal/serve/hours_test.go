@@ -137,7 +137,7 @@ func TestNearMisses(t *testing.T) {
 	h := s.Handler()
 	_, body, _ := get(t, h, "/incidents/INC-2")
 	if !strings.Contains(body, "Why it was missed, and what to change") || !strings.Contains(body, `shorten its &#34;for&#34;: 30m → 10m`) || !strings.Contains(body, `it would have fired at &#43;10m`) ||
-		!strings.Contains(body, "12 of those 14 would catch nothing") {
+		!strings.Contains(body, "12 of those 14 would catch nothing") || !strings.Contains(body, `as it is: </span>0</span>`) || !strings.Contains(body, `with the change: </span>14</span>`) {
 		t.Errorf("incident: %s", body)
 	}
 	if l := nearText("ko", nms[0]); !strings.Contains(l.Text, "조건이 +0s부터 11m 동안") {

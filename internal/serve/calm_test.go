@@ -661,7 +661,7 @@ func TestRuleSuggestionShownBesideName(t *testing.T) {
 			t.Errorf("Errors' suggestion isn't in its row:\n%s", r)
 		}
 		i := strings.Index(r, `<details class="row-more">`)
-		if i >= 0 && strings.Contains(r[i:], "30m") {
+		if i >= 0 && strings.Contains(between(r[i:], `<details class="row-more">`, "</details>"), "30m") {
 			t.Errorf("the suggestion is behind a disclosure:\n%s", r)
 		}
 		if m := regexp.MustCompile(`<summary>(\d+ details|1 detail)</summary>`).FindStringSubmatch(r); m != nil {

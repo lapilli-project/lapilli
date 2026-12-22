@@ -96,17 +96,20 @@ Bars grow once on load, transforms only, none with reduced motion.
      unknown kind. By its value: the same with the threshold, and the
      button that goes to the rule's form. More near misses are in a
      `<details>`;
-   - missed, no near miss: that no rule came near, the rules about it that
-     didn't fire, and "Propose a rule that catches it";
+   - missed, no near miss: that none of the rules looked at came near, only
+     once near misses were worked out for it, else that they weren't; the
+     rules about it that didn't fire, and "Propose a rule that catches it";
    - caught: "Caught", how soon, by which rule; that nothing needs changing,
      unless it was caught barely, which is a warning with what little room
-     there was; every catch in a `<details>`;
+     there was, or its room wasn't worked out, which is said; every catch in a `<details>`;
    - caught only by noisy rules: warn, linking to the rule;
    - not judged, before what was backtested, covered, dismissed: what is said
      today, in the unknown kind.
+   A change its rule has already (its "for" now as short or shorter, or no
+   rule of the name in effect) is said to be so, and not offered.
    A reader who may not act sees the button off and why, as today.
 3. **When the rules fired**: a panel, one unbroken shaded span through all
-   rows, a bar a firing, "3m after" over the first of one that caught it. A
+   rows, a bar a firing, "3m after" over the one that caught it. A
    rule noisy that week is paler and says so under its name. A near miss is
    dashed for as long as the condition held.
 4. **More**: a panel of closed `<details>`: backtest with the rules now (open

@@ -693,10 +693,10 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	// noisiest first. Before the list is cut into pages.
 	states := map[string]int{}
 	for _, row := range v.Rows {
-		states[row.Perf]++
+		states[stateOf(row)]++
 	}
 	if v.Sort == "" {
-		slices.SortStableFunc(v.Rows, func(x, y ruleRow) int { return stateRank(x.Perf) - stateRank(y.Perf) })
+		slices.SortStableFunc(v.Rows, func(x, y ruleRow) int { return stateRank(stateOf(x)) - stateRank(stateOf(y)) })
 	}
 	v.Shown = len(v.Rows)
 	v.Sum.EpisodesCounted = true
@@ -879,13 +879,8 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		if k != "name" && k != "precision" && k != "actionable" {
 			first = "descending"
 		}
-		cur := v.Sort
-		if cur == "" && k == "nothing" {
-			// With none chosen the list is the noisiest first: the firings
-			// that caught nothing, the most first.
-			cur = "nothing"
-		}
-		switch cur {
+		// With none chosen the list is by state, which no column says.
+		switch v.Sort {
 		case k:
 			b.sort, h.Dir = "-"+k, first
 		case "-" + k:

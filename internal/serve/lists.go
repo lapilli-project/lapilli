@@ -37,14 +37,15 @@ func findingOf(l, kind, key string, args ...any) finding {
 
 // rulesFinding is the rules list's heading, of all the team's rules in the
 // period, whatever the filters pick: how many are noisy; else that none is,
-// which is ok only when every rule that fired was judged.
+// which is ok only when every rule that fired was judged, and each that
+// didn't was backtested.
 func rulesFinding(l string, all []ruleRow, noRecord, teamless bool) finding {
 	noisy, unjudged := 0, 0
 	for _, r := range all {
 		if r.Noisy {
 			noisy++
 		}
-		if r.Firings > 0 && (r.Unjudged > 0 || r.NoRecord || r.Unrecorded) {
+		if r.Firings > 0 && (r.Unjudged > 0 || r.NoRecord || r.Unrecorded) || r.Firings == 0 && r.Unsupported != "" {
 			unjudged++
 		}
 	}
@@ -78,6 +79,8 @@ func incidentsFinding(l string, j summaryIncidents, unowned int) finding {
 		return findingOf(l, "bad", "[1] of %d incidents [was missed]", j.Total)
 	case j.Missed > 1:
 		return findingOf(l, "bad", "[%d] of %d incidents [were missed]", j.Missed, j.Total)
+	case j.NoisyOnly == 1 && j.Total == 1:
+		return findingOf(l, "warn", "[The one incident was caught only by noisy rules]")
 	case j.NoisyOnly == 1:
 		return findingOf(l, "warn", "[1] of %d incidents [was caught only by noisy rules]", j.Total)
 	case j.NoisyOnly > 1:
@@ -99,9 +102,19 @@ var ruleStates = []struct {
 	{"noisy", "●", "Noisy", "They fire, and hardly any of it is an incident"},
 	{"unrecorded", "?", "Not judged", "No incident is written down to judge them by"},
 	{"nothing", "⚠\uFE0E", "Caught nothing", "They fired a little, and caught no incident"},
+	{"long", "⧗", "Still firing", "An alert has been on since before the period"},
 	{"ok", "○", "OK", "They fire, and aren't noisy"},
 	{"spare", "⧉", "Spare", "Other rules catch what they catch, as soon"},
 	{"silent", "–", "Didn't fire", "No firing in the period"},
+}
+
+// stateOf is a row's state as the list groups it: its verdict, but a rule
+// with no new firing whose alert is still on isn't one that didn't fire.
+func stateOf(r ruleRow) string {
+	if r.Perf == "silent" && r.StillFiring != nil {
+		return "long"
+	}
+	return r.Perf
 }
 
 func stateRank(perf string) int {
@@ -127,9 +140,10 @@ type ruleGroup struct {
 func groupRules(rows []ruleRow, counts map[string]int) []ruleGroup {
 	var out []ruleGroup
 	for _, r := range rows {
-		if n := len(out); n == 0 || out[n-1].Perf != r.Perf {
-			x := ruleStates[min(stateRank(r.Perf), len(ruleStates)-1)]
-			out = append(out, ruleGroup{Perf: r.Perf, Class: statusClass("perf", r.Perf), Sign: x.sign, Name: x.name, Means: x.means, Count: counts[r.Perf]})
+		if n := len(out); n == 0 || out[n-1].Perf != stateOf(r) {
+			perf := stateOf(r)
+			x := ruleStates[min(stateRank(perf), len(ruleStates)-1)]
+			out = append(out, ruleGroup{Perf: perf, Class: statusClass("perf", perf), Sign: x.sign, Name: x.name, Means: x.means, Count: counts[perf]})
 		}
 		out[len(out)-1].Rows = append(out[len(out)-1].Rows, r)
 	}
@@ -163,20 +177,33 @@ func trendOf(sp []spark, shown int) []trendBar {
 	out := make([]trendBar, len(sp))
 	for i, w := range sp {
 		b := trendBar{I: i, X: i * 18, Now: i >= len(sp)-shown, Title: w.Title}
+		// Each part can be seen, a pixel apart; the tallest gives way when
+		// they would come out of the top.
+		var hs [3]int
+		sum, tall := -1, 0
+		for j, n := range []int{w.white, w.black, w.unjudged} {
+			if n > 0 {
+				hs[j] = max(3, (n*trendHigh+most/2)/most)
+				sum += hs[j] + 1
+			}
+			if hs[j] > hs[tall] {
+				tall = j
+			}
+		}
+		hs[tall] -= max(0, sum-trendHigh)
 		y := trendHigh
-		part := func(n int) (top, h int) {
-			if n == 0 {
+		part := func(h int) (int, int) {
+			if h == 0 {
 				return 0, 0
 			}
-			h = max(3, (n*trendHigh+most/2)/most)
 			y -= h
-			top = y
+			top := y
 			y--
 			return top, h
 		}
-		b.YesY, b.Yes = part(w.white)
-		b.NoY, b.No = part(w.black)
-		b.UnjudgedY, b.Unjudged = part(w.unjudged)
+		b.YesY, b.Yes = part(hs[0])
+		b.NoY, b.No = part(hs[1])
+		b.UnjudgedY, b.Unjudged = part(hs[2])
 		out[i] = b
 	}
 	return out

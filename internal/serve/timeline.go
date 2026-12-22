@@ -267,8 +267,10 @@ func (s *Server) timeline(ctx context.Context, lg string, in ledger.Incident, t 
 			r.Did = tr(lg, "%s, and noisy that week", r.Did)
 		}
 		if r.Kind == "caught" {
+			// A firing of it may have caught another incident: the words are
+			// over the one that caught this one, when it is drawn.
 			for i := range r.Marks {
-				if r.Marks[i].Kind == "caught" {
+				if r.Marks[i].Kind == "caught" && r.Marks[i].Start.Unix() == in.Start.Add(r.delay).Unix() {
 					r.Marks[i].Label = sinceShort(lg, r.delay)
 					break
 				}
