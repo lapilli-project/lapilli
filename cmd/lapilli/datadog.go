@@ -28,15 +28,11 @@ type datadogFlags struct {
 	client *datadog.Client
 }
 
-// datadogPerHour is --datadog-max-rate when not given: the hourly limit
-// Datadog's documentation gives a query of metrics.
-const datadogPerHour = 600
-
 // datadogTransport stands in for the network in tests.
 var datadogTransport http.RoundTripper
 
 // datadogSteps are what --datadog-step takes.
-var datadogSteps = []time.Duration{10 * time.Second, 15 * time.Second, 20 * time.Second, 30 * time.Second, time.Minute}
+var datadogSteps = []time.Duration{10 * time.Second, 20 * time.Second, 30 * time.Second, time.Minute}
 
 // datadogFlag reads one of the --datadog flags.
 func (f *verdictFlags) datadogFlag(name, val string) error {
@@ -63,7 +59,7 @@ func (f *verdictFlags) datadogFlag(name, val string) error {
 	case "--datadog-step":
 		d, err := parseDuration(val)
 		if err != nil || !slices.Contains(datadogSteps, d) {
-			return fmt.Errorf("--datadog-step %s: want 10s, 15s, 20s, 30s or 60s", val)
+			return fmt.Errorf("--datadog-step %s: want 10s, 20s, 30s or 60s", val)
 		}
 		f.dd.step = d
 	}
@@ -86,9 +82,6 @@ func (f *verdictFlags) validDatadog(serve bool) error {
 		return errors.New("--datadog replays the monitors among --rules: give them as Datadog's monitor API answers them, or as Terraform's JSON")
 	case f.checkContent:
 		return errors.New("--check-content doesn't go with --datadog")
-	}
-	if d.perHour == 0 {
-		d.perHour = datadogPerHour
 	}
 	c, err := datadog.New(datadog.Options{Base: d.base, UserAgent: "lapilli/" + buildVersion(), Keys: d.keys, PerHour: d.perHour,
 		MaxSamples: f.maxSamples, Transport: datadogTransport, Now: now})
@@ -135,10 +128,16 @@ func (f *verdictFlags) sayDatadog(w io.Writer, h history, sets ...[]replay.Versi
 			}
 		}
 	}
-	took := time.Duration(float64(n+len(metrics)) / f.dd.perHour * float64(time.Hour))
-	about := "under a minute"
-	if took >= time.Minute {
-		about = "about " + strconv.Itoa(int((took+time.Minute-1)/time.Minute)) + " minutes"
+	// How long is known only of a rate given: Datadog says its own limit
+	// with its first answer.
+	about := "at half the rate limit Datadog's answers say, or 600 an hour where they say none"
+	if f.dd.perHour > 0 {
+		took := time.Duration(float64(n+len(metrics)) / f.dd.perHour * float64(time.Hour))
+		about = "under a minute"
+		if took >= time.Minute {
+			about = "about " + strconv.Itoa(int((took+time.Minute-1)/time.Minute)) + " minutes"
+		}
+		about += fmt.Sprintf(" at --datadog-max-rate %g an hour", f.dd.perHour)
 	}
 	// What asks more, as this run has it: --compare and --room don't take
 	// --extras-timeout 0.
@@ -157,6 +156,6 @@ func (f *verdictFlags) sayDatadog(w io.Writer, h history, sets ...[]replay.Versi
 			more += "; --extras-timeout 0 skips them."
 		}
 	}
-	fmt.Fprintf(w, "lapilli verdict: replaying the monitors asks Datadog for their metrics %d times, and for their metrics' types %d times: %s at --datadog-max-rate %g an hour.%s --timeout has to leave all that.\n",
-		n, len(metrics), about, f.dd.perHour, more)
+	fmt.Fprintf(w, "lapilli verdict: replaying the monitors asks Datadog for their metrics %d times, and for their metrics' types %d times: %s.%s --timeout has to leave all that.\n",
+		n, len(metrics), about, more)
 }

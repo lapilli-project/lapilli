@@ -124,7 +124,7 @@ Datadog and New Relic have [a section of their own](#datadog-and-new-relic).
 These are tested against each cloud's documented answers, with stand-ins for
 the CLIs (`internal/firing/recipes_test.go`), not against real accounts. What
 the documentation doesn't show (for Datadog and New Relic, see
-[their section](#not-checked-against-real-accounts-either)):
+[their section](#what-a-real-account-showed-and-what-it-didnt)):
 
 - the key the Azure CLI gives Resource Graph's skip token under, taken either
   way;
@@ -150,7 +150,8 @@ start in `[SINCE, UNTIL)`, as `put.sh` sends them.
 - **When.** Datadog: a monitor's group fires from an event of status `error`
   (Alert) or `warn` (Warn) until its next of status `ok`. Another `error` or
   `warn` between them, a notification again or Warn to Alert, changes
-  nothing, and other statuses are passed over. Warn counts, since it
+  nothing, and other statuses are passed over, as is a group's going to No
+  Data, which Datadog writes with status `error` too. Warn counts, since it
   notifies; take `warn` out of `datadog.jq` to count Alert only. A group
   already on when `SINCE` comes is left out: the day before `SINCE` is read
   to know it, so a monitor that notifies again in the period isn't taken to
@@ -241,17 +242,23 @@ Written from each tool's documentation:
   [NerdGraph's limits](https://docs.newrelic.com/docs/apis/nerdgraph/nerdgraph-usage-limits/)
   and [NRQL's](https://docs.newrelic.com/docs/nrql/using-nrql/rate-limits-nrql-queries/).
 
-### Not checked against real accounts either
+### What a real account showed, and what it didn't
 
 Both are tested against the answers each tool's documentation shows, with a
 server standing in for its API (`internal/firing/vendor_recipes_test.go`),
-not against real accounts. What the documentation doesn't show:
+and each was run once, on 2026-12-22, on a real account of a few monitors
+or conditions.
 
-- Datadog: how `monitor_groups` writes a group (read as `key:value` tags,
-  one an item or comma-separated); whether a notification again is an event
-  of its own (if it is, one more than a day after its monitor triggered is
-  taken for a trigger); which status a No Data event has (passed over unless
-  `error`, `warn` or `ok`); that `page[limit]` takes 1000, as the logs' does.
+- Datadog, seen: `monitor_groups` holds `key:value` tags, and `*` for a
+  monitor that alerts as one; a No Data event's status is `error`, its
+  `monitor.transition.destination_state` `No Data`; a monitor of no priority
+  has `monitor.priority` 0, though the event says `5`; `page[limit]` takes
+  1000. **A monitor in a downtime writes no events**: what it fired then
+  isn't in the history.
+- Datadog, not seen: how a group of several keys is written (read one an
+  item or comma-separated); whether a notification again is an event of its
+  own (if it is, one more than a day after its monitor triggered is taken
+  for a trigger).
 - New Relic: the unit of `openTime` and `closeTime` (read as milliseconds, as
   `timestamp`; a smaller number stops the script); the names `SELECT *`
   gives tags under (read as `tags.team`).

@@ -3,7 +3,8 @@
 # firing of a group is from an event of status error (Alert) or warn
 # (Warn) until its next of status ok (recovered). Another error or warn
 # between them, a notification again or Warn to Alert, changes nothing,
-# and events of other statuses are passed over. One still on has no end.
+# and events of other statuses are passed over, as is a monitor's going to
+# No Data, whose status is error too. One still on has no end.
 # One on already when the period starts is left out, since when it began
 # isn't in the period: datadog.sh reads the day before the period, so a
 # monitor notifying again in the period is known to be on already. A
@@ -13,7 +14,8 @@
 # in (templated_name), so one monitor is one rule whatever each group's
 # notification says. Its labels are the group's tags (the group
 # env:prod,service:checkout gives env and service), the monitor's ID as
-# alarm_id, its priority as severity (P1 to P5), and the monitor's own tags
+# alarm_id, its priority as severity (P1 to P5; an event of a monitor with
+# none says 5, and its monitor 0), and the monitor's own tags
 # where the group's don't say; rename them to what --match needs, such as
 # service. A tag of no value is left out, and so are labels serve wouldn't
 # take: a name or value with a character that doesn't show, a value over
@@ -59,10 +61,11 @@ def bounded:
       else .[$k] = $v end);
 [.[] | (.attributes.attributes // {}) as $e
   | ($e.monitor_id // $e.monitor.id) as $id | select($id != null and $id != "")
+  | select((($e.monitor.transition.destination_state?) // "") != "No Data")
   | {id: ($id | tostring), event: (.id // "" | tostring), t: evtime, status: ($e.status // ""),
      group: (($e.monitor_groups // []) | map(tostring) | sort),
      name: ($e.monitor.templated_name // "" | rulename | if . == "" then $e.monitor.name // "" | rulename else . end),
-     priority: ($e.priority // "" | tostring), tags: ($e.monitor.tags // [])}]
+     priority: (if $e.monitor.priority == 0 then "" else $e.priority // "" | tostring end), tags: ($e.monitor.tags // [])}]
 | [sort_by(.id, .group, .t, .event) | group_by([.id, .group])[]
   | reduce .[] as $v ({open: null, out: []};
       if $v.status == "error" or $v.status == "warn" then (if .open == null then .open = $v else . end)

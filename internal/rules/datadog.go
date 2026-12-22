@@ -85,16 +85,27 @@ type MonitorQuery struct {
 	Threshold float64  `json:"threshold"`
 }
 
-// Inner is the query without its window and threshold, with a rollup of the
-// window's own aggregator at every: what the history is asked.
+// finest is the interval a gauge's points are read at before the window's
+// aggregator, and what every interval asked is a multiple of: the finest
+// Datadog keeps. At a shorter one it fills in between, and a sum doubles.
+const finest = 10 * time.Second
+
+// Inner is the query without its window and threshold, rolled up by the
+// window's own aggregator at every: what the history is asked. Datadog
+// brings a group's sources together first, point by point, and only then
+// aggregates the window, so the rollup is of the query as a whole, over its
+// points at the finest interval: a plain .rollup(max, 60) would take each
+// source's own maximum first, and two that peak in turn would come to more
+// than the monitor ever saw. Datadog fills the intervals between a slower
+// source's points, as its evaluation does: a sum counts them.
 func (q MonitorQuery) Inner(every time.Duration) string {
 	var b strings.Builder
 	b.WriteString(q.SpaceAgg + ":" + q.Metric + "{" + q.Scope + "}")
 	if len(q.By) > 0 {
 		b.WriteString(" by {" + strings.Join(q.By, ",") + "}")
 	}
-	b.WriteString(".rollup(" + q.TimeAgg + ", " + strconv.Itoa(int(every/time.Second)) + ")")
-	return b.String()
+	return fmt.Sprintf("rollup(%s.rollup(avg, %d), '%s', %d)",
+		b.String(), finest/time.Second, q.TimeAgg, every/time.Second)
 }
 
 // Frequency is how often Datadog evaluates a monitor of this window.
@@ -120,15 +131,11 @@ func (m *Monitor) Bucket() time.Duration {
 }
 
 // Delay is how long before an evaluation its window ends, with metrics
-// taken to arrive late late: the longer of the two, and, so that it falls
-// on points at fine apart (0 for the default), maybe rounded (rounded).
-func (m *Monitor) Delay(late, fine time.Duration) (delay time.Duration, rounded bool) {
+// taken to arrive late late: the longer of the two, down to a whole number
+// of finest (rounded, when that changes it).
+func (m *Monitor) Delay(late time.Duration) (delay time.Duration, rounded bool) {
 	delay = max(m.EvaluationDelay, late)
-	step := m.baseStep(fine)
-	if delay > 0 && gcd(delay, step) < 10*time.Second {
-		return delay / (10 * time.Second) * (10 * time.Second), delay%(10*time.Second) != 0
-	}
-	return delay, false
+	return delay / finest * finest, delay%finest != 0
 }
 
 // baseStep is the interval the metric's points are asked at: fine when
@@ -151,10 +158,10 @@ func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 	if m.RequireFullWindow {
 		step = gcd(step, m.Bucket())
 	}
-	if delay, _ := m.Delay(late, fine); delay > 0 {
+	if delay, _ := m.Delay(late); delay > 0 {
 		step = gcd(step, delay)
 	}
-	return max(step, 10*time.Second)
+	return max(step, finest)
 }
 
 // HostDelayed reports whether the deprecated new_host_delay applies to the
@@ -456,13 +463,12 @@ func monitorOptions(m *Monitor, doc, o map[string]any, refuse func(string, ...an
 	group, given := span("new_group_delay", time.Second, maxDelay)
 	host, hostGiven := span("new_host_delay", time.Second, maxDelay)
 	if len(m.Query.By) > 0 {
-		switch {
-		case given:
+		if given {
 			m.NewGroupDelay = group
-		default:
-			// Datadog's documented defaults: 60 for a new group; 300 for the
-			// deprecated host delay.
-			m.NewGroupDelay = time.Minute
+		} else {
+			// No delay but the deprecated one of hosts, 300 seconds: the
+			// documented default of 60 didn't hold for monitors made through
+			// the API without one, which alerted on a new group at once.
 			if !hostGiven {
 				host = 300 * time.Second
 			}

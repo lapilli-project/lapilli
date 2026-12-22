@@ -629,9 +629,6 @@ const (
 	// UnseenVanished is a Datadog monitor with a group that stopped
 	// reporting while firing, which the replay holds firing.
 	UnseenVanished = "vanished"
-	// UnseenRecoveries is a Datadog monitor with both a critical and a
-	// warning recovery, whose state between them isn't documented.
-	UnseenRecoveries = "recoveries"
 	// UnseenDelay is a Datadog monitor whose evaluation delay is rounded to
 	// the points the replay asks.
 	UnseenDelay = "delay-rounded"
@@ -712,10 +709,7 @@ func (r Rule) Unseen() []string {
 		if m.HostDelayed() {
 			out = append(out, UnseenHostDelay)
 		}
-		if m.CriticalRecovery != nil && m.WarningRecovery != nil {
-			out = append(out, UnseenRecoveries)
-		}
-		if _, rounded := m.Delay(r.Late, r.Points); rounded {
+		if _, rounded := m.Delay(r.Late); rounded {
 			out = append(out, UnseenDelay)
 		}
 		if r.Vanished {
@@ -774,7 +768,7 @@ func gcd(a, b time.Duration) time.Duration {
 // longer.
 func (r Rule) Lag() time.Duration {
 	if r.Monitor != nil {
-		d, _ := r.Monitor.Delay(r.Late, r.Points)
+		d, _ := r.Monitor.Delay(r.Late)
 		return d
 	}
 	return max(r.QueryOffset, r.Late)

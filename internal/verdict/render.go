@@ -1401,8 +1401,6 @@ func UnseenText(code string) string {
 		return "a Datadog monitor, replayed on its metric at the interval the replay asks, with the window's aggregate over those intervals; Datadog doesn't document the points its own evaluation reads"
 	case rules.UnseenHostDelay:
 		return "its new host delay is replayed as its new group delay: which hosts were new to Datadog isn't in a metric's history"
-	case rules.UnseenRecoveries:
-		return "it has both a critical and a warning recovery threshold: what a value between the warning threshold and its recovery does, coming down from Alert, isn't documented, and the replay holds it in Warn"
 	case rules.UnseenVanished:
 		return "a group stopped reporting while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see"
 	case rules.UnseenDelay:
@@ -1447,8 +1445,6 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 			line = say("%d Datadog monitors are replayed on their metrics at the interval the replay asks, with the window's aggregate over those intervals: Datadog doesn't document the points its own evaluation reads (%s).", len(names), list)
 		case rules.UnseenHostDelay:
 			line = say("%d Datadog monitors have a new host delay, replayed as a new group delay: which hosts were new to Datadog isn't in a metric's history (%s).", len(names), list)
-		case rules.UnseenRecoveries:
-			line = say("%d Datadog monitors have both recovery thresholds: a value between the warning threshold and its recovery, coming down from Alert, is held in Warn, which Datadog doesn't document (%s).", len(names), list)
 		case rules.UnseenVanished:
 			line = say("%d Datadog monitors have a group that stopped reporting while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).", len(names), list)
 		case rules.UnseenDelay:

@@ -58,6 +58,8 @@ type Options struct {
 	UserAgent string
 	Keys      Keys
 	// PerHour is how many requests an hour at most (--datadog-max-rate).
+	// Zero is half of what Datadog's rate limit headers say its limit is,
+	// and unsaid an hour until one does.
 	PerHour    float64
 	MaxSamples int
 	// Transport, in tests, stands in for Datadog. Nil is the network.
@@ -78,7 +80,13 @@ type Client struct {
 	// notBefore is when the rate limit's headers say the next request may
 	// go.
 	notBefore time.Time
-	types     map[string]*metricType
+	// gaps is, with no PerHour, how far apart each rate limit (by its name)
+	// lets requests go; sent is when the last one went, and regap is
+	// closed, and made anew, when gaps changes.
+	gaps  map[string]time.Duration
+	sent  time.Time
+	regap chan struct{}
+	types map[string]*metricType
 }
 
 type metricType struct {
@@ -93,7 +101,8 @@ func New(o Options) (*Client, error) {
 	if err := o.Keys.check(); err != nil {
 		return nil, err
 	}
-	c := &Client{keys: o.Keys, max: o.MaxSamples, now: o.Now, perHour: o.PerHour, types: map[string]*metricType{}}
+	c := &Client{keys: o.Keys, max: o.MaxSamples, now: o.Now, perHour: o.PerHour,
+		gaps: map[string]time.Duration{}, regap: make(chan struct{}), types: map[string]*metricType{}}
 	if c.max <= 0 {
 		c.max = prom.DefaultMaxSamples
 	}
@@ -108,7 +117,11 @@ func New(o Options) (*Client, error) {
 		// Keys go to the host given and nowhere else.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	c.api = prom.New(o.Base, o.UserAgent, prom.CountedAs("datadog"), prom.WithHTTPClient(h), prom.WithSigner(o.Keys.sign), prom.WithLimiter(prom.NewLimiter(o.PerHour/3600)))
+	limiter := prom.NewLimiterPaced(nil) // turn paces
+	if o.PerHour > 0 {
+		limiter = prom.NewLimiter(o.PerHour / 3600)
+	}
+	c.api = prom.New(o.Base, o.UserAgent, prom.CountedAs("datadog"), prom.WithHTTPClient(h), prom.WithSigner(o.Keys.sign), prom.WithLimiter(limiter))
 	return c, nil
 }
 
@@ -126,10 +139,15 @@ func (l *limits) RoundTrip(req *http.Request) (*http.Response, error) {
 	if base == nil {
 		base = http.DefaultTransport
 	}
+	// A request asked again after an error is one of the pace's too.
+	l.c.mu.Lock()
+	l.c.sent = l.c.now()
+	l.c.mu.Unlock()
 	resp, err := base.RoundTrip(req)
 	if err != nil {
 		return resp, err
 	}
+	l.c.heard(resp.Header)
 	reset, ok := seconds(resp.Header.Get("X-RateLimit-Reset"))
 	if !ok {
 		return resp, nil
@@ -143,7 +161,7 @@ func (l *limits) RoundTrip(req *http.Request) (*http.Response, error) {
 			wait = reset / time.Duration(left)
 		}
 		// Only slower than the rate asked already.
-		if wait > time.Duration(float64(time.Hour)/max(l.c.perHour, 1)) {
+		if wait > l.c.gap() {
 			l.c.mu.Lock()
 			if t := l.c.now().Add(wait); t.After(l.c.notBefore) {
 				l.c.notBefore = t
@@ -152,6 +170,97 @@ func (l *limits) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	return resp, nil
+}
+
+// unsaid is how many requests an hour go, with no rate given, while no
+// answer has said Datadog's limit: under half of the only hourly figure it
+// documents.
+const unsaid = 600
+
+// share is how much of Datadog's limit a run takes with no rate given. The
+// limit is the organisation's: the rest is its dashboards' and other tools'.
+const share = 0.5
+
+// heard notes the limit an answer says: X-RateLimit-Limit requests each
+// X-RateLimit-Period seconds, of the name X-RateLimit-Name. Each of
+// Datadog's endpoints has its own.
+func (c *Client) heard(h http.Header) {
+	if c.perHour > 0 {
+		return
+	}
+	limit, err := strconv.ParseUint(h.Get("X-RateLimit-Limit"), 10, 32)
+	period, perr := strconv.ParseUint(h.Get("X-RateLimit-Period"), 10, 32)
+	if err != nil || perr != nil || limit == 0 || period == 0 {
+		return
+	}
+	gap := time.Duration(float64(period) * float64(time.Second) / (float64(limit) * share))
+	name := h.Get("X-RateLimit-Name")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if was, known := c.gaps[name]; known && was == gap || !known && len(c.gaps) >= 16 {
+		return
+	}
+	c.gaps[name] = gap
+	close(c.regap)
+	c.regap = make(chan struct{})
+}
+
+// gap is how far apart requests go: the slowest of the limits heard.
+func (c *Client) gap() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gapLocked()
+}
+
+func (c *Client) gapLocked() time.Duration {
+	if c.perHour > 0 {
+		return time.Duration(float64(time.Hour) / max(c.perHour, 1))
+	}
+	if len(c.gaps) == 0 {
+		return time.Hour / unsaid
+	}
+	var most time.Duration
+	for _, g := range c.gaps {
+		most = max(most, g)
+	}
+	return most
+}
+
+// turn waits for a request's turn with no rate given (the Limiter's Pace
+// has it otherwise): a gap after the last one, looked at again when an
+// answer says another limit.
+func (c *Client) turn(ctx context.Context) error {
+	if c.perHour > 0 {
+		return nil
+	}
+	for {
+		c.mu.Lock()
+		now := c.now()
+		d := c.sent.Add(c.gapLocked()).Sub(now)
+		if d <= 0 {
+			c.sent = now
+			c.mu.Unlock()
+			return nil
+		}
+		again := c.regap
+		c.mu.Unlock()
+		if most := prom.MaxWaited(); d > most {
+			return fmt.Errorf("at half Datadog's rate limit the next request goes in %s, more than the %s a request waits: gave up (give a rate with --datadog-max-rate)",
+				short(d.Round(time.Second)), short(most))
+		}
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < d {
+			return fmt.Errorf("the next request's turn comes after the deadline: %w", prom.ErrPastDeadline)
+		}
+		t := time.NewTimer(d)
+		select {
+		case <-t.C:
+		case <-again:
+		case <-ctx.Done():
+			t.Stop()
+			return ctx.Err()
+		}
+		t.Stop()
+	}
 }
 
 // seconds is a header of whole seconds, capped.
@@ -171,7 +280,10 @@ func (c *Client) wait(ctx context.Context) error {
 	d := c.notBefore.Sub(c.now())
 	c.mu.Unlock()
 	if d <= 0 {
-		return ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return c.turn(ctx)
 	}
 	if most := prom.MaxWaited(); d > most {
 		return fmt.Errorf("Datadog's rate limit lets the next request go in %s, more than the %s a request waits: gave up (run later, a shorter period with --since, or a lower --datadog-max-rate)",
@@ -184,7 +296,7 @@ func (c *Client) wait(ctx context.Context) error {
 	defer t.Stop()
 	select {
 	case <-t.C:
-		return nil
+		return c.turn(ctx)
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -265,7 +377,7 @@ func (e *tooLarge) Error() string { return "Datadog's answer is too large: " + e
 type coarse struct{ got, asked time.Duration }
 
 func (e *coarse) Error() string {
-	return fmt.Sprintf("Datadog answered at %s where %s was asked", short(e.got), short(e.asked))
+	return fmt.Sprintf("Datadog answered at %s where %s was asked (it keeps no finer points there, or the metric reports no more often, which isn't replayed yet)", short(e.got), short(e.asked))
 }
 
 func short(d time.Duration) string {
@@ -632,8 +744,8 @@ func clip(s string, n int) string {
 // groupLabels are a series' labels from its group's tags, key:value each,
 // held as serve holds a firing's: 32 at most, a name of 128 bytes, a value
 // of 256, 4 KB in all, none with a character that doesn't show; past them,
-// the read fails. A tag with no value (N/A) is no label, and a name of two
-// values none's.
+// the read fails. A tag with no value is no label, and a name of two values
+// none's; key:N/A is kept, for the replay to leave the group out.
 func groupLabels(tags []string) (map[string]string, error) {
 	l := map[string]string{}
 	twice := map[string]bool{}

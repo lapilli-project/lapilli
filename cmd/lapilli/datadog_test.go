@@ -39,7 +39,8 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 	d.hosts = append(d.hosts, r.URL.Host)
 	answer := func(v any) (*http.Response, error) {
 		b, _ := json.Marshal(v)
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(b))}, nil
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"},
+			"X-Ratelimit-Name": {"q"}, "X-Ratelimit-Limit": {"4000000000"}, "X-Ratelimit-Period": {"1"}}, Body: io.NopCloser(bytes.NewReader(b))}, nil
 	}
 	if r.Method == http.MethodGet {
 		d.gets++
@@ -206,6 +207,19 @@ func TestDatadogSaid(t *testing.T) {
 		if !strings.Contains(errs, c.has) || strings.Contains(errs, c.hasn) {
 			t.Errorf("%v: want %q and not %q in\n%s", c.args, c.has, c.hasn, errs)
 		}
+	}
+}
+
+// With no rate given a run goes at half the limit the answers say, and
+// says so.
+func TestDatadogNoRate(t *testing.T) {
+	rules := write(t, "monitors.json", ddMonitors)
+	inc := write(t, "incidents.yaml", "incidents:\n  - {id: INC-1, title: Slow, start: \"2026-11-01T02:10:00Z\", end: \"2026-11-01T02:50:00Z\"}\n")
+	keys := ddKeys(t)
+	d := &ddStand{}
+	code, _, errs := ddRun(t, d, append(keys[:len(keys)-2], "--rules", rules, "--incidents", inc)...)
+	if code != 0 || d.posts == 0 || !strings.Contains(errs, "at half the rate limit Datadog's answers say, or 600 an hour") {
+		t.Errorf("exit %d, %d queries:\n%s", code, d.posts, errs)
 	}
 }
 

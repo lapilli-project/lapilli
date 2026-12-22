@@ -24,21 +24,21 @@ func TestMonitorQuery(t *testing.T) {
 	}{
 		{"avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90",
 			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90},
-			"avg:system.cpu.user{env:prod} by {host}.rollup(avg, 60)"},
+			"rollup(avg:system.cpu.user{env:prod} by {host}.rollup(avg, 10), 'avg', 60)"},
 		{"max(last_1h):sum:checkout.errors{*} >= 1.5",
 			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5},
-			"sum:checkout.errors{*}.rollup(max, 60)"},
+			"rollup(sum:checkout.errors{*}.rollup(avg, 10), 'max', 60)"},
 		{"min(last_1d):min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device} < -2e3",
 			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000},
-			"min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(min, 60)"},
+			"rollup(min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(avg, 10), 'min', 60)"},
 		{"sum(last_1w):max:queue.depth{team:a,!env:dev} != 0",
 			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0},
-			"max:queue.depth{team:a,!env:dev}.rollup(sum, 60)"},
+			"rollup(max:queue.depth{team:a,!env:dev}.rollup(avg, 10), 'sum', 60)"},
 		// A tag's value may look like a function: it is the scope's, sent as
 		// it is.
 		{"avg(last_15m):avg:a.b{path:/x.rollup(1)} == 1",
 			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1},
-			"avg:a.b{path:/x.rollup(1)}.rollup(avg, 60)"},
+			"rollup(avg:a.b{path:/x.rollup(1)}.rollup(avg, 10), 'avg', 60)"},
 	} {
 		got, err := parseMonitorQuery(c.query)
 		if err != nil {
@@ -51,6 +51,10 @@ func TestMonitorQuery(t *testing.T) {
 		}
 		if in := got.Inner(time.Minute); in != c.inner {
 			t.Errorf("%s: inner %s, want %s", c.query, in, c.inner)
+		}
+		// The finest points Datadog keeps, whatever the step.
+		if in := got.Inner(20 * time.Second); !strings.Contains(in, ".rollup(avg, 10), ") || !strings.HasSuffix(in, ", 20)") {
+			t.Errorf("%s: inner at 20s %s", c.query, in)
 		}
 	}
 	for query, why := range map[string]string{
@@ -154,7 +158,7 @@ func TestMonitorDocuments(t *testing.T) {
 	r := by["Checkout latency {{host.name}}"]
 	m := r.Monitor
 	if r.Unsupported != "" || r.Cloud != "datadog" || m.ID != 11 || *m.Warning != 1.5 || *m.CriticalRecovery != 1.8 || m.EvaluationDelay != time.Minute ||
-		m.NewGroupDelay != time.Minute || m.HostDelay != 5*time.Minute || m.NoData != 10*time.Minute || m.Timeout != time.Hour || !m.RequireFullWindow {
+		m.NewGroupDelay != 0 || m.HostDelay != 5*time.Minute || m.NoData != 10*time.Minute || m.Timeout != time.Hour || !m.RequireFullWindow {
 		t.Fatalf("%+v %+v", r, m)
 	}
 	if got := r.Labels; got["severity"] != "P2" || got["service"] != "checkout" || got["team"] != "a" || got["alarm_id"] != "" {
@@ -281,5 +285,22 @@ func TestMonitorUnknownRepeated(t *testing.T) {
 	// Four times the input: about four times the memory, not sixteen.
 	if large > 8*small {
 		t.Errorf("allocated %d bytes for 200 monitors, %d for 800", small, large)
+	}
+}
+
+// Every interval asked is a whole number of the 10 seconds Datadog keeps
+// points at, whatever the delay: a sum at a finer one doubles.
+func TestMonitorPointsWhole(t *testing.T) {
+	for delay, want := range map[time.Duration]time.Duration{
+		0: time.Minute, 15 * time.Second: 10 * time.Second, 45 * time.Second: 20 * time.Second,
+		48 * time.Second: 20 * time.Second, time.Minute: time.Minute, 90 * time.Second: 30 * time.Second, 4 * time.Second: time.Minute,
+	} {
+		m := &Monitor{Query: MonitorQuery{Window: 5 * time.Minute, Unit: "m"}, EvaluationDelay: delay}
+		if got := m.Points(0, 0); got != want {
+			t.Errorf("delay %s: points every %s, want %s", delay, got, want)
+		}
+		if _, rounded := m.Delay(0); rounded != (delay%(10*time.Second) != 0) {
+			t.Errorf("delay %s: rounded %v", delay, rounded)
+		}
 	}
 }

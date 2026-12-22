@@ -80,7 +80,7 @@ func monitorEvals(m *rules.Monitor, from, to time.Time) (first, last time.Time) 
 func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, pieces [][2]time.Time) {
 	m := r.Monitor
 	every = m.Points(r.Late, r.Points)
-	delay, _ := m.Delay(r.Late, r.Points)
+	delay, _ := m.Delay(r.Late)
 	_, last := monitorEvals(m, from, to)
 	lo := from.Add(-monitorLookback(m, delay)).Truncate(every)
 	hi := last.Add(-delay)
@@ -331,7 +331,7 @@ func nextState(m *rules.Monitor, s monitorState, v float64) monitorState {
 			return stateWarn
 		case m.Warning != nil && m.WarningRecovery != nil && !recovered(op, v, *m.Warning, m.WarningRecovery):
 			// Between the warning threshold and its recovery, coming down
-			// from Alert: not documented, held in Warn.
+			// from Alert: not documented, and Warn on a real account.
 			return stateWarn
 		}
 		return stateOK
@@ -557,13 +557,17 @@ func (mr *monitorRun) within() error {
 	return nil
 }
 
+// noTag is the value Datadog answers for a group whose points have no tag
+// of a key: a tag's own value is lower case.
+const noTag = "N/A"
+
 // add keeps a piece's series with their groups: those without a value for
 // every key the query groups by are no group of the monitor's. A group's
 // points come in time order, as its windows are read: any that don't are
 // refused.
 func (mr *monitorRun) add(series []prom.Series) error {
 	for _, s := range series {
-		if slices.ContainsFunc(mr.m.Query.By, func(k string) bool { return s.Labels[k] == "" }) {
+		if slices.ContainsFunc(mr.m.Query.By, func(k string) bool { return s.Labels[k] == "" || s.Labels[k] == noTag }) {
 			continue
 		}
 		k := sse.PairKey(s.Labels)
@@ -613,7 +617,7 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 		return nil, &notReplayed{"its metric " + m.Query.Metric + " is a count, whose empty windows Datadog may read as zero: not replayed"}
 	}
 	every, pieces := monitorPieces(r, from, to)
-	delay, _ := m.Delay(r.Late, r.Points)
+	delay, _ := m.Delay(r.Late)
 	first, last := monitorEvals(m, from, to)
 	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}

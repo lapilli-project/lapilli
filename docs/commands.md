@@ -449,9 +449,10 @@ Where the history is (needed for --rules, --alerts and --impact):
   --datadog-token-file FILE
                       an access token instead of the two keys
   --datadog-max-rate N
-                      ask Datadog N requests an hour at most (default 600):
+                      ask Datadog N requests an hour at most (default: half
+                      the rate limit its answers say, 600 where they say none):
                       the run says before it starts how many it makes
-  --datadog-step DUR  ask a monitor's metric at 10s, 15s, 20s, 30s or 60s,
+  --datadog-step DUR  ask a monitor's metric at 10s, 20s, 30s or 60s,
                       finer than the minute a window under a day is read at
                       (ten minutes at a day or over)
   --loki URL          a Loki's API, which rules written in LogQL are replayed
