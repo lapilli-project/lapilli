@@ -2071,10 +2071,12 @@ div.panel.scroll { overflow-x: auto; }
 .panel table.list th.rule, .panel table.list th.id { position: static; min-width: 0; max-width: none; box-shadow: none; background: transparent; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .panel table.list th.rule > a, .panel table.list th.id > a, .panel table.timeline th > a { color: var(--ink); font-weight: 600; font-size: .9375rem; text-decoration: none; overflow-wrap: anywhere; }
 .panel table :is(th > a):is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.panel .sub .badges + .row-more:not([open]) { margin-left: var(--sp-2); }
+.panel .sub .row-more > summary { min-height: 1.5rem; }
 .panel .sub { display: block; margin-top: 2px; font-size: .8125rem; font-weight: 400; color: var(--dim); line-height: 1.5; }
 .panel th .sub > span:not(.badges) + span:not(.badges)::before { content: "· "; content: "· " / ""; }
 .panel table .go { width: 2rem; padding-inline: 0; text-align: center; color: var(--dim); font-size: var(--fs-l); }
-.panel table.rules-list th.rule { width: 25%; }
+.panel table.rules-list th.rule { width: 30%; }
 .panel table.rules-list th.trend-col { width: 14.75rem; }
 .panel table.rules-list th.fired { width: 6rem; }
 .panel table.rules-list th.prec { width: 11rem; }
@@ -2143,13 +2145,14 @@ a.do:hover { box-shadow: var(--shadow-2); }
 .panel table.inc-list :is(th, td).first { padding-left: 1.5rem; }
 .sq { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--k-wash); color: var(--k); font-weight: 700; font-size: 1.1rem; }
 .first > b, .first-copy > b { font-weight: 600; font-size: 1.0625rem; color: var(--k); }
-svg.when { display: block; }
+.panel table.inc-list td.when { position: relative; }
+svg.when { position: absolute; inset: 0; height: 100%; }
 svg.when, svg.when-copy, svg.when-axis { width: 100%; }
 svg.when-axis { display: block; overflow: visible; }
 svg.when-axis text { font-size: 12px; fill: var(--dim); }
 
 /* An incident's one card. */
-section.card.verdict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, auto); gap: var(--sp-3) var(--sp-6); margin: var(--sp-4) 0 var(--sp-5); box-shadow: var(--shadow-1), inset 4px 0 0 var(--k-line); padding-left: calc(var(--sp-5) + 4px); }
+section.card.verdict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, auto); gap: var(--sp-3) var(--sp-6); margin: var(--sp-4) 0 var(--sp-5); box-shadow: var(--shadow-1), inset 4px 0 0 var(--k-line); padding-left: calc(var(--sp-5) + 4px); border-color: var(--line); border-radius: 14px; }
 .verdict h2 { margin: 0; font-size: var(--fs-s); font-weight: 600; color: var(--dim); letter-spacing: 0; }
 .verdict .v-change { margin: var(--sp-2) 0 0; font-size: var(--fs-l); font-weight: 600; line-height: var(--lh-l); overflow-wrap: anywhere; }
 .verdict .v-body > :first-child { margin-top: 0; }
@@ -2174,12 +2177,12 @@ div.panel.folds > details > :last-child { margin-bottom: var(--sp-4); }
 div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  g.mk > g.in > rect:not(.t-base) { animation: rise .45s var(--ease) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
-  g.mk.w1 > g.in > rect { animation-delay: 18ms; } g.mk.w2 > g.in > rect { animation-delay: 36ms; } g.mk.w3 > g.in > rect { animation-delay: 54ms; }
-  g.mk.w4 > g.in > rect { animation-delay: 72ms; } g.mk.w5 > g.in > rect { animation-delay: 90ms; } g.mk.w6 > g.in > rect { animation-delay: 108ms; }
-  g.mk.w7 > g.in > rect { animation-delay: 126ms; } g.mk.w8 > g.in > rect { animation-delay: 144ms; } g.mk.w9 > g.in > rect { animation-delay: 162ms; }
-  g.mk.w10 > g.in > rect { animation-delay: 180ms; } g.mk.w11 > g.in > rect { animation-delay: 198ms; }
-  rect.run { animation: run .5s var(--ease) backwards; transform-box: fill-box; transform-origin: 0 50%; }
+  g.mk > g.in > rect:not(.t-base) { animation: rise .32s var(--ease) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
+  g.mk.w1 > g.in > rect { animation-delay: 10ms; } g.mk.w2 > g.in > rect { animation-delay: 20ms; } g.mk.w3 > g.in > rect { animation-delay: 30ms; }
+  g.mk.w4 > g.in > rect { animation-delay: 40ms; } g.mk.w5 > g.in > rect { animation-delay: 50ms; } g.mk.w6 > g.in > rect { animation-delay: 60ms; }
+  g.mk.w7 > g.in > rect { animation-delay: 70ms; } g.mk.w8 > g.in > rect { animation-delay: 80ms; } g.mk.w9 > g.in > rect { animation-delay: 90ms; }
+  g.mk.w10 > g.in > rect { animation-delay: 100ms; } g.mk.w11 > g.in > rect { animation-delay: 110ms; }
+  rect.run { animation: run .36s var(--ease) backwards; transform-box: fill-box; transform-origin: 0 50%; }
   @keyframes rise { from { transform: scaleY(0); } }
   @keyframes run { from { transform: scaleX(0); } }
 }

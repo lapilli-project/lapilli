@@ -333,5 +333,11 @@ func (v timelineView) Pct(x float64) string { return pct360(x) }
 // drawn as a dot.
 func (v timelineView) Wide(x, to float64) string { return pct360(max(to-x, 3)) }
 
-// Anchor is which way a mark's words lie at x.
-func (v timelineView) Anchor(x float64) string { return anchorAt(x) }
+// Anchor is which way a bar's words lie from its start at x: over the bar,
+// but back from the axis's end.
+func (v timelineView) Anchor(x float64) string {
+	if x > timelineW-60 {
+		return "end"
+	}
+	return "start"
+}

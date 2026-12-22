@@ -63,9 +63,11 @@ type ruleRow struct {
 	// N is its place on the page, for what a phone draws of it again; Bars,
 	// its 12 weeks; Gauge, its precision as a width of 100; Next, what to do
 	// about it; NoPerf, that its group says its state.
-	N      int
-	Bars   []trendBar
-	Gauge  int
+	N     int
+	Bars  []trendBar
+	Gauge int
+	// Judged says some of its firings were judged, so that it has a gauge.
+	Judged bool
 	Next   []ruleNext
 	NoPerf bool
 }
@@ -990,7 +992,10 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		row.Bars = trendOf(row.Spark, v.Weeks)
 		row.Next = nextSteps(row.ruleLine, waits[row.Name])
 		if judged := row.Firings - row.Unjudged; judged > 0 {
-			row.Gauge = max(2, row.White*100/judged)
+			row.Judged = true
+			if row.White > 0 {
+				row.Gauge = max(2, row.White*100/judged)
+			}
 		}
 	}
 	v.Groups = []ruleGroup{{Rows: v.Rows}}
