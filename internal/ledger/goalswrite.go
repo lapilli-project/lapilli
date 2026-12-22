@@ -187,7 +187,7 @@ func (l *Ledger) PutGoal(ctx context.Context, g Goal, by string, isNew bool) err
 				all = append(all, h)
 			}
 		}
-		if err := fifthList(CriticalLists(append(all, g))); err != nil {
+		if err := fifthList(CriticalLists(append(all, g), l.Critical())); err != nil {
 			return err
 		}
 		critical, _ := json.Marshal(orNoStrings(g.Critical))

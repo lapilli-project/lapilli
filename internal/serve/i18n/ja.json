@@ -4101,7 +4101,7 @@
  "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)": "Lapilli の判定のみで計算し、人の判定と実際のものとして記録されたインシデントは除きます（的中率のみ）",
  "No goals yet": "まだ目標がありません",
  "No worse than before holds over a marked window's occurrence, beside the four whole weeks before it: choose a kind below.": "「以前より悪化しない」は、マーク済み期間 1 回分の結果を、その前の 4 週と比べます。下で種類を選んでください。",
- "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most.": "critical.firings と critical.share_caught のみ。クリティカルとして数える重大度をカンマ区切りで入力します（例: critical, page）。空欄なら critical です。目標全体で異なる一覧は最大 4 つまでです。",
+ "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, %s. The goals count four different lists at most.": "critical.firings と critical.share_caught のみ。クリティカルとして数える重大度をカンマ区切りで入力します（例: critical, page）。空欄なら %s です。目標全体で異なる一覧は最大 4 つまでです。",
  "Only with no worse than before: how much worse still counts as no worse, such as 0.05.": "「以前より悪化しない」のみ。どこまでの悪化を同等とみなすかを入力します（例: 0.05）。",
  "Saved the goal %s": "目標 %s を保存しました",
  "Slack (by)": "許容幅 (by)",

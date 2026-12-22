@@ -81,6 +81,7 @@ func TestRedactEveryField(t *testing.T) {
 		"RuleResult.Severity":           true, // how loud, naming nothing
 		"Settings.Match":                true, // labels' names, which stay
 		"DependsSettings.Label":         true, // a label's name, as Match's
+		"Settings.SeverityLabels":       true, // labels' names, which stay
 		"DependsSettings.Direction":     true, // down or both
 		"Signal.Match":                  true,
 		"RuleEntry.Match":               true,

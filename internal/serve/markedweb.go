@@ -429,7 +429,7 @@ func (s *Server) talliesOver(ctx context.Context, w1, w2 int64) (*tallies, error
 	if err := s.fillTallies(ctx, t, w1, w2); err != nil {
 		return nil, err
 	}
-	if t.rules, err = s.l.RuleTable(ctx); err != nil {
+	if t.rules, err = s.l.RuleTableBy(ctx, s.cfg.Options.SeverityLabels); err != nil {
 		return nil, err
 	}
 	return t, s.readRecord(ctx, t)

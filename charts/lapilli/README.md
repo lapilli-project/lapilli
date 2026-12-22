@@ -1449,6 +1449,15 @@ every count is read inside the kind and outside it: the Marked windows
 page, the rules list (`during:sale`), a rule's page, the overview, reports
 and the digest, `/metrics` and `/api/v1/summary`. `serve.config`'s
 `marked:` declares them too.
+The top-level `severityLabels` (`--severity-labels`, in both modes) names the
+labels a severity is read from, the first with a value, such as
+`[severity, priority]`, and `severity` last when the list doesn't have it.
+`serve.criticalSeverities` (`--critical-severities`) says which severities
+the summary, and a `critical.*` goal that names none, count as critical, such
+as `[critical, P1]` (`critical` when empty), and
+`serve.checkContent.textAnnotations` (`--text-annotations`) the annotations
+that hold what an alert says beside summary and description, such as
+`[message]`.
 `serve.checkContent.runbookAnnotations` names the annotations a runbook is
 read from, the first a rule has; `serve.checkContent.runbookBase`, an https
 URL a runbook that is a path in the rules' repository is a link under.

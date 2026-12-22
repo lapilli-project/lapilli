@@ -847,7 +847,7 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 		for _, x := range f.Firings {
 			if !slices.Contains(names, x.Rule) {
 				names = append(names, x.Rule)
-				f.Rules = append(f.Rules, ledger.Rule{Name: x.Rule, Severity: x.Labels["severity"]})
+				f.Rules = append(f.Rules, ledger.Rule{Name: x.Rule, Severity: rules.SeverityOf(x.Labels, s.cfg.Options.SeverityLabels)})
 			}
 		}
 		return f, false, nil
@@ -940,7 +940,7 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 				meta[r.Name] = x
 				order = append(order, r.Name)
 			}
-			x.Severity = sevs.add(r.Name, r.Labels["severity"])
+			x.Severity = sevs.add(r.Name, rules.SeverityOf(r.Labels, s.cfg.Options.SeverityLabels))
 			if r.Unsupported != "" && x.Unsupported == "" {
 				// Kept without how often a request was asked, which
 				// differs from run to run; the run's record says it.

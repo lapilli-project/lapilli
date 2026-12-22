@@ -295,6 +295,11 @@ What the rules say:
   --severities LIST   the severities the team uses, comma-separated: any
                       other is a problem of fact. Without it, one fewer than
                       two rules use is a guess
+  --text-annotations LIST
+                      the annotations that hold what an alert says beside
+                      summary and description, comma-separated, such as
+                      message: a rule with one of them isn't missing its
+                      text, and their templates are checked
   --runbook-annotations LIST
                       the annotations a rule's runbook is read from, the
                       first it has, comma-separated (default
@@ -548,6 +553,15 @@ Judging:
                       severity="none", or an alert so labelled whose rule
                       wasn't read
   --rule REGEX        only rules whose name matches
+  --severity-labels LIST
+                      the labels a rule's or a firing's severity is read
+                      from, comma-separated, such as severity,priority: the
+                      first that has a value, and severity, read last when
+                      LIST doesn't have it (default severity). In what is
+                      shown, counted and checked, with or without
+                      --check-content; with --redact, the values of the
+                      labels named stay, as severity's do. Rules copied in are
+                      still told apart by severity itself
   --noisy-firings N, --noisy-precision P
                       a rule that fired N times or more (default 10) with
                       under P of its firings catching anything (default 20%)
@@ -1170,6 +1184,16 @@ each history API (lapilli_serve_history_*). Off by default:
                       shortest interval the series they read are scraped
                       at, or, where they aren't served, at Grafana's own
                       resolution (1s)
+  --severity-labels LIST, --text-annotations LIST
+                      as for lapilli verdict. Pages, the API and the metrics
+                      show the severity LIST's labels say; a rule's severity
+                      kept in the ledger follows the flag from its next run,
+                      and rules copied in are still told apart by severity
+                      itself
+  --critical-severities LIST
+                      the severities the summary, and a critical.* goal that
+                      names none, count as critical, comma-separated, such as
+                      critical,P1 (default critical)
 
 The web UI and API:
   --listen ADDR       where to listen (default 127.0.0.1:8080). Without a
@@ -1646,7 +1670,8 @@ name an alias, as lapilli verdict --redact gives),
 /api/v1/teams, /api/v1/notes, /api/v1/windows, /api/v1/tasks,
 /api/v1/comments, /api/v1/proposals, /api/v1/me, /api/v1/outcomes,
 /api/v1/summary?from=&to=&team= (each week, for everyone and each team:
-critical firings and the share that caught something, re-fires, off hours,
+critical firings (--critical-severities) and the share that caught
+something, re-fires, off hours,
 during deploys, incidents and impact windows caught and missed, the median
 lead; docs/design/noc.md). MCP: /mcp. Also /metrics, /healthz, /readyz.
 ```

@@ -135,7 +135,7 @@ func goalValue(g ledger.Goal, row *summaryRow) *float64 {
 		}
 		return n(h.Firings)
 	}
-	crit := row.crit[ledger.CriticalKey(g.CriticalOf())]
+	crit := row.crit[ledger.CriticalKey(g.CriticalOf(row.defCrit))]
 	switch g.Measure {
 	case "firings":
 		return n(row.Firings)
@@ -460,7 +460,7 @@ func (s *Server) goalTable(ctx context.Context, w1, w2 int64, who []*ledger.Team
 		s.goalRows.gen, s.goalRows.by = gen, nil
 	}
 	s.goalRows.Unlock()
-	sum, err := s.summaryOf(ctx, w1, w2, who, []string{"critical"})
+	sum, err := s.summaryOf(ctx, w1, w2, who, s.l.Critical())
 	if err != nil {
 		return nil, err
 	}
@@ -909,7 +909,7 @@ func (s *Server) goalsAfter(ctx context.Context) error {
 		return err
 	}
 	who, _ := goalsWho(held, own, nil)
-	sum, err := s.summaryOf(ctx, this-12*7, this, who, []string{"critical"})
+	sum, err := s.summaryOf(ctx, this-12*7, this, who, s.l.Critical())
 	if err != nil {
 		return err
 	}

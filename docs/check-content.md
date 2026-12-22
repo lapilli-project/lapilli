@@ -48,7 +48,13 @@ documentation, Azure Monitor's alert rules and OCI's alarms (`az monitor
 metrics alert list`, `oci monitoring alarm list`, now read as rules too:
 listed, not replayed). A rule's runbook is the first of
 `--runbook-annotations` it has (`runbook_url`, `runbook`, `playbook_url`,
-`playbook`); a cloud alarm's, the first link in its description; a source with no severity (CloudWatch, Azure's activity log
+`playbook`); a cloud alarm's, the first link in its description.
+A rule's text is its summary and description; `--text-annotations message`
+(the chart's `serve.checkContent.textAnnotations`) says which other
+annotations hold it, and their templates are checked too. Its severity is the
+`severity` label; `--severity-labels severity,priority` (the chart's
+`severityLabels`) reads it from other labels, the first with a value, and
+`severity` last when the list doesn't have it. A source with no severity (CloudWatch, Azure's activity log
 alerts) isn't faulted for having none. Templates are parsed, never run, with
 Prometheus's and Grafana's functions stubbed; a function this version
 doesn't know is taken as one a newer Prometheus has. Links are checked to be

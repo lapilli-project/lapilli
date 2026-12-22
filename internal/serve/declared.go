@@ -145,6 +145,12 @@ func configText(lang string, err error) string {
 // ReadConfig reads a --config file: what it declares, times without a
 // zone in loc, and the hash of what it holds.
 func ReadConfig(path string, loc *time.Location) (ledger.Declared, string, error) {
+	return readConfig(path, loc, nil)
+}
+
+// readConfig is ReadConfig with the severities a goal that names none
+// counts as critical (ledger.SetCritical), nil for ledger.DefaultCritical.
+func readConfig(path string, loc *time.Location, critical []string) (ledger.Declared, string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return ledger.Declared{}, "", err
@@ -159,7 +165,7 @@ func ReadConfig(path string, loc *time.Location) (ledger.Declared, string, error
 	if len(b) > maxConfig {
 		return ledger.Declared{}, hash, bad("the file is more than %d bytes", maxConfig)
 	}
-	d, err := ParseConfig(b, loc)
+	d, err := parseConfig(b, loc, critical)
 	return d, hash, err
 }
 
@@ -168,6 +174,10 @@ func ReadConfig(path string, loc *time.Location) (ledger.Declared, string, error
 // naming its line. Times without a zone are loc's, as the UI's forms take
 // them.
 func ParseConfig(b []byte, loc *time.Location) (ledger.Declared, error) {
+	return parseConfig(b, loc, nil)
+}
+
+func parseConfig(b []byte, loc *time.Location, critical []string) (ledger.Declared, error) {
 	var d ledger.Declared
 	var doc yaml.Node
 	dec := yaml.NewDecoder(bytes.NewReader(b))
@@ -252,7 +262,7 @@ func ParseConfig(b []byte, loc *time.Location) (ledger.Declared, error) {
 		err = bad("a config declares %d goals at most", ledger.MaxGoals)
 	}
 	if err == nil {
-		err = checkGoals(d.Goals)
+		err = checkGoals(d.Goals, critical)
 	}
 	if err == nil {
 		err = parseBounds(root, loc, &d) // approvers, changes_in, freezes
@@ -745,7 +755,7 @@ func parseGoal(n *yaml.Node, d *ledger.Declared) error {
 // checkGoals refuses goals that break a rule of the design's, each with its
 // line: on its own (ledger.CheckGoal), a name given twice, or more lists
 // of severities than the goals may count as critical.
-func checkGoals(gs []ledger.DeclaredGoal) error {
+func checkGoals(gs []ledger.DeclaredGoal, critical []string) error {
 	seen := map[string]int{}
 	var all []ledger.Goal
 	for i := range gs {
@@ -764,7 +774,7 @@ func checkGoals(gs []ledger.DeclaredGoal) error {
 		}
 		seen[g.Name] = g.Line
 		all = append(all, g.Goal)
-		if err := ledger.CheckGoals(all); err != nil {
+		if err := ledger.CheckGoals(all, critical); err != nil {
 			return atLine(g.Line, err)
 		}
 	}
@@ -1100,7 +1110,7 @@ func (s *Server) reconcileConfig(ctx context.Context) error {
 	d, hash := ledger.Declared{}, noConfig
 	var fileErr error
 	if s.cfg.Config != "" {
-		d, hash, fileErr = ReadConfig(s.cfg.Config, s.cfg.Loc)
+		d, hash, fileErr = readConfig(s.cfg.Config, s.cfg.Loc, s.l.Critical())
 		if hash == "" { // not read at all
 			hash = "unread"
 		}

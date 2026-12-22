@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"lapilli.dev/internal/rules"
 )
 
 // summaryID is the characters of an incident's id the summary line keeps.
@@ -598,12 +600,17 @@ type severityCount struct {
 }
 
 // severityCounts counts the firings of each severity before and after, in
-// the order of their names; none when no firing has a severity.
+// the order of their names; none when no firing has a severity. Each
+// report's severities are read from the labels it was judged with.
 func severityCounts(before, after *Report) []severityCount {
 	count := func(r *Report) map[string]int {
+		var names []string
+		if r.Settings != nil {
+			names = r.Settings.SeverityLabels
+		}
 		m := map[string]int{}
 		for _, f := range r.Firings {
-			m[f.Labels["severity"]]++
+			m[rules.SeverityOf(f.Labels, names)]++
 		}
 		return m
 	}

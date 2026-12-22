@@ -606,7 +606,7 @@ func TestJudgedSeveritiesJoinedOnce(t *testing.T) {
 	sev := func(s string) map[string]string { return map[string]string{"severity": s} }
 	rs := []rules.Rule{{Name: "Orders slow", Labels: sev("critical")}, {Name: "Orders slow", Labels: sev("warning")}, {Name: "Orders slow", Labels: sev("critical")},
 		{Name: "Stock low"}, {Name: "Cart", Labels: sev("page")}}
-	if got := judgedSeverities(rs); !maps.Equal(got, map[string]string{"Orders slow": "critical/warning", "Cart": "page"}) {
+	if got := judgedSeverities(rs, nil); !maps.Equal(got, map[string]string{"Orders slow": "critical/warning", "Cart": "page"}) {
 		t.Errorf("judged: %v", got)
 	}
 	// A run's, rule after rule.

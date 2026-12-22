@@ -4101,7 +4101,7 @@
  "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)": "Solo según los juicios de Lapilli, sin los veredictos de las personas ni los incidentes anotados como reales (solo precisión)",
  "No goals yet": "Aún no hay objetivos",
  "No worse than before holds over a marked window's occurrence, beside the four whole weeks before it: choose a kind below.": "«No peor que antes» compara una aparición de una ventana marcada con las cuatro semanas completas anteriores: elige un tipo abajo.",
- "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most.": "Solo con critical.firings y critical.share_caught: las severidades contadas como críticas, separadas por comas, como critical, page. Vacío, critical. Los objetivos cuentan como máximo cuatro listas distintas.",
+ "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, %s. The goals count four different lists at most.": "Solo con critical.firings y critical.share_caught: las severidades contadas como críticas, separadas por comas, como critical, page. Vacío, %s. Los objetivos cuentan como máximo cuatro listas distintas.",
  "Only with no worse than before: how much worse still counts as no worse, such as 0.05.": "Solo con «no peor que antes»: cuánto peor se sigue contando como no peor, por ejemplo 0.05.",
  "Saved the goal %s": "Se guardó el objetivo %s",
  "Slack (by)": "Margen (by)",

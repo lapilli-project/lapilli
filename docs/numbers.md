@@ -867,11 +867,18 @@ def median: sort | if length == 0 then null
 
 Of the firings of the rules whose severity is critical, the share that
 caught an incident: what a team that wants "80% of critical alerts needed
-action" reads. A rule's severity is its `severity` label; a rule whose
-versions, or rules of one name, have several is `critical/warning`, and
-counts when any of them is one counted (`/api/v1/summary`'s `critical`,
+action" reads. A rule's severity is its `severity` label; with
+`--severity-labels LIST` (`settings.severity_labels`†), the first of LIST's
+labels that has a value, and `severity`, read last when LIST doesn't have it.
+A rule whose versions, or rules of one name, have several is
+`critical/warning`, and counts when any of them is one counted
+(`/api/v1/summary`'s `critical`: `lapilli serve --critical-severities`,
 `critical` by default). The share is of the firings judged: with none,
 `null`. `firings` counts every one, judged or not.
+
+Rules copied in are still told apart by the `severity` label itself, whatever
+`--severity-labels` says, and the severity the ledger keeps for a rule
+follows the flag from the rule's next run.
 
 ```jq
 # critical share caught: as the report has it
@@ -1236,7 +1243,7 @@ added beside it.
 |---|---|
 | the report | `from`, `to`, `noisy_at`, `no_record`†, `unjudged`†, `unjudged_no_record_signal`†, `white_own_metric`†, `some_rules`†, `rules`, `incidents`, `firings`, `settings`, `responses`†, `notifications`† |
 | `noisy_at` | `firings`, `precision` |
-| `settings` | `lead_ns`, `match`, `linked_only`†, `refire_ns`, `unknown_length_ns`, `record_lookback_ns`, `impact_from`†, `impact_no_data`†, `record_by`†, `record_by_week`†, `impact_signals`†, `impact_rules`†, `depends`†, `zone`†, `noisy_by`†, `routine`† |
+| `settings` | `lead_ns`, `match`, `linked_only`†, `refire_ns`, `unknown_length_ns`, `record_lookback_ns`, `impact_from`†, `impact_no_data`†, `record_by`†, `record_by_week`†, `impact_signals`†, `impact_rules`†, `depends`†, `zone`†, `noisy_by`†, `routine`†, `severity_labels`† |
 | `settings.depends` | `label`, `depth`, `direction`, `edges`, `too_many`†, `over`† |
 | `settings.impact_signals[]` | `name`, `for_ns`, `match`, `record`, `start`†, `lead_ns`† |
 | `settings.impact_rules[]` | `rules`†, `labels`†, `signals`, `match`, `lead_ns`†, `require`†, `judged`† |

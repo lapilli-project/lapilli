@@ -347,6 +347,16 @@ each history API (lapilli_serve_history_*). Off by default:
                       shortest interval the series they read are scraped
                       at, or, where they aren't served, at Grafana's own
                       resolution (1s)
+  --severity-labels LIST, --text-annotations LIST
+                      as for lapilli verdict. Pages, the API and the metrics
+                      show the severity LIST's labels say; a rule's severity
+                      kept in the ledger follows the flag from its next run,
+                      and rules copied in are still told apart by severity
+                      itself
+  --critical-severities LIST
+                      the severities the summary, and a critical.* goal that
+                      names none, count as critical, comma-separated, such as
+                      critical,P1 (default critical)
 
 The web UI and API:
   --listen ADDR       where to listen (default 127.0.0.1:8080). Without a
@@ -823,7 +833,8 @@ name an alias, as lapilli verdict --redact gives),
 /api/v1/teams, /api/v1/notes, /api/v1/windows, /api/v1/tasks,
 /api/v1/comments, /api/v1/proposals, /api/v1/me, /api/v1/outcomes,
 /api/v1/summary?from=&to=&team= (each week, for everyone and each team:
-critical firings and the share that caught something, re-fires, off hours,
+critical firings (--critical-severities) and the share that caught
+something, re-fires, off hours,
 during deploys, incidents and impact windows caught and missed, the median
 lead; docs/design/noc.md). MCP: /mcp. Also /metrics, /healthz, /readyz.
 `
@@ -1315,6 +1326,19 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 				return true, fmt.Errorf("--lang %s: want one of %s", val, strings.Join(serve.Langs(), ", "))
 			}
 			cfg.Lang = val
+		case "--critical-severities":
+			got := list(val)
+			if len(got) == 0 {
+				return true, fmt.Errorf("--critical-severities %q: want the severities counted as critical, like critical,P1", val)
+			}
+			if err := ledger.CheckSeverities(got); err != nil {
+				return true, fmt.Errorf("--critical-severities %q: %w", val, err)
+			}
+			for _, s := range got {
+				if !slices.Contains(cfg.CriticalSeverities, s) {
+					cfg.CriticalSeverities = append(cfg.CriticalSeverities, s)
+				}
+			}
 		case "--team-labels":
 			cfg.TeamLabels = list(val)
 			if len(cfg.TeamLabels) == 0 || len(cfg.TeamLabels) > 8 || slices.ContainsFunc(cfg.TeamLabels, func(k string) bool { return !labelName.MatchString(k) }) {
@@ -1681,6 +1705,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	cfg.Signals, cfg.ImpactRules = f.signalDefs()
 	cfg.Options.Signals = nil
 	cfg.Options.DeployBefore, cfg.Options.DeployAfter, cfg.RunbookAnnotations = deployBefore, deployAfter, f.runbooks
+	cfg.TextAnnotations = f.texts
 	cfg.Late = f.late
 	cfg.OnCall = f.onCall
 	cfg.Timeout, cfg.Parallel = f.timeout, f.parallel

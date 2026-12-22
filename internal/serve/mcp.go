@@ -1359,7 +1359,7 @@ type summaryIn struct {
 	From     string `json:"from,omitempty" jsonschema:"a day, such as 2026-11-02: the first week is the one it falls in; four weeks before this one when not given"`
 	To       string `json:"to,omitempty" jsonschema:"a day: the last week is the one it falls in; this week when not given"`
 	Team     string `json:"team,omitempty" jsonschema:"a team's name, or * for everyone and every team; everyone's when not given"`
-	Critical string `json:"critical,omitempty" jsonschema:"the severities counted as critical, comma-separated: critical when not given"`
+	Critical string `json:"critical,omitempty" jsonschema:"the severities counted as critical, comma-separated: those of lapilli serve --critical-severities (critical by default) when not given"`
 }
 
 func (s *Server) toolSummary(ctx context.Context, _ *mcp.CallToolRequest, in summaryIn) (*mcp.CallToolResult, *summary, error) {

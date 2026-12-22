@@ -642,7 +642,7 @@ func (s *Server) checkContent(ctx context.Context, rs []rules.Rule, scrape conte
 		notify = nil
 	}
 	unchecked := map[string]string{}
-	fs := content.Check(named, content.Options{Runbooks: s.cfg.RunbookAnnotations, Severities: s.cfg.Severities, Scrape: scrape.Global, Jobs: scrape.Jobs, Notify: notify,
+	fs := content.Check(named, content.Options{Runbooks: s.cfg.RunbookAnnotations, Texts: s.cfg.TextAnnotations, SeverityLabels: s.cfg.Options.SeverityLabels, Severities: s.cfg.Severities, Scrape: scrape.Global, Jobs: scrape.Jobs, Notify: notify,
 		Alertmanager: am, GrafanaExternal: external, JobsOf: s.jobsOf(),
 		// Routing the rules to Grafana's contact points has a budget of its
 		// own, and a time: the check holds what pages and /metrics wait on.
@@ -771,7 +771,12 @@ type saysView struct {
 // saysViewOf is what a rule says, its runbook read from the annotations
 // runbooks names (content.RunbookAnnotations when nil), and a path in the
 // rules' repository a link under base, when given.
-func saysViewOf(says rules.Says, fs []contentFinding, runbooks []string, base string) *saysView {
+func saysViewOf(says rules.Says, fs []contentFinding, runbooks, texts []string, base string) *saysView {
+	// What it says in an annotation of texts alone is shown as its
+	// description.
+	if says.Summary == "" && says.Description == "" {
+		says.Description = content.Text(says, texts)
+	}
 	says.Runbook = content.Runbook(says, runbooks)
 	v := &saysView{Says: says, RunbookLink: content.Link(says)}
 	if v.RunbookLink == "" {

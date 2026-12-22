@@ -12,6 +12,7 @@ import (
 
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -56,6 +57,29 @@ func (l *Ledger) RuleTable(ctx context.Context) (map[int64]RuleRow, error) {
 	for id, r := range out {
 		if r.Source == GrafanaSource && r.Severity == "" && sev[r.Name] != "" {
 			r.Severity = sev[r.Name]
+			out[id] = r
+		}
+	}
+	return out, nil
+}
+
+// RuleTableBy is RuleTable with a recorded rule's severity as
+// severityLabels (--severity-labels, rules.SeverityOf) read it from the
+// labels all its alerts have, when they say one. The severity it is kept
+// under, and told apart by, is still the ledger's; with no names this is
+// RuleTable.
+func (l *Ledger) RuleTableBy(ctx context.Context, severityLabels []string) (map[int64]RuleRow, error) {
+	out, err := l.RuleTable(ctx)
+	if err != nil || len(severityLabels) == 0 {
+		return out, err
+	}
+	shared, err := l.SharedLabels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for id, r := range out {
+		if v := rules.SeverityOf(shared[r.Name], severityLabels); r.Source != "" && v != "" {
+			r.Severity = v
 			out[id] = r
 		}
 	}
@@ -643,7 +667,7 @@ func (l *Ledger) ReportFor(ctx context.Context, from, to time.Time, o verdict.Op
 	}
 	rep := &verdict.Report{From: from, To: to, NoisyAt: at, Rules: []verdict.RuleResult{}, Incidents: []verdict.IncidentResult{}, Firings: []verdict.Judged{}, SomeRules: o.SomeRules,
 		People: true}
-	table, err := l.RuleTable(ctx)
+	table, err := l.RuleTableBy(ctx, o.SeverityLabels)
 	if err != nil {
 		return nil, err
 	}

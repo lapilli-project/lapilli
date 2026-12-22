@@ -71,13 +71,37 @@ func (g Goal) Bound() (string, float64) {
 	return "no_worse_than", 0
 }
 
-// CriticalOf is the severities a goal counts as critical: its own, or the
-// summary's default.
-func (g Goal) CriticalOf() []string {
-	if len(g.Critical) == 0 {
-		return []string{"critical"}
+// DefaultCritical are the severities counted as critical where none are
+// named (--critical-severities).
+var DefaultCritical = []string{"critical"}
+
+// SetCritical makes def the severities a goal that names none counts as
+// critical (--critical-severities), DefaultCritical for none. The goal is
+// kept naming none. Set before the ledger is used.
+func (l *Ledger) SetCritical(def []string) {
+	def = slices.Clone(def)
+	l.critical.Store(&def)
+}
+
+// Critical are the severities the ledger counts as critical where none are
+// named (SetCritical).
+func (l *Ledger) Critical() []string {
+	if p := l.critical.Load(); p != nil && len(*p) > 0 {
+		return *p
 	}
-	return g.Critical
+	return DefaultCritical
+}
+
+// CriticalOf is the severities a goal counts as critical: its own, or def,
+// the summary's default (nil for DefaultCritical).
+func (g Goal) CriticalOf(def []string) []string {
+	switch {
+	case len(g.Critical) > 0:
+		return g.Critical
+	case len(def) > 0:
+		return def
+	}
+	return DefaultCritical
 }
 
 // GoalMeasure is what a measure is: whether higher is better, whether it
@@ -363,15 +387,15 @@ func criticalKey(cs []string) string {
 }
 
 // CriticalLists are the different lists of severities goals count as
-// critical, each once, the default among them when one needs it.
-func CriticalLists(gs []Goal) [][]string {
+// critical, each once, the default, def, among them when one needs it.
+func CriticalLists(gs []Goal, def []string) [][]string {
 	var out [][]string
 	seen := map[string]bool{}
 	for _, g := range gs {
 		if !GoalMeasures[g.Measure].Critical {
 			continue
 		}
-		cs := g.CriticalOf()
+		cs := g.CriticalOf(def)
 		if k := criticalKey(cs); !seen[k] {
 			seen[k] = true
 			out = append(out, cs)
@@ -386,11 +410,11 @@ func CriticalKey(cs []string) string { return criticalKey(cs) }
 // CheckGoals refuses what a file's goals break together: more than
 // MaxGoals, a name given twice, more than MaxGoalCriticals lists of
 // severities. Each is checked on its own by CheckGoal.
-func CheckGoals(gs []Goal) error {
+func CheckGoals(gs []Goal, def []string) error {
 	if len(gs) > MaxGoals {
 		return invalid("a config declares %d goals at most", MaxGoals)
 	}
-	if len(CriticalLists(gs)) > MaxGoalCriticals {
+	if len(CriticalLists(gs, def)) > MaxGoalCriticals {
 		return invalid("the goals count %d lists of severities as critical at most: give the critical.* goals fewer different lists", MaxGoalCriticals)
 	}
 	return nil
@@ -599,8 +623,8 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 		if !GoalMeasures[g.Measure].Critical {
 			return
 		}
-		k := criticalKey(g.CriticalOf())
-		listOf[k] = g.CriticalOf()
+		k := criticalKey(g.CriticalOf(l.Critical()))
+		listOf[k] = g.CriticalOf(l.Critical())
 		if lists[k] += by; lists[k] == 0 {
 			delete(lists, k)
 		}
@@ -626,7 +650,7 @@ func (l *Ledger) declareGoals(t *txn, want []DeclaredGoal, team resolver, r *Rec
 			for k := range lists {
 				ls = append(ls, listOf[k])
 			}
-			skip(KindGoal, td.line, g.Name, fifthList(append(ls, g.CriticalOf())))
+			skip(KindGoal, td.line, g.Name, fifthList(append(ls, g.CriticalOf(l.Critical()))))
 			continue
 		}
 		critical, _ := json.Marshal(orNoStrings(g.Critical))

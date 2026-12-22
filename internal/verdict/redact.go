@@ -37,6 +37,9 @@ type Redactor struct {
 	// dependsLabel is the label whose values the services on a catch's
 	// path are (Settings.Depends.Label): aliased as its values are.
 	dependsLabel string
+	// severities are the labels the reports read a severity from beside
+	// severity (Settings.SeverityLabels): their values are kept as its are.
+	severities map[string]bool
 }
 
 // NewRedactor is a Redactor: with key, aliases that hold across outputs
@@ -123,9 +126,11 @@ func (x *Redactor) alias(kind, name string) string {
 	return x.aliases[kind][name]
 }
 
-// kept are the labels whose values stay: a severity says how loud, and
+// keeps says whether a label's values stay: a severity says how loud, and
 // names nothing.
-var kept = map[string]bool{"severity": true}
+func (x *Redactor) keeps(k string) bool {
+	return k == rules.SeverityLabel || x.severities[k]
+}
 
 func (x *Redactor) labels(l map[string]string) map[string]string {
 	if l == nil {
@@ -133,7 +138,7 @@ func (x *Redactor) labels(l map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(l))
 	for k, v := range l {
-		if kept[k] {
+		if x.keeps(k) {
 			out[k] = v
 			continue
 		}
@@ -150,7 +155,7 @@ func (x *Redactor) incidentLabels(l incident.Labels) incident.Labels {
 	for k, vs := range l {
 		var as []string
 		for _, v := range vs {
-			if kept[k] {
+			if x.keeps(k) {
 				as = append(as, v)
 			} else {
 				as = append(as, x.alias("label:"+k, v))
@@ -203,6 +208,8 @@ type names struct {
 	// expected are the incidents expectations name, numbered after those
 	// of the period.
 	expected map[string]bool
+	// keeps is Redactor.keeps: a label whose values aren't numbered.
+	keeps func(string) bool
 }
 
 // notification gathers the names a firing's notifications carry.
@@ -250,7 +257,7 @@ func kindOfMute(kind string) string {
 }
 
 func (n *names) label(k, v string) {
-	if kept[k] || v == "" {
+	if n.keeps(k) || v == "" {
 		return
 	}
 	if n.labels[k] == nil {
@@ -405,7 +412,18 @@ func (n *names) report(r *Report) {
 
 // prepare numbers every name in the reports and the comparison.
 func (x *Redactor) prepare(c *Comparison, reps ...*Report) {
-	n := &names{rules: map[string]bool{}, groups: map[string]bool{}, teams: map[string]bool{}, sources: map[string]bool{},
+	// Before any value is numbered: what one side keeps, the other does.
+	for _, r := range reps {
+		if r != nil && r.Settings != nil {
+			for _, l := range r.Settings.SeverityLabels {
+				if x.severities == nil {
+					x.severities = map[string]bool{}
+				}
+				x.severities[l] = true
+			}
+		}
+	}
+	n := &names{keeps: x.keeps, rules: map[string]bool{}, groups: map[string]bool{}, teams: map[string]bool{}, sources: map[string]bool{},
 		labels: map[string]map[string]bool{}, records: map[string]bool{}, expected: map[string]bool{}, signals: map[string]bool{}, kinds: map[string]bool{}, metrics: map[string]bool{}, pages: map[string]bool{}, notified: map[string]map[string]bool{}}
 	for _, r := range reps {
 		n.report(r)
@@ -659,6 +677,7 @@ func (x *Redactor) report(r *Report) *Report {
 	if r.Settings != nil {
 		st := *r.Settings // label names, which stay, and durations
 		st.Match = slices.Clone(r.Settings.Match)
+		st.SeverityLabels = slices.Clone(r.Settings.SeverityLabels)
 		st.ImpactFrom = utc(r.Settings.ImpactFrom)
 		if r.Settings.Depends != nil {
 			dp := *r.Settings.Depends // a label's name, depth, direction and a count

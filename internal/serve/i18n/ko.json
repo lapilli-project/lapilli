@@ -4101,7 +4101,7 @@
  "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)": "Lapilli의 판정만으로 계산하고 사람의 판정과 실제로 기록된 인시던트는 빼요 (정탐률만 해당)",
  "No goals yet": "아직 목표가 없어요",
  "No worse than before holds over a marked window's occurrence, beside the four whole weeks before it: choose a kind below.": "이전보다 나빠지지 않기는 이벤트 구간 한 번의 결과를 그 앞 4주와 비교해요. 아래에서 종류를 골라 주세요.",
- "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most.": "critical.firings와 critical.share_caught에만 써요. 치명으로 집계할 심각도를 쉼표로 구분해 적어요. 예: critical, page. 비우면 critical만 집계해요. 목표 전체에서 서로 다른 목록은 최대 4개예요.",
+ "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, %s. The goals count four different lists at most.": "critical.firings와 critical.share_caught에만 써요. 치명으로 집계할 심각도를 쉼표로 구분해 적어요. 예: critical, page. 비우면 %s만 집계해요. 목표 전체에서 서로 다른 목록은 최대 4개예요.",
  "Only with no worse than before: how much worse still counts as no worse, such as 0.05.": "이전보다 나빠지지 않기에만 써요. 얼마나 나빠져도 같다고 볼지 적어요. 예: 0.05.",
  "Saved the goal %s": "목표 %s을(를) 저장했어요",
  "Slack (by)": "허용 폭 (by)",

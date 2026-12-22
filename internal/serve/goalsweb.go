@@ -243,7 +243,7 @@ func (s *Server) goalsOf(r *http.Request, only string) (goalsView, error) {
 			row.ID, seen[g.Name] = "goal-"+g.Name, true
 		}
 		if ledger.GoalMeasures[g.Measure].Critical {
-			row.Critical = severitiesHTML(g.CriticalOf())
+			row.Critical = severitiesHTML(g.CriticalOf(s.l.Critical()))
 		}
 		for _, w := range gl.Weeks {
 			row.Cells = append(row.Cells, goalCellOf(l, w, s.cfg.Loc))

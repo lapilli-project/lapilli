@@ -1040,6 +1040,12 @@ the rules and the incidents are, and how to judge. */}}
 {{- with .Values.noisyPrecision }}
 - {{ printf "--noisy-precision=%v" . | quote }}
 {{- end }}
+{{- with .Values.severityLabels }}
+{{- if not (kindIs "slice" .) }}
+{{- fail (printf "severityLabels is a list of labels, such as [severity, priority] (not %s %v)" (kindOf .) .) }}
+{{- end }}
+- {{ printf "--severity-labels=%s" (join "," .) | quote }}
+{{- end }}
 {{- if .Values.depends }}
 - {{ printf "--depends=%s" .Values.depends | quote }}
 - {{ printf "--depends-labels=%s" .Values.dependsLabels | quote }}

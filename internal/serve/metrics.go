@@ -34,7 +34,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 			s.oops(w, r, err)
 			return
 		}
-		table, err := s.l.RuleTable(ctx)
+		table, err := s.l.RuleTableBy(ctx, s.cfg.Options.SeverityLabels)
 		if err != nil {
 			s.oops(w, r, err)
 			return
