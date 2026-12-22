@@ -111,6 +111,12 @@ func TestSuggestKeepPassesOver(t *testing.T) {
 	} {
 		ask(what, []rules.Rule{r}, rep)
 	}
+	// No record: which catches a keep would lose can't be known.
+	norec := replayed(t, h, rs, nil, o)
+	if !norec.NoRecord {
+		t.Fatalf("a period with no incident has a record: %+v", norec.Rules)
+	}
+	ask("no record", rs, norec)
 	// Too few firings to make a rule noisy.
 	few := episodes{every: 5 * time.Minute, n: 9}
 	ask("too few firings", rs, replayed(t, few, rs, flapIncidents, o))

@@ -693,9 +693,14 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 // marked useful where rules are found noisy by usefulness, firing at most
 // half as often. A name shared by several rules has no one keep to change,
 // and a rule whose source can't set one (rules.Rule.KeepSettable) is passed
-// over. The arguments, and what done says, are Suggest's.
+// over. A period with no record has nothing suggested, as Suggest's has not.
+// The arguments, and what done says, are Suggest's.
 func SuggestKeep(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdict.Report, incs []incident.Incident, o verdict.Options, step time.Duration,
 	parallel int, excuse func(firing.Firing) bool) (_ []verdict.Suggestion, done bool) {
+	// With no record, which catches a keep would lose can't be known.
+	if rep.NoRecord {
+		return nil, true
+	}
 	o.SomeRules = true
 	byUseful := o.NoisyBy == verdict.NoisyByUseful
 	o.Responder = nil
