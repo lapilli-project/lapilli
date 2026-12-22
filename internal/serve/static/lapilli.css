@@ -2057,7 +2057,7 @@ div.panel.scroll { overflow-x: auto; }
 .panel table { width: 100%; margin: 0; }
 .panel table.list { table-layout: fixed; }
 .panel table.rules-table { table-layout: auto; }
-.panel table.rules-table svg.trend { min-width: 5rem; }
+.panel table.rules-table svg.trend { min-width: 4.25rem; }
 .panel table.rules-table th.rule { min-width: 13rem; }
 .panel table.rules-table a.do { min-width: 6.5rem; padding-inline: .5rem; }
 .panel table.rules-table :is(th, td).n { padding-inline: .15rem; }

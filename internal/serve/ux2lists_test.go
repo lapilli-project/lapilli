@@ -125,7 +125,7 @@ func TestRulesBadgesQuiet(t *testing.T) {
 	}
 }
 
-// TestTeamSaidInWords: the team cell says where the team came from in
+// TestTeamSaidInWords: the rules list says where the team came from in
 // words, and the team's pattern in the title when it is from the pattern.
 func TestTeamSaidInWords(t *testing.T) {
 	parallel(t)
@@ -134,8 +134,8 @@ func TestTeamSaidInWords(t *testing.T) {
 	if strings.Contains(body, ">by its") {
 		t.Error("the team cell still says \"by its\"")
 	}
-	if strings.Contains(body, `class="team-by"`) || !strings.Contains(body, `<td class="name team"><bdi>payments</bdi></td>`) {
-		t.Error("the team cell is the team alone: how it was found is the rule's page")
+	if strings.Contains(body, `class="team-by"`) || !strings.Contains(body, `<div class="sub"><span><bdi>payments</bdi></span>`) {
+		t.Error("the team under the name is the team alone: how it was found is the rule's page")
 	}
 }
 
