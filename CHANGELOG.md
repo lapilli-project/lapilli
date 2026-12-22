@@ -53,6 +53,14 @@
 
 ### Changed
 
+- The overview says first whether all is well, in a sentence and five status
+  cards coloured by state, then what to fix first: three cards with each
+  suggestion's backtest and what it would miss, and Propose it on the card.
+  The board follows, then what earlier changes did; the week's other figures,
+  the noise, twelve weeks and tasks are behind disclosures. A rule's page
+  leads with the same card. The sidebar keeps Overview, Rules and Incidents
+  in view and the rest behind More, and the page fills the window
+  ([docs/design/fix-first.md](docs/design/fix-first.md)).
 - lapilli.dev's front page names the board, which says what to fix, and the
   alerts on lapilli itself that the chart ships, in its four languages. The
   Korean and Japanese FAQ no longer say that Grafana's rules on Elasticsearch
@@ -72,6 +80,10 @@
   Government (`prometheus.monitor.azure.us`) is asked a token of that cloud's
   audience, not the public cloud's. These paths are held to the SDKs' values
   and not tried against a real account.
+- A suggestion that would catch an incident later now says by how much
+  wherever it is a card, and one that caught no incident says that what it
+  would miss isn't known, not "still catching 0", on the pages, the digest
+  and in `lapilli verdict`'s report.
 - `lapilli serve`: the account's list opens over the page. The team's picker
   and the board were drawn over it, on every page with either. The team's
   list opens inside the window too, where it ran off its right edge.
