@@ -196,6 +196,7 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"internal/serve/templates/rules.html", "internal/serve/static/lapilli.css", "internal/serve/i18n/ko.json", "internal/serve/icons/bell-ring.svg"}, pages},
 		{[]string{"internal/serve/templates/proposals.html"}, proposals},
 		{[]string{"internal/serve/templates/layout.html"}, proposals},
+		{[]string{"internal/serve/templates/flow.html"}, proposals},
 		{[]string{"internal/serve/static/lapilli.css", "internal/serve/board.go"}, lapilli},
 		{[]string{"test/macos.sh"}, nil},
 		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go"}, checks},
@@ -249,14 +250,62 @@ func TestWorkflowReached(t *testing.T) {
 	}
 }
 
+// templatesOf gives the files of serve's templates that define those named,
+// and every one they call.
+func templatesOf(t *testing.T, names ...string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "internal", "serve", "templates", "*.html"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no templates: %v", err)
+	}
+	action := regexp.MustCompile(`\{\{-?\s*(define|template)\s+"([^"]+)"`)
+	in, calls := map[string]string{}, map[string][]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		def := ""
+		for _, m := range action.FindAllStringSubmatch(string(b), -1) {
+			if m[1] == "define" {
+				def = m[2]
+				in[def] = filepath.Base(f)
+			} else {
+				calls[def] = append(calls[def], m[2])
+			}
+		}
+	}
+	var drawn []string
+	seen := map[string]bool{}
+	for len(names) > 0 {
+		name := names[0]
+		names = names[1:]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if in[name] == "" {
+			t.Fatalf("no template %q", name)
+		}
+		drawn = append(drawn, in[name])
+		names = append(names, calls[name]...)
+	}
+	slices.Sort(drawn)
+	return slices.Compact(drawn)
+}
+
 // Each script that approves a proposal by the form on its page runs on a
-// pull request that changes that page.
+// pull request that changes a template that page, or the new rule's form,
+// is drawn with.
 func TestWorkflowPagesRead(t *testing.T) {
 	parallel(t)
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("no bash")
 	}
-	got, _ := reached(t, "internal/serve/templates/proposals.html")
+	drawn := templatesOf(t, "proposal", "newrule")
+	if !slices.Contains(drawn, "proposals.html") || !slices.Contains(drawn, "layout.html") {
+		t.Fatalf("a proposal's page is drawn with %v", drawn)
+	}
 	scripts, err := filepath.Glob(filepath.Join("..", "..", "test", "e2e", "*.sh"))
 	if err != nil || len(scripts) < 15 {
 		t.Fatalf("%d scripts: %v", len(scripts), err)
@@ -272,8 +321,11 @@ func TestWorkflowPagesRead(t *testing.T) {
 			continue
 		}
 		n++
-		if id := "e2e-" + strings.TrimSuffix(filepath.Base(f), ".sh"); !slices.Contains(got, id) {
-			t.Errorf("%s reads a proposal's form, and a change to proposals.html doesn't reach %s", f, id)
+		id := "e2e-" + strings.TrimSuffix(filepath.Base(f), ".sh")
+		for _, page := range drawn {
+			if got, _ := reached(t, "internal/serve/templates/"+page); !slices.Contains(got, id) {
+				t.Errorf("%s reads a proposal's form, and a change to %s doesn't reach %s", f, page, id)
+			}
 		}
 	}
 	if n == 0 {

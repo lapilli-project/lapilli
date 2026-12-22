@@ -151,7 +151,8 @@ firing fails on any machine.
   and `internal/`, but their tests and testdata), or its script and what
   the script reads (`test/e2e/reached.sh` says which). What only draws
   `serve`'s pages (its templates, stylesheet, icons and translations)
-  reaches the jobs that read a page, and not the rest. Of lapilli,
+  reaches the jobs that read a page, and the templates of a proposal's
+  page those that approve a proposal by its form too. Of lapilli,
   `e2e-compat` is reached only by what reads the history and replays it
   (`internal/prom`, `internal/replay`, `internal/rules`,
   `internal/source`), and `go.mod` and `go.sum`; `e2e-kubernetes` by
