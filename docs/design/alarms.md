@@ -1187,6 +1187,32 @@ fixed and held so:
   `--source-quiet` left at 26 hours, leaves retiring refused most of the
   week.
 
+## Adding a cloud
+
+What differs by cloud is behind two interfaces, a file a cloud for each. A
+new cloud takes:
+
+- **Reading**, in `internal/source`: its kind's constant; how its URL is
+  told apart, in `AlarmsKind`; what is its state and not its definition, in
+  `AlarmState`; `alarms_CLOUD.go`, an `alarmsAPI` (read every alarm, check
+  an ID, name it, read one again, say whether it fires); and its line in
+  `alarmKinds` and `AlarmsKinds` (`alarmkinds.go`). A kind that can't say
+  whether an alarm fires returns an error there, never "not firing".
+- **Its rules**, in `internal/rules`: reading its document, and, to write
+  it, the changes in its tree (`alarms.go`), by the name `alarmKinds` gives
+  the cloud.
+- **Writing**, in `internal/serve`: `alarmwrite_CLOUD.go`, an `alarmWriter`
+  (the identity it writes as, the tags another tool marks an alarm with,
+  what isn't offered, the request, whom an alarm tells), and `alarmAdder`
+  if a rule can be added; and its line in `alarmWriters`
+  (`alarmwriters.go`). A cloud that is only read is left out of it, with
+  the reason in `TestAlarmWriters`.
+- **What isn't behind them:** its credentials (`internal/cloud`); the flags
+  that name the identity it is written as (`cmd/lapilli/serve.go`, and
+  `newAlarms` where the pod's own identity needs another token to write);
+  and `internal/preflight`, which lists what each cloud is asked, and what
+  the identity may write.
+
 ## Sources
 
 - botocore, `botocore/data/cloudwatch/2010-08-01/service-2.json`, read on

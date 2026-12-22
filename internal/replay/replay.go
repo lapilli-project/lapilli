@@ -35,10 +35,23 @@ const Unfinished = rules.Unfinished
 // Loki its Logs names (docs/design/loki.md).
 type Logs func(r rules.Rule) (History, error)
 
-// withLogs is a history with the Lokis beside it.
-type withLogs struct {
+// beside is a history with the others it is replayed with beside it: the
+// Lokis (WithLogs) and Datadog (WithDatadog). One wrapper holds them all,
+// so it makes no difference which was put there first, and History is
+// never another.
+type beside struct {
 	History
 	logs Logs
+	dd   Datadog
+}
+
+// besides is h in a wrapper of its own, to put one more history beside.
+func besides(h History) *beside {
+	if w, ok := h.(*beside); ok {
+		c := *w
+		return &c
+	}
+	return &beside{History: h}
 }
 
 // WithLogs is h, the history of the rules written in PromQL, with logs
@@ -48,17 +61,16 @@ func WithLogs(h History, logs Logs) History {
 	if logs == nil {
 		return h
 	}
-	return &withLogs{h, logs}
+	w := besides(h)
+	w.logs = logs
+	return w
 }
 
-// Base is the history of the rules written in PromQL, without the Lokis
-// WithLogs puts beside it: the Prometheus-compatible API itself, to ask
-// for what only it has (its rules, its configuration).
+// Base is the history of the rules written in PromQL, without what
+// WithLogs and WithDatadog put beside it: the Prometheus-compatible API
+// itself, to ask for what only it has (its rules, its configuration).
 func Base(h History) History {
-	switch w := h.(type) {
-	case *withDatadog:
-		return Base(w.History)
-	case *withLogs:
+	if w, ok := h.(*beside); ok {
 		return w.History
 	}
 	return h
@@ -68,10 +80,7 @@ func Base(h History) History {
 // its own, pull request backtests', asks its Lokis through, each by a
 // Limiter of the lane's.
 func LogsOf(h History) Logs {
-	if w, ok := h.(*withDatadog); ok {
-		h = w.History
-	}
-	if w, ok := h.(*withLogs); ok {
+	if w, ok := h.(*beside); ok {
 		return w.logs
 	}
 	return nil
@@ -104,10 +113,11 @@ func historyFor(h History, r rules.Rule) (History, error) {
 	switch x := h.(type) {
 	case *asker:
 		return h, nil
-	case *withDatadog:
+	case *beside:
+		if x.logs != nil {
+			return x.logs(r)
+		}
 		return historyFor(x.History, r)
-	case *withLogs:
-		return x.logs(r)
 	}
 	return nil, errors.New("it is LogQL, and there is no Loki to ask")
 }
@@ -121,11 +131,12 @@ func asideFor(h History, r rules.Rule, uid string) (History, error) {
 		if a := x.sides[uid]; a != nil {
 			return a, nil
 		}
-	case *withDatadog:
+	case *beside:
+		if x.logs != nil {
+			r.Logs = uid
+			return x.logs(r)
+		}
 		return asideFor(x.History, r, uid)
-	case *withLogs:
-		r.Logs = uid
-		return x.logs(r)
 	}
 	return nil, errors.New("its Loki query beside the condition has no Loki to ask")
 }

@@ -412,15 +412,9 @@ func (p *run) clouds() map[string]bool {
 		}
 	}
 	for _, x := range s.Alarms {
-		switch k, _ := source.AlarmsKind(x.URL); k {
-		case source.AlarmsAWS:
-			out["aws"] = true
-		case source.AlarmsAzure:
-			out["azure"] = true
-		case source.AlarmsGoogle:
-			out["google"] = true
-		case source.AlarmsOCI:
-			out["oci"] = true
+		k, _ := source.AlarmsKind(x.URL)
+		if c := source.AlarmsCredentials(k); c != "" {
+			out[c] = true
 		}
 	}
 	for k, on := range map[string]bool{"aws": s.ChangesAWSRole != "", "azure": s.ChangesAzureClientID != "",

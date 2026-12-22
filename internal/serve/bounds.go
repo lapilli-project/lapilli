@@ -377,7 +377,7 @@ func (s *Server) foldsIn(x string) bool {
 		return false // Loki compares namespaces as written
 	}
 	if src, ok := s.alarmsSource(x); ok {
-		return s.alarmsOf(src).Kind == source.AlarmsAzure
+		return source.AlarmsFoldNames(s.alarmsOf(src).Kind)
 	}
 	return s.ruler != nil && s.ruler.Kind == source.RulerAzure
 }
@@ -1000,7 +1000,7 @@ func (s *Server) outsideTeamIn(b *bounds, tg target, teams []string, src string,
 			if !ok {
 				return "", true
 			}
-			if !alarmInOf(tb.In, a.Source, rules.AlarmName(d.Data, cloudOf[a.Kind]), a.Kind) {
+			if !alarmInOf(tb.In, a.Source, rules.AlarmName(d.Data, source.AlarmsRulesCloud(a.Kind)), a.Kind) {
 				return noPathTeamIn, false
 			}
 		default:
@@ -1064,7 +1064,7 @@ func (s *Server) inOf(pats []string, ns, group string) bool {
 func alarmInOf(pats []string, src, name, kind string) bool {
 	for _, pat := range pats {
 		x, p, ok := strings.Cut(pat, ":")
-		if ok && x == src && namedBy(p, name, kind == source.AlarmsAzure) {
+		if ok && x == src && namedBy(p, name, source.AlarmsFoldNames(kind)) {
 			return true
 		}
 	}

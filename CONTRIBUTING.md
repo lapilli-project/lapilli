@@ -195,7 +195,12 @@ read.
 - `internal/preflight` is `lapilli preflight`: what serve will meet before
   it is deployed, read through an allowlist, the ledger through
   `ledger.Probe` (docs/design/preflight.md).
-- `internal/source` reads the history and the rules for every command.
+- `internal/source` reads the history and the rules for every command. A
+  cloud's own alarms are read by one adapter a cloud (`alarms_aws.go` and
+  the others, listed in `alarmkinds.go`) and written by another in
+  `internal/serve` (`alarmwrite_cloudwatch.go` and the others, listed in
+  `alarmwriters.go`); what adding a cloud takes is in
+  [docs/design/alarms.md](docs/design/alarms.md#adding-a-cloud).
 - `internal/incident` reads incidents. `recipes/incidents` copies them from
   the tools they are kept in; `internal/serve/recipes_test.go` runs each
   against a server standing in for the tool. The other recipes are tested
