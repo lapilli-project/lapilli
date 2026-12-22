@@ -476,6 +476,10 @@ var whatPhrases = func() []struct {
 	}
 	add(`role given to (.+)`, "role given to %s", false)
 	add(`role taken from (.+)`, "role taken from %s", false)
+	add(`service account (\S+) made`, "service account %s made", false)
+	add(`service account (\S+) removed`, "service account %s removed", false)
+	add(`service account (\S+) token made`, "service account %s token made", false)
+	add(`service account (\S+) token taken back`, "service account %s token taken back", false)
 	add(`comment on task (\d+)`, "comment on task %d", true)
 	add(`comment on rule (.+)`, "comment on rule %s", false)
 	add(`setting (\S+)`, "setting %s", false)

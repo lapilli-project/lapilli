@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,7 @@ func oldLedger(t *testing.T) string {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range append(append([]string{}, ledgertest.Undo036...), "PRAGMA user_version = 35") {
+	for _, q := range append(slices.Concat(ledgertest.Undo037, ledgertest.Undo036), "PRAGMA user_version = 35") {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -58,7 +59,7 @@ func TestLedgerSaysTheCopy(t *testing.T) {
 			if !strings.Contains(it.What, "keeps a copy first in before-schema-035 beside it (the ledger is ") || strings.Contains(it.What, "keep a copy first") {
 				t.Errorf("copies kept: %q", it.What)
 			}
-		} else if !strings.Contains(it.What, "a release before 036 can't open it after: keep a copy first") {
+		} else if !strings.Contains(it.What, "a release before 037 can't open it after: keep a copy first") {
 			t.Errorf("copies 0: %q", it.What)
 		}
 	}

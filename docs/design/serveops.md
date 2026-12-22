@@ -128,6 +128,8 @@ Admins give roles in the UI, on top of the flags:
 | editor | `--editors`, or an admin in the UI | incidents, tasks, comments, quiet windows, notes on rules; proposes changes |
 | editor of a team | an admin in the UI | that team's notes, tasks, quiet windows and reports, and comments on what is the team's; proposes changes to its rules |
 | viewer | everyone else | nothing |
+| service account, a viewer | an admin in the UI | nothing, as a viewer; it signs in with a token ([serviceaccounts.md](serviceaccounts.md)) |
+| service account, an editor of every team or of a team | an admin in the UI | as an editor, or an editor of a team, but never approves or undoes a change |
 
 The Roles page says who may approve in effect (those `--approvers` names,
 the admins, or no one, and why), and a proposal's page, to an admin, who
@@ -166,6 +168,17 @@ holds unchanged:
   ledger once for each change to it, as the pages are cached.
 - **A team removed** takes its editors with it, in the same write: a team
   made later may be given the removed one's id, and mustn't inherit them.
+  It takes the service accounts scoped to it, and their tokens, the same
+  way.
+- **Roles that end.** A role given in the UI or the API may carry an end
+  (`grants.expires`, Unix seconds, 0 for never; schema 037): past it, the
+  role is not applied, in `granted` and everywhere grants are read, and the
+  Roles page lists it as ended until an admin takes it away. Help for an
+  incident, a new teammate's first week and a contractor's month end by
+  themselves and aren't forgotten. A role `--config` declares may end too
+  (`until:` beside `user:` or `group:`); the flags' roles don't. The end is
+  checked against the clock at each request, not kept in the cache of the
+  roles, which is read once for each change to the ledger.
 
 ### What a team's editors may change
 

@@ -1222,7 +1222,7 @@ func (s *Server) proposeAdd(ctx context.Context, q addAsk, by string, agent bool
 	if ev.Backtest != nil {
 		ev.Backtest.Gained = append(ev.Backtest.Gained, c.caughtBy()...)
 	}
-	p := ledger.Proposal{Rule: a.Alert, Kind: ledger.KindAdd, Path: place.Path, MadeBy: by, Agent: agent, Source: b.source, DocHash: b.docHash,
+	p := ledger.Proposal{Rule: a.Alert, Kind: ledger.KindAdd, Path: place.Path, MadeBy: by, Agent: agent, Via: tokenMaker(ctx), Source: b.source, DocHash: b.docHash,
 		Document: string(b.doc), After: ruleText(b.rule), AfterHash: ruleHash(b.rule), Diff: b.diff, Expect: string(expect)}
 	if place.Path == ledger.PathGrafana || place.Path == ledger.PathAlarm {
 		p.AfterHash = "" // read back from where it is made

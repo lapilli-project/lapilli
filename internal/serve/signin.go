@@ -357,11 +357,16 @@ func openPath(path string) bool {
 // and keeps who in its context; then, with a sign-in of lapilli's own or
 // --viewers, only when a role lets them in.
 func (s *Server) signedIn(h http.Handler) http.Handler {
-	if s.in == nil && len(s.cfg.Viewers) == 0 {
-		return h
-	}
+	plain := s.in == nil && len(s.cfg.Viewers) == 0
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if openPath(r.URL.Path) {
+		// A service account's token is told by its prefix, before any ID
+		// token is parsed, in every way of signing in: a request with one is
+		// the account's, and signs no one else in.
+		r, ok := s.viaService(w, r)
+		if !ok {
+			return
+		}
+		if _, via := serviceOf(r); via || plain || openPath(r.URL.Path) {
 			h.ServeHTTP(w, r)
 			return
 		}

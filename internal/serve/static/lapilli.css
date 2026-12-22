@@ -794,6 +794,8 @@ fieldset.checklist { display: grid; gap: var(--sp-2); }
 fieldset.checklist .check-row { display: grid; gap: .05rem; }
 fieldset.checklist .check-row .field-hint { margin: 0 0 0 var(--sp-6); }
 .notice { overflow-wrap: anywhere; }
+/* A token shown once: one click selects all of it, to copy. */
+code.secret { display: inline-block; max-width: 100%; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 /* A table's caption reads as the heading of what is under it, from the
    start, a little apart from the table before it (bundle 67). */
 caption { caption-side: top; text-align: start; font-weight: 600; padding: var(--sp-4) 0 var(--sp-2); }

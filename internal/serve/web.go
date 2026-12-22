@@ -988,6 +988,11 @@ func (s *Server) user(r *http.Request) string {
 	if by, ok := r.Context().Value(actingAs{}).(string); ok {
 		return by
 	}
+	// A service account, by its token: the name it is kept under, which no
+	// sign-in gives (signedName).
+	if sa, ok := serviceOf(r); ok {
+		return sa.Account.Name
+	}
 	if s.in != nil {
 		if w, ok := whoOf(r); ok {
 			return s.signedName(w.User)
@@ -1010,6 +1015,11 @@ func (s *Server) signedName(u string) string {
 	// too long to keep whole, is no one's: taken out, or cut, or read, it
 	// could become another's, an admin's.
 	if len(u) > ledger.MaxName || ledger.Hidden(u) || !signin.Plain(u) {
+		return "anonymous"
+	}
+	// Nor sa:, in any case: a service account's name begins so, and is no
+	// person's.
+	if ledger.IsServiceName(u) {
 		return "anonymous"
 	}
 	// Nor take the names changes made with a token are noted under, or

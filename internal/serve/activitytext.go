@@ -112,6 +112,28 @@ func (s *Server) changeSentence(l string, o *owners, c ledger.LogEntry) string {
 			return tr(l, "Marked %s as needing no action", of)
 		}
 		return tr(l, "Cleared whether %s needed action", of)
+	case strings.HasPrefix(c.What, ledger.ServiceNote):
+		// "service account sa:NAME made", "... removed", "... token made",
+		// "... token taken back": never what a token held.
+		name, how, _ := strings.Cut(strings.TrimPrefix(c.What, ledger.ServiceNote), " ")
+		var k struct {
+			Hint string `json:"hint"`
+		}
+		switch how {
+		case "made":
+			return tr(l, "Made the service account %s", name)
+		case "removed":
+			return tr(l, "Removed the service account %s", name)
+		case "token made":
+			if after(&k) && k.Hint != "" {
+				return tr(l, "Made a token for %s, ending …%s", name, k.Hint)
+			}
+		case "token taken back":
+			if before(&k) && k.Hint != "" {
+				return tr(l, "Took back the token of %s ending …%s", name, k.Hint)
+			}
+		}
+		return what
 	case strings.HasPrefix(c.What, ledger.RoleGiven) || strings.HasPrefix(c.What, ledger.RoleTaken):
 		given := strings.HasPrefix(c.What, ledger.RoleGiven)
 		var g struct {

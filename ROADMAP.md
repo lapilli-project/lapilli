@@ -606,7 +606,9 @@ tool is built in and none is favoured.
   editor's role, of every team or of one; the flags stay the floor, and
   the UI never makes an admin or an approver. A team's editors give no
   role and write no incident, as decided: an incident judges every team's
-  firings.
+  firings. Roles may end, and service accounts with tokens give a program
+  its own way in
+  ([docs/design/serviceaccounts.md](docs/design/serviceaccounts.md)).
 - Quiet windows that repeat every month or by a cron expression, and a
   team's quiet windows (0.25, serveops.md).
 - Declared configuration (`--config`, 0.44): teams, windows, goals,

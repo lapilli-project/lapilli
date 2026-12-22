@@ -109,6 +109,7 @@ type yGrant struct {
 	User  string `yaml:"user,omitempty"`
 	Group string `yaml:"group,omitempty"`
 	Team  string `yaml:"team,omitempty"`
+	Until string `yaml:"until,omitempty"`
 }
 
 type yGoal struct {
@@ -260,6 +261,9 @@ func exportConfig(d ledger.Declaring, loc *time.Location) []byte {
 		}
 		kind, who, _ := strings.Cut(g.Who, ":")
 		y := yGrant{Team: team}
+		if !g.Expires.IsZero() {
+			y.Until = g.Expires.In(loc).Format(time.RFC3339)
+		}
 		if kind == "group" {
 			y.Group = who
 		} else {

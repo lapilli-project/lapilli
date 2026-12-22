@@ -272,6 +272,47 @@ first, so that Enter in a field writes nothing. */}}
 
 {{define "repeats"}}{{if eq .Every "day"}}{{t "every day"}}{{else if eq .Every "week"}}{{t "every week"}}{{else if eq .Every "month"}}{{t "every month"}} <code>{{.On}}</code>{{else if eq .Every "cron"}}{{t "by a cron expression"}} <code>{{.On}}</code>{{else}}{{t "once"}}{{end}}{{with .Until}}, {{t "until %s" .}}{{end}}{{end}}
 
+{{define "ends"}}{{if .Ended}}<span class="status-bad">{{t "ended %s" .When}}</span>{{else if .When}}{{.When}}{{else}}–{{end}}{{end}}
+
+{{/* The service accounts, on the Roles page (docs/design/serviceaccounts.md). */}}
+{{define "services"}}{{$loc := .Loc}}{{with .View}}
+<h2 id="service-accounts">{{t "Service accounts"}}</h2>
+<p class="quiet">{{t "A service account is a name no person holds, for a program: a CI job, a script or an agent. It signs in with a token, as a viewer, or as an editor of every team or of one. It never approves or undoes a change, and never sees who holds a role."}}</p>
+{{with .Fresh}}<div class="notice status-ok" role="status" id="notice" tabindex="-1" autofocus><p><span class="sign" aria-hidden="true">✓</span> {{t "Token made for %s. Copy it now: it is shown this once, and Lapilli keeps only its last four characters." .Account}}</p>
+<p><code class="secret" id="fresh-token">{{.Token}}</code></p>
+<p>{{t "Send it in this header:"}} <code class="secret">{{.Header}}</code></p></div>{{end}}
+<div class="scroll"><table>
+<thead><tr><th scope="col">{{t "Name"}}</th><th scope="col">{{t "Role"}}</th><th scope="col">{{t "Ends"}}</th><th scope="col">{{t "Made by"}}</th><td></td></tr></thead>
+<tbody>{{range .Services}}<tr><td><code>{{.Name}}</code></td><td>{{if eq .Role "viewer"}}{{t "viewer"}}{{else if .TeamID}}{{t "editor of %s" .Team}}{{else}}{{t "editor of every team"}}{{end}}</td>
+  <td>{{template "ends" (endOf $loc .Expires .Ended)}}</td>
+  <td>{{template "who" .By}}, {{at $loc .Created}}</td>
+  <td><a class="button quiet" href="{{$.Link "/roles#danger" "remove" .ID}}">{{t "Remove it"}}<span class="vh"> <code>{{.Name}}</code></span></a></td></tr>
+{{else}}<tr><td colspan="5" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
+</table></div>
+{{range .Services}}<h3 id="tokens-{{.ID}}">{{t "Tokens"}}: <code>{{.Name}}</code></h3>
+<div class="scroll"><table>
+<thead><tr><th scope="col">{{t "Token"}}</th><th scope="col">{{t "Made by"}}</th><th scope="col">{{t "Ends"}}</th><th scope="col">{{t "Last used"}}</th><td></td></tr></thead>
+<tbody>{{range .Tokens}}<tr><td><code>…{{.Hint}}</code></td><td>{{template "who" .By}}, {{at $loc .Created}}</td>
+  <td>{{if .Back}}<span class="quiet">{{t "taken back %s" (at $loc .Revoked)}}</span>{{else}}{{template "ends" (endOf $loc .Expires .Ended)}}{{end}}</td>
+  <td>{{at $loc .LastUsed}}</td>
+  <td>{{if .Live}}<form method="post" action="/roles/service-accounts/{{.AccountID}}/tokens/{{.ID}}/revoke"><button class="quiet-button">{{t "Take it back"}}<span class="vh"> <code>…{{.Hint}}</code></span></button></form>{{end}}</td></tr>
+{{else}}<tr><td colspan="5" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
+</table></div>
+{{if not .Ended}}<form method="post" action="/roles/service-accounts/{{.ID}}/tokens" class="grid">
+  <label>{{t "Ends"}} <select name="days"><option value="7">{{t "in 7 days"}}</option><option value="30">{{t "in 30 days"}}</option><option value="90" selected>{{t "in 90 days"}}</option><option value="365">{{t "in 365 days"}}</option><option value="never">{{t "never ends"}}</option></select></label>
+  <button>{{t "Make a token"}}<span class="vh"> <code>{{.Name}}</code></span></button>
+</form>{{end}}{{end}}
+<h3 id="service-form">{{t "Make a service account"}}</h3>
+{{$b := .BackService}}<form method="post" action="/roles/service-accounts" class="grid">
+  {{template "formerrors" $b}}
+  <label>{{t "Name"}} <input id="f-sname" name="sname" required maxlength="67" pattern="(sa:)?[a-z0-9\-]{1,64}" value="{{$b.Val "sname" ""}}" {{$b.Attr "sname" true}}></label>{{template "fnote" ($b.Note "sname" (t "For example: %s" "sa:ci-bot"))}}
+  <label>{{t "Role"}} <select id="f-srole" name="srole" {{$b.Attr "srole" false}}><option value="viewer">{{t "viewer"}}</option><option value="editor:0"{{if $b.Is "srole" "editor:0" ""}} selected{{end}}>{{t "editor of every team"}}</option>{{range .Teams}}<option value="editor:{{.ID}}"{{if $b.Is "srole" (printf "editor:%d" .ID) ""}} selected{{end}}>{{t "editor of %s" .Name}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "srole" "")}}
+  <label>{{t "Ends"}} <input id="f-send" type="date" name="send" value="{{$b.Val "send" ""}}" {{$b.Attr "send" true}}></label>{{template "fnote" ($b.Note "send" (t "Optional: the account ends after that day."))}}
+  <button>{{t "Make it"}}</button>
+</form>
+<p class="quiet">{{t "At most %d service accounts." .MostServices}}</p>
+{{end}}{{end}}
+
 {{define "roles"}}{{$title := t "Roles"}}{{template "top" (titled . $title)}}{{$loc := .Loc}}{{with .View}}
 <h1>{{dated $title}}</h1>
 <p class="lede">{{t "Who may change what: the admins, the editors and the approvers."}}</p>
@@ -288,11 +329,12 @@ first, so that Enter in a field writes nothing. */}}
 <h2>{{t "Given here"}}</h2>
 {{if .Declared}}<p{{if .Kept}} id="declared-why" class="why"{{else}} class="quiet"{{end}}>{{t "Declared in config — change it in values"}}</p>{{end}}
 <div class="scroll"><table>
-<thead><tr><th scope="col">{{t "Who"}}</th><th scope="col">{{t "Role"}}</th><th scope="col">{{t "Given by"}}</th><td></td></tr></thead>
+<thead><tr><th scope="col">{{t "Who"}}</th><th scope="col">{{t "Role"}}</th><th scope="col">{{t "Ends"}}</th><th scope="col">{{t "Given by"}}</th><td></td></tr></thead>
 <tbody>{{range .Lines}}<tr><td><code>{{.Who}}</code>{{if .Declared}} {{template "declared"}}{{end}}</td><td>{{if .TeamID}}{{t "editor of %s" .Team}}{{else}}{{t "editor of every team"}}{{end}}</td>
+  <td>{{template "ends" (endOf $loc .Expires .Ended)}}</td>
   <td>{{template "who" .By}}, {{at $loc .Created}}</td>
   <td>{{if $.View.Kept}}{{if .Declared}}{{template "off" (again (quiet (offDeclared "Take it away" "declared-why")))}}{{else}}<a class="button quiet" href="{{$.Link "/roles#danger" "take" .ID}}">{{t "Take it away"}}</a>{{end}}{{end}}</td></tr>
-{{else}}<tr><td colspan="4" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
+{{else}}<tr><td colspan="5" class="quiet">{{t "None yet."}}</td></tr>{{end}}</tbody>
 </table></div>
 {{if .Kept}}
 <h2 id="give">{{t "Give a role"}}</h2>
@@ -301,9 +343,11 @@ first, so that Enter in a field writes nothing. */}}
   <label>{{t "To"}} <select id="f-kind" name="kind" {{$b.Attr "kind" false}}><option value="user">{{t "a person"}}</option><option value="group"{{if $b.Is "kind" "group" ""}} selected{{end}}>{{t "a group"}}</option></select></label>
   <label>{{t "Name, as the sign-in proxy gives it"}} <input id="f-name" name="name" required maxlength="200" value="{{$b.Val "name" ""}}" {{$b.Attr "name" true}}></label>{{template "fnote" ($b.Note "name" (t "For example: %s" "ana@example.com"))}}
   <label>{{t "Role"}} <select id="f-team" name="team" {{$b.Attr "team" false}}><option value="0">{{t "editor of every team"}}</option>{{range .Teams}}<option value="{{.ID}}"{{if $b.Is "team" (print .ID) ""}} selected{{end}}>{{t "editor of %s" .Name}}</option>{{end}}</select></label>{{template "fnote" ($b.Note "team" "")}}
+  <label>{{t "Ends"}} <input id="f-end" type="date" name="end" value="{{$b.Val "end" ""}}" {{$b.Attr "end" true}}></label>{{template "fnote" ($b.Note "end" (t "Optional: the role ends after that day."))}}
   <button>{{t "Give it"}}</button>
 </form>
 <p class="quiet">{{t "At most %d roles." .Most}}</p>
-{{with .Take}}{{template "danger" $.View.Danger}}{{end}}
+{{template "services" $}}
+{{if or .Take .Remove}}{{template "danger" .Danger}}{{end}}
 {{else}}<p>{{tbdi "Roles are given here only with --admins and --user-header."}}</p>{{end}}
 {{end}}{{template "bottom" .}}{{end}}

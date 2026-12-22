@@ -291,7 +291,7 @@ With a sign-in of lapilli's own (`--oidc-issuer`) or a proxy's signed header
 
 | Metric | Type | Labels | What it counts |
 |---|---|---|---|
-| `lapilli_serve_tokens_refused_total` | counter | `reason` | Tokens refused since the process started, by `reason`: `expired`, `no_name` (names no one lapilli takes), `provider` (the identity provider can't be asked, or is misconfigured) or `invalid` (didn't verify). A series at 0 for each from the start. A browser not signed in, or a request with no header from the proxy, is not one; the log has the first said in each of a few fixed wordings, nothing of the token |
+| `lapilli_serve_tokens_refused_total` | counter | `reason` | Tokens refused since the process started, by `reason`: `expired`, `no_name` (names no one lapilli takes), `provider` (the identity provider can't be asked, or is misconfigured) or `invalid` (didn't verify). A series at 0 for each from the start. A service account's token (`lapilli_sa_...`) that is refused counts too: `expired` for one ended, `invalid` for the rest. A browser not signed in, or a request with no header from the proxy, is not one; the log has the first said in each of a few fixed wordings, nothing of the token |
 
 ## Replicas
 

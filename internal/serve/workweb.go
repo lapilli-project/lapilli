@@ -210,6 +210,15 @@ func (s *Server) teamDanger(r *http.Request, t teamLine) dangerView {
 		}
 		add(n, "Its editor loses the role.", "Its %d editors lose the role.")
 	}
+	if as, err := s.l.ServiceAccounts(ctx); err == nil {
+		n := 0
+		for _, a := range as {
+			if a.TeamID == t.ID {
+				n++
+			}
+		}
+		add(n, "Its service account is removed, with its tokens.", "Its %d service accounts are removed, with their tokens.")
+	}
 	add(t.Rules, "Its rule loses its owner.", "Its %d rules lose their owner.")
 	if len(facts) == 0 {
 		facts = append(facts, tr(lg, "Nothing else goes with it."))

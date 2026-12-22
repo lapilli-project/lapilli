@@ -52,7 +52,7 @@ var configKeys = map[string][]string{
 	// takes a key on, unquoted, for true.
 	"window": {"title", "team", "start", "end", "every", "repeat_on", "until", "rules", "labels"},
 	"report": {"name", "team", "schedule", "span", "zone", "sections", "dests", "enabled"},
-	"grant":  {"user", "group", "team"},
+	"grant":  {"user", "group", "team", "until"},
 	// A goal's bound is one of at_least, at_most and no_worse_than; by goes
 	// with no_worse_than (docs/design/goals.md).
 	"goal": {"name", "team", "measure", "at_least", "at_most", "no_worse_than", "by", "critical", "each", "stones"},
@@ -220,7 +220,7 @@ func ParseConfig(b []byte, loc *time.Location) (ledger.Declared, error) {
 			case "reports":
 				err = parseReport(item, &d)
 			case "grants":
-				err = parseGrant(item, &d)
+				err = parseGrant(item, loc, &d)
 			case "goals":
 				err = parseGoal(item, &d)
 			case "marked":
@@ -649,7 +649,9 @@ func parseReport(n *yaml.Node, d *ledger.Declared) error {
 	return nil
 }
 
-func parseGrant(n *yaml.Node, d *ledger.Declared) error {
+// parseGrant reads a role: its until a day, whose last it is (the role ends
+// as the next begins, in loc), or a time.
+func parseGrant(n *yaml.Node, loc *time.Location, d *ledger.Declared) error {
 	dg := ledger.DeclaredGrant{Line: n.Line}
 	var user, group string
 	err := each(n, "grant", func(key string, v *yaml.Node) error {
@@ -661,6 +663,15 @@ func parseGrant(n *yaml.Node, d *ledger.Declared) error {
 			group, err = name(key, v)
 		case "team":
 			dg.Team, err = name(key, v)
+		case "until":
+			var s string
+			if s, err = text(key, v); err == nil && s != "" {
+				if day, derr := time.ParseInLocation("2006-01-02", s, loc); derr == nil {
+					dg.Until = day.AddDate(0, 0, 1)
+				} else {
+					dg.Until, err = when(key, v, loc)
+				}
+			}
 		}
 		return err
 	})

@@ -30,7 +30,7 @@ func ledgerAt(t *testing.T) (dir, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range append(slices.Clone(undo036), "PRAGMA user_version = 35") {
+	for _, q := range append(slices.Concat(undo037, undo036), "PRAGMA user_version = 35") {
 		if _, err := l.w.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
 		}
@@ -132,8 +132,8 @@ func TestUpgradeKeepsACopy(t *testing.T) {
 	if v != 35 || got != "yes" {
 		t.Errorf("the copy is at schema %d and holds %q: want 35 and the row that was only in the log", v, got)
 	}
-	if v, _ := metaOf(t, path, "x"); v != 36 {
-		t.Errorf("the ledger is at schema %d after opening, want 36", v)
+	if v, _ := metaOf(t, path, "x"); v != 37 {
+		t.Errorf("the ledger is at schema %d after opening, want 37", v)
 	}
 	// The copy opens as a ledger of its own, and is upgraded, in its
 	// directory, with a copy of its own kept first.
@@ -174,7 +174,7 @@ func TestNoCopyWhenNothingToKeep(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	if v, _ := metaOf(t, p2, "x"); v != 36 {
+	if v, _ := metaOf(t, p2, "x"); v != 37 {
 		t.Errorf("not upgraded with no copies: schema %d", v)
 	}
 	for _, n := range entriesOf(t, d2) {
@@ -231,11 +231,11 @@ func TestCopiesKept(t *testing.T) {
 			t.Fatalf("kept %q, want %s", l.Kept(), kept)
 		}
 	}
-	step(slices.Concat(undo036, undo035), 34, "before-schema-034")
+	step(slices.Concat(undo037, undo036, undo035), 34, "before-schema-034")
 	if !slices.Contains(entriesOf(t, dir), "before-schema-034") {
 		t.Fatal("the copy of 34 isn't there")
 	}
-	step(undo036, 35, "before-schema-035")
+	step(slices.Concat(undo037, undo036), 35, "before-schema-035")
 	got := entriesOf(t, dir)
 	for _, n := range stay {
 		if !slices.Contains(got, n) {
@@ -361,7 +361,7 @@ func TestCopyReplacesTheSameSchemas(t *testing.T) {
 	}
 }
 
-// setBack takes the ledger at path back to schema v (34 to 36), as an
+// setBack takes the ledger at path back to schema v (34 to 37), as an
 // older ledger.
 func setBack(t *testing.T, path string, v int) {
 	t.Helper()
@@ -371,9 +371,9 @@ func setBack(t *testing.T, path string, v int) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	undos := [][]string{undo036, undo035}
+	undos := [][]string{undo037, undo036, undo035}
 	for i, u := range undos {
-		if 36-i > v {
+		if 37-i > v {
 			for _, q := range u {
 				if _, err := l.w.ExecContext(ctx, q); err != nil {
 					t.Fatal(q, err)
@@ -431,8 +431,8 @@ func TestFailedUpgradeLeavesTheLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
-	if v, _ := metaOf(t, path, "x"); v != 36 {
-		t.Errorf("schema %d after the upgrade that works, want 36", v)
+	if v, _ := metaOf(t, path, "x"); v != 37 {
+		t.Errorf("schema %d after the upgrade that works, want 37", v)
 	}
 }
 
@@ -544,7 +544,7 @@ func TestOnCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
-	if !slices.Equal(got, []string{fmt.Sprint(filepath.Base(dir), 35, 36)}) || size == 0 {
+	if !slices.Equal(got, []string{fmt.Sprint(filepath.Base(dir), 35, 37)}) || size == 0 {
 		t.Errorf("told %v, size %d", got, size)
 	}
 	got = nil

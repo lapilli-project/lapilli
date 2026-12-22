@@ -69,6 +69,15 @@ var Undo022Postgres = slices.Concat(undo022meta, []string{
 	"ALTER TABLE marked_weeks ADD PRIMARY KEY (week, rule_id, kind_id)",
 })
 
+// Undo037 takes back what schema 037 made, in SQLite and in Postgres
+// alike, for the tests of the migrations before it.
+var Undo037 = []string{
+	"ALTER TABLE proposals DROP COLUMN via",
+	"ALTER TABLE grants DROP COLUMN expires",
+	"DROP TABLE service_tokens",
+	"DROP TABLE service_accounts",
+}
+
 // Undo036 takes back what schema 036 made, in SQLite and in Postgres
 // alike, for the tests of the migrations before it.
 var Undo036 = []string{

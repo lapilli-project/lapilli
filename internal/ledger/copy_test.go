@@ -72,8 +72,24 @@ func fill(t testing.TB, l *Ledger) {
 	if _, err := l.PutComment(ctx, Comment{On: "rule", Key: "Errors", Body: "Noisy at night, isn't it?"}, "ana"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.PutGrant(ctx, Grant{Who: "user:bo", TeamID: team}, "ana"); err != nil {
+	if _, err := l.PutGrant(ctx, Grant{Who: "user:bo", TeamID: team, Expires: time.Now().Add(24 * time.Hour)}, "ana"); err != nil {
 		t.Fatal(err)
+	}
+	// A service account, with a token taken back and one in use.
+	sa, err := l.PutServiceAccount(ctx, ServiceAccount{Name: "ci-bot", Role: "editor", TeamID: team}, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		_, k, err := l.MakeServiceToken(ctx, sa, time.Now().Add(24*time.Hour), "ana")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := l.RevokeServiceToken(ctx, sa, k.ID, "ana"); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	if _, err := l.PutScheduled(ctx, Scheduled{Name: "shop weekly", Schedule: "weekly mon@09:00", Zone: "ledger", Sections: []string{"summary"},
 		Dests: []string{"webhook"}, Enabled: true}, "ana", t0); err != nil {
@@ -137,7 +153,7 @@ func TestCopy(t *testing.T) {
 		rows[tb.Name] = tb.Rows
 	}
 	for _, tb := range []string{"firings", "series", "rules", "incidents", "catches", "days", "weeks", "versions", "docs", "teams", "notes",
-		"windows", "tasks", "comments", "grants", "reports", "notifications", "notified", "sources", "on_call_turns", "results", "outbox", "changes", "meta", "goals"} {
+		"windows", "tasks", "comments", "grants", "service_accounts", "service_tokens", "reports", "notifications", "notified", "sources", "on_call_turns", "results", "outbox", "changes", "meta", "goals"} {
 		if rows[tb] == 0 {
 			t.Errorf("%s: nothing copied", tb)
 		}
@@ -170,6 +186,9 @@ func TestCopy(t *testing.T) {
 	same("the changes", func(l *Ledger) (any, error) { return l.Changes(ctx, 100) })
 	same("the notifications", func(l *Ledger) (any, error) { return l.Notifications(ctx, t0, t0.Add(24*time.Hour)) })
 	same("the sources", func(l *Ledger) (any, error) { return l.Sources(ctx) })
+	same("the service accounts", func(l *Ledger) (any, error) { return l.ServiceAccounts(ctx) })
+	same("the service tokens", func(l *Ledger) (any, error) { return l.ServiceTokens(ctx) })
+	same("the roles", func(l *Ledger) (any, error) { return l.Grants(ctx) })
 	same("the ledger's id", func(l *Ledger) (any, error) { return l.Meta(ctx, "ledger-id") })
 	// The deleted task's id isn't given again, here or there.
 	a, err := src.PutTask(ctx, Task{Title: "After"}, "ana")

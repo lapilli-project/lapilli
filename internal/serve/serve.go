@@ -665,6 +665,7 @@ type Server struct {
 	own        ownersCache
 	sigs       signalsCache
 	grantsC    grantsCache
+	serviceC   serviceCache
 	creds      creditCache
 	lates      lateCache
 	owns       ownCache

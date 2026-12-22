@@ -604,7 +604,7 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	}
 	if s.approverOf(r, p) {
 		me := ledger.FoldName(user)
-		v.Own = ledger.FoldName(p.MadeBy) == me
+		v.Own = ledger.FoldName(p.MadeBy) == me || p.Via != "" && ledger.FoldName(p.Via) == me
 		v.Done = slices.ContainsFunc(p.Approvals, func(a ledger.Approval) bool { return ledger.FoldName(a.By) == me })
 		// A stale one is held until it is backtested again (postApprove),
 		// and a rule added that breaks what it is held to.

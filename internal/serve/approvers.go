@@ -121,6 +121,10 @@ func (s *Server) mayApproveOf(r *http.Request, p ledger.Proposal, need int) *may
 		return nil // the approval's button says so
 	}
 	out := []string{ledger.FoldName(p.MadeBy)}
+	if p.Via != "" {
+		// A service account's, which the person who made its token holds.
+		out = append(out, ledger.FoldName(p.Via))
+	}
 	for _, a := range p.Approvals {
 		out = append(out, ledger.FoldName(a.By))
 	}

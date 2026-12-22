@@ -117,6 +117,18 @@ func TestParseConfig(t *testing.T) {
 	if len(d.Grants) != 2 || d.Grants[0].Who != "group:payments-oncall" || d.Grants[1].Who != "user:ana@example.com" || d.Grants[1].Team != "" {
 		t.Errorf("grants: %+v", d.Grants)
 	}
+	// A role that ends: until takes a day, whose own day is its last, or a
+	// time; one that isn't either refuses the whole file.
+	d, err = ParseConfig([]byte("grants:\n  - {user: a@example.com, until: 2030-06-30}\n  - {group: g, until: 2030-06-30T12:00:00+09:00}\n  - {user: b@example.com}\n"), time.UTC)
+	if err != nil || !d.Grants[0].Until.Equal(time.Date(2030, 7, 1, 0, 0, 0, 0, time.UTC)) ||
+		!d.Grants[1].Until.Equal(time.Date(2030, 6, 30, 3, 0, 0, 0, time.UTC)) || !d.Grants[2].Until.IsZero() {
+		t.Errorf("until: %+v %v", d.Grants, err)
+	}
+	for _, body := range []string{"grants:\n  - {user: a, until: soon}\n", "grants:\n  - {user: a, until: 2030-13-45}\n", "grants:\n  - {user: a, until: [x]}\n"} {
+		if _, err := ParseConfig([]byte(body), time.UTC); err == nil {
+			t.Errorf("%q was taken", body)
+		}
+	}
 	for _, c := range []struct{ body, want string }{
 		{"teams:\n  - name: a\n    rule: ^A\n", `line 3: unknown key "rule" in a team`},
 		{"team:\n  - name: a\n", `line 1: unknown key "team": want teams, windows, reports, grants, goals, marked, freezes, notify or expectations`},
@@ -622,7 +634,7 @@ func TestConfigExportRoundTrip(t *testing.T) {
 		Sections: []string{"noise", "summary"}, Dests: []string{"team:search"}}, "boss", now); err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range []ledger.Grant{{Who: "user:pat@example.com", TeamID: search}, {Who: "group:sre"}} {
+	for _, g := range []ledger.Grant{{Who: "user:pat@example.com", TeamID: search, Expires: time.Date(2030, 6, 30, 12, 0, 0, 0, time.UTC)}, {Who: "group:sre"}} {
 		if _, err := s.l.PutGrant(ctx, g, "boss"); err != nil {
 			t.Fatal(err)
 		}
@@ -632,7 +644,7 @@ func TestConfigExportRoundTrip(t *testing.T) {
 		t.Errorf("an editor reads /config.yaml: %d", code)
 	}
 	code, first := callAs(t, h, "GET", "/config.yaml", "boss@example.com", "", "", "")
-	if code != http.StatusOK || !strings.Contains(first, "name: search") || !strings.Contains(first, "group: sre") {
+	if code != http.StatusOK || !strings.Contains(first, "name: search") || !strings.Contains(first, "group: sre") || !strings.Contains(first, "until: \"2030-06-30T21:00:00+09:00\"") {
 		t.Fatalf("/config.yaml: %d\n%s", code, first)
 	}
 	before, _ := s.l.AllDeclarable(ctx)
