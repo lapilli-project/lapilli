@@ -379,11 +379,11 @@ check "the incidents API: the incident written down caught by ShopErrors, with t
 incidents_page=$(page /incidents)
 # The count of how they were caught, which the filter holds (an incident
 # shown is one judged against).
-check "/incidents: both judged against, both caught" "$incidents_page" '2 incidents .*all 2 ✓ caught 2 ◐ only noisy rules caught it 0 ✕ missed 0'
+check "/incidents: both judged against, both caught" "$incidents_page" 'all 2 ✓ caught 2 ◐ only noisy rules caught it 0 ✕ missed 0 2 incidents '
 check "/incidents: the user impact, caught, and its lead" "$incidents_page" \
-  "impact-[0-9T]+Z user impact [-0-9: ]+ found from user impact ✓ ShopErrors $(lead_text "$impact_lead")"
+  "✓ caught user impact impact-[0-9T]+Z · [-0-9: ]+ · lasted [0-9a-z]+ · found from user impact $(lead_text "$impact_lead") it started ShopErrors "
 check "/incidents: the incident written down, caught, and its lead" "$incidents_page" \
-  "$written_id Checkout fails for some customers after the v2 deploy [-0-9: ]+ .* ✓ ShopErrors $(lead_text "$written_lead")"
+  "✓ caught Checkout fails for some customers after the v2 deploy $written_id · [-0-9: ]+ · lasted [0-9a-z]+ · written here $(lead_text "$written_lead") it started ShopErrors "
 
 # The rule: two firings, both caught; the second re-fired, during the
 # deploy; four notifications, none of them of a firing Lapilli hasn't.
@@ -399,9 +399,10 @@ check "the rule's page: its re-fire" "$rule_firings" "Refired firings $refired o
 check "the rule's page: the firing during the deploy" "$rule_firings" \
   "Firings during deploys $deployed of a deploy of what they are about Of them, caught something $deployed_caught Precision with them 100%"
 # Its row's numbers alone in their cells, after what they come with on the
-# lines under its name (docs/design/ui.md, bundle 59): fired, precision,
-# caught, nothing, episodes, refired, during deploys, incidents.
-check "/rules: its re-fire, and its firing during the deploy" "$(page /rules)" \
+# lines under its name (docs/design/ui.md, bundle 59), with every column:
+# fired, precision, caught, nothing, episodes, refired, during deploys,
+# incidents.
+check "/rules: its re-fire, and its firing during the deploy" "$(page '/rules?cols=all')" \
   "ShopErrors .*re-fired: 50% of firings.* during deploys: precision 100% without them.* $firings 100% $caught 0 [0-9]+ $refired $deployed [0-9]+ "
 # A rule's name is broken where its words begin, in the page's text.
 check "/firings: the second firing, re-fired" "$(page /firings)" '○ caught something refired Shop ?Errors'
