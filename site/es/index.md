@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="El resumen general de lapilli serve, con sus páginas en una barra lateral: la precisión de la semana pasada, los disparos, los incidentes sin detectar, el tiempo hasta detectar (ninguno), las reglas ruidosas, las notificaciones por disparos que no detectaron nada mientras la gente dormía, los redisparos y los disparos durante despliegues, cada uno con una línea de sus semanas y la mayoría junto a la semana anterior; debajo, qué revisar: reglas a las que reducir el ruido o que revisar, cada una con un botón para convertirla en tarea" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="El resumen general de lapilli serve, con sus páginas en una barra lateral: una frase que dice que no se detectó un incidente, una línea con los incidentes detectados y las alertas que detectaron algo, y el tablero debajo: una fila por cada uno de los últimos 7 días y una celda por hora, un guijarro donde se dispararon alertas, una cápsula sobre las horas de un incidente (roja con una cruz para el no detectado), la noche sombreada; bajo el tablero, tres patrones que forman las alertas, cada uno con qué hacer: una regla que se dispara una y otra vez durante la noche, muchas reglas a la vez durante un incidente, una regla que se dispara a las 02:00 cada día" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 

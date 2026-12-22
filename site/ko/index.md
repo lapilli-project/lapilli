@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 지난주 정탐률, 알림 수, 미탐 장애, MTTD(없음), 노이즈 규칙, 자는 동안 울린 오탐 알림, 재발생 알림, 배포 중 알림이 카드로 나옵니다. 카드마다 주별 추이 선과 전주 대비가 있고 그 아래 '먼저 볼 것'에는 조용히 할 규칙과 살펴볼 규칙이 작업으로 만드는 버튼과 함께 나옵니다" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 맨 위에 미탐 인시던트가 1건이라는 문장과, 탐지한 인시던트 수와 정탐 알림 수를 말하는 줄이 나옵니다. 그 아래 돌판에는 최근 7일이 하루에 한 줄, 한 시간에 한 칸으로 놓이고, 알림이 울린 시간에는 조약돌이, 인시던트 시간에는 캡슐이 놓입니다(미탐은 빨간색에 ✕). 밤 시간은 색이 다릅니다. 돌판 아래에는 알림이 만든 패턴 세 가지가 할 일과 함께 나옵니다: 밤새 같은 규칙이 계속 울림, 인시던트 때 여러 규칙이 한꺼번에 울림, 매일 02:00에 울리는 규칙" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 

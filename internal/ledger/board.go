@@ -17,12 +17,14 @@ type QuarterCount struct {
 }
 
 // QuarterFirings are the firings of one rule, of one stone, by the same
-// signals, that started in the same quarter of an hour, and how many.
+// signals, that started in the same quarter of an hour, and how many; of
+// those N, Refired is how many fired again soon after the last of their
+// series resolved (a firing's refired, as the ledger marked it).
 type QuarterFirings struct {
 	Rule, Signals  int64
 	At             time.Time
 	White, Excused bool
-	N              int
+	N, Refired     int
 }
 
 // ReadQuarters reads the firings of [from, to) by the quarter of an hour
@@ -31,7 +33,7 @@ type QuarterFirings struct {
 // gives stands until the ledger says firings changed (ChangedAny).
 func (l *Ledger) ReadQuarters(ctx context.Context, from, to time.Time) ([]QuarterFirings, error) {
 	q := int64(Quarter / time.Second)
-	rows, err := l.r.QueryContext(ctx, `SELECT f.rule_id, s.signals, f.start_at / `+strconv.FormatInt(q, 10)+`, f.white, f.excused, count(*)
+	rows, err := l.r.QueryContext(ctx, `SELECT f.rule_id, s.signals, f.start_at / `+strconv.FormatInt(q, 10)+`, f.white, f.excused, count(*), sum(f.refired)
 		FROM firings f JOIN series s ON s.id = f.series_id WHERE f.start_at >= ? AND f.start_at < ?
 		GROUP BY f.rule_id, s.signals, f.start_at / `+strconv.FormatInt(q, 10)+`, f.white, f.excused`, from.Unix(), to.Unix())
 	if err != nil {
@@ -40,11 +42,11 @@ func (l *Ledger) ReadQuarters(ctx context.Context, from, to time.Time) ([]Quarte
 	defer rows.Close()
 	var out []QuarterFirings
 	for rows.Next() {
-		var rule, signals, bucket, white, excused, n int64
-		if err := rows.Scan(&rule, &signals, &bucket, &white, &excused, &n); err != nil {
+		var rule, signals, bucket, white, excused, n, refired int64
+		if err := rows.Scan(&rule, &signals, &bucket, &white, &excused, &n, &refired); err != nil {
 			return nil, err
 		}
-		out = append(out, QuarterFirings{Rule: rule, Signals: signals, At: unix(bucket * q), White: white != 0, Excused: excused != 0, N: int(n)})
+		out = append(out, QuarterFirings{Rule: rule, Signals: signals, At: unix(bucket * q), White: white != 0, Excused: excused != 0, N: int(n), Refired: int(refired)})
 	}
 	return out, rows.Err()
 }

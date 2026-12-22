@@ -28,7 +28,7 @@ import (
 
 // The demo's names, every one: its teams (each a group of its rules,
 // and the label team its alerts have), the people who keep its notes,
-// tasks, comments and proposals, and the pods its platform's alerts name.
+// tasks, comments and proposals, the pods its platform's alerts name, and the job that fails every night.
 // With demoRules' names, services and severities, and demoIncidents'
 // services, they are all a page of the demo can show: TestDemoLedger
 // holds the ledger to them.
@@ -36,6 +36,8 @@ var (
 	demoTeams  = []string{"checkout", "platform", "search"}
 	demoPeople = []string{"ana", "sam", "kim"}
 	demoPods   = []string{"api-7c9f", "worker-5d2b", "web-9a41", "cron-1e07"}
+	// demoJobs are the jobs its alerts name: the nightly backup that fails.
+	demoJobs = []string{"nightly-backup"}
 )
 
 // demoRule is a rule of the demo: its group (each a team's), what it is
@@ -106,7 +108,8 @@ var demoIncidents = []demoIncident{
 	{63, 15, 45, "api-gateway", "Gateway 5xx spike", map[string]int{"APIGateway5xx": 2}},
 	{70, 4, 20, "database", "Database disk full", map[string]int{"DiskWillFill": -8}},
 	{77, 11, 30, "search", "Search unavailable", nil},
-	{81, 8, 10, "checkout", "Checkout latency", map[string]int{"CheckoutLatencyP99": 2}},
+	{81, 8, 10, "checkout", "Checkout latency", map[string]int{"CheckoutLatencyP99": 2, "CartLatencyHigh": 3, "APIGatewayLatency": 4, "PaymentsLatency": 5,
+		"CheckoutQueueBacklog": 8, "PromoServiceErrors": 11}},
 }
 
 // demoFile is the demo's rules as they stood: version 0 at first, 1 from
@@ -207,8 +210,8 @@ func demoServer(t *testing.T) *Server {
 		start := day(x.day).Add(time.Duration(x.hour)*time.Hour + time.Duration(x.minute)*time.Minute)
 		incs = append(incs, incident.Incident{ID: fmt.Sprint("INC-", 101+i), Title: x.title, Start: start, End: start.Add(40 * time.Minute),
 			Labels: incident.Labels{"service": {x.service}}})
-		for rule, after := range x.caught {
-			at := start.Add(time.Duration(after) * time.Minute)
+		for _, rule := range slices.Sorted(maps.Keys(x.caught)) {
+			at := start.Add(time.Duration(x.caught[rule]) * time.Minute)
 			caught[x.day] = append(caught[x.day], firing.Firing{Rule: rule, Labels: map[string]string{"service": x.service}, Start: at, End: at.Add(25 * time.Minute)})
 		}
 	}
@@ -262,6 +265,22 @@ func demoServer(t *testing.T) *Server {
 			fs = append(fs, firing.Firing{Rule: "NodeNotReady", Labels: map[string]string{"service": "kubernetes", "pod": pods[r.IntN(len(pods))]}, Start: at, End: at.Add(7 * time.Minute)})
 		}
 		fs = append(fs, caught[d]...)
+		// IndexerCrashLooping, on and off through a night: a firing every
+		// 45 minutes, each 15 long, from 19:00 of the fifth day from the
+		// end to 07:00 of the next, the same labels each time, so that the
+		// ledger marks each as fired again soon after the last resolved.
+		for at := day(stripDays - 5).Add(19 * time.Hour); !at.After(day(stripDays - 4).Add(7 * time.Hour)); at = at.Add(45 * time.Minute) {
+			if !at.Before(day(d)) && at.Before(day(d+1)) {
+				fs = append(fs, firing.Firing{Rule: "IndexerCrashLooping", Labels: map[string]string{"service": "indexer"}, Start: at, End: at.Add(15 * time.Minute)})
+			}
+		}
+		// JobFailed, a nightly backup that fails at 02:05 and says so, the
+		// last nine days: on the Saturday, the platform's weekly
+		// maintenance excuses it.
+		if d >= stripDays-9 {
+			at := day(d).Add(2*time.Hour + 5*time.Minute)
+			fs = append(fs, firing.Firing{Rule: "JobFailed", Labels: map[string]string{"service": "kubernetes", "job_name": demoJobs[0]}, Start: at, End: at.Add(10 * time.Minute)})
+		}
 		dh.keep(fs)
 		end := day(d).Add(24*time.Hour - time.Second)
 		if d == stripDays-1 {
@@ -608,6 +627,9 @@ func demoClosed(t *testing.T, s *Server) {
 	}
 	for _, in := range demoIncidents {
 		known["label value"][in.service] = true
+	}
+	for _, j := range demoJobs {
+		known["label value"][j] = true
 	}
 	db := ledgerDB(t, s)
 	defer db.Close()

@@ -2407,6 +2407,10 @@ type incidentsView struct {
 	// Add says the form to write one down is open: the page was asked with
 	// add=1.
 	Add bool
+	// DefStart and DefEnd are what the form to write one down starts with
+	// when it is asked for with start and end (a pattern of the overview's
+	// board sends its span): times as a datetime-local field has them.
+	DefStart, DefEnd string `json:"-"`
 	// Facets are the links the list is picked by, Chips the filters in
 	// effect, Clear the list with none, and Of how many incidents the
 	// team, week, origin and signal pick, before what they were caught by.
@@ -2490,6 +2494,13 @@ func (s *Server) incidentsPage(r *http.Request) (any, error) {
 		v.SpanFrom = from.In(s.cfg.Loc).Format("2006-01-02")
 	}
 	v.Add = q.Get("add") == "1"
+	if v.Add {
+		for k, to := range map[string]*string{"start": &v.DefStart, "end": &v.DefEnd} {
+			if _, err := time.Parse(localTime, q.Get(k)); err == nil {
+				*to = q.Get(k)
+			}
+		}
+	}
 	v.Back = s.backFor(r, "incident-add")
 	if st := q.Get("state"); st == "caught" || st == "noisy" || st == "missed" || st == "unreplayed" {
 		v.State = st

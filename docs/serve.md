@@ -23,7 +23,7 @@ machine alone ([Getting started](getting-started.md#see-it-first-on-sample-data)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-dashboard-dark.png">
-  <img alt="The lapilli serve overview, with its pages in a sidebar: a sentence saying one incident was missed, a line counting the incidents caught and the alerts that caught something, and the board under them: a row for each of the last 7 days and a cell for each hour, a pebble where alerts fired (dark for those that caught nothing, light for those that caught something), a capsule over the hours of an incident (red with a cross for the one missed), the night shaded; then what to look at first" src="../assets/serve-dashboard.png" width="820">
+  <img alt="The lapilli serve overview, with its pages in a sidebar: a sentence saying one incident was missed, a line counting the incidents caught and the alerts that caught something, and the board under them: a row for each of the last 7 days and a cell for each hour, a pebble where alerts fired, a capsule over the hours of an incident (red with a cross for the one missed), the night shaded; under the board, three patterns the alerts make, each with what to do: one rule firing again and again overnight, many rules at once during an incident, a rule firing at 02:00 every day" src="../assets/serve-dashboard.png" width="820">
 </picture>
 
 ## The web UI
@@ -33,10 +33,14 @@ an hour, each hour's alerts a pebble (light if they caught something, dark if
 they caught nothing, bigger for more of them) and each incident a capsule
 over its hours, red if it was missed, under one sentence that says how many
 were. An hour opens its firings, or its incident; "Show as a table" gives the same
-numbers in words. Under it, what to look at first (a longer `for` that would
-quiet a rule, an incident nothing caught, impact windows to decide on); last
-week's precision, firings, incidents missed, time to catch, noisy rules and
-the firings that woke people for nothing beside the week before; firings,
+numbers in words. Under it, up to three patterns the firings make, each said
+with what to do about it: a rule firing again and again, many rules firing
+at once, a rule firing at the same hour every day; each marks its first hour
+on the board and fades the rest while the pointer is on it. Then what to
+look at first (a longer `for` that would quiet a rule, an incident nothing
+caught, impact windows to decide on); last week's precision, firings,
+incidents missed, time to catch, noisy rules and the firings that woke
+people for nothing beside the week before; firings,
 precision and incidents by week, over twelve; and where the noise is, rule
 by week. The board counts an incident on at any time in the 7 days, the
 reports one that started in theirs. Beyond it, each rule over twelve weeks with its versions, the incidents and what caught

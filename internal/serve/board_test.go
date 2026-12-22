@@ -294,7 +294,7 @@ func TestBoardTotals(t *testing.T) {
 			}
 		}
 		if name == "demo" {
-			for _, st := range []string{"w s2", "b", "b s2", "b s3"} {
+			for _, st := range []string{"w s3", "b", "b s2", "b s3"} {
 				if !sizes[st] {
 					t.Errorf("the demo's board has no %q pebble: %v", st, sizes)
 				}

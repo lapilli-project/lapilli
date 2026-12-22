@@ -33,7 +33,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="The lapilli serve overview, with its pages in a sidebar: last week's precision, firings, incidents missed, time to catch (none), noisy rules, notifications for firings that caught nothing while people slept, re-fires and firings during deploys, each with a line of its weeks and most beside the week before; under them, what to look at: rules to quiet or look at, each with a button to make it a task" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="The lapilli serve overview, with its pages in a sidebar: a sentence saying one incident was missed, a line counting the incidents caught and the alerts that caught something, and the board under them: a row for each of the last 7 days and a cell for each hour, a pebble where alerts fired, a capsule over the hours of an incident (red with a cross for the one missed), the night shaded; under the board, three patterns the alerts make, each with what to do: one rule firing again and again overnight, many rules at once during an incident, a rule firing at 02:00 every day" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 

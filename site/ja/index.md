@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="lapilli serve の概要画面。サイドバーにページが並んでいます。先週の適合率、発火、見逃したインシデント、検知までの時間（なし）、ノイズルール、睡眠時間中に何も検知しなかった発火の通知、再発火、デプロイ中の発火があり、それぞれに週ごとの推移を示す線が付き、ほとんどは前週と並べて表示されています。その下は「まず確認すること」で、ノイズを減らすべきルールや確認すべきルールが、それぞれタスクにするボタン付きで並んでいます" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="lapilli serve の概要画面。サイドバーにページが並んでいます。上に見逃したインシデントが 1 件という文と、検知したインシデントの数と何かを検知した発火の数を示す行があります。その下のボードは直近 7 日を 1 日 1 行、1 時間 1 マスで表し、アラートが発火した時間に小石が、インシデントの時間にカプセル (見逃したものは赤に ✕) が置かれ、夜は色が変わります。ボードの下には、発火が作るパターン 3 つが対処とともに並んでいます。一晩中同じルールが繰り返し発火、インシデント中に多くのルールが同時に発火、毎日 02:00 に発火するルール" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 
