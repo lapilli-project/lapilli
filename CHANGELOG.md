@@ -64,6 +64,18 @@
 
 ### Changed
 
+- The rules and incidents lists of `lapilli serve` are read at a glance, and
+  an incident's page says what to change. Each list is headed by what it
+  finds ("11 of 32 rules are noisy", "1 of 4 incidents was missed"), never
+  ok for what can't be judged. The rules are grouped by state, each with its
+  12 weeks as bars on its own scale, its firings, its precision and what to
+  do next; "More columns" (`cols=all`) has the rest. The incidents have the
+  missed first, each with when its first alert came drawn across the
+  incident. An incident's page leads with one card (why it was missed, the
+  change, and the week's firings with it), then the rules' firings as one
+  axis, with the rest folded under "More". The chart of an hour's firings
+  keeps its height, and a span of one hour draws none. The API and MCP
+  answer as before ([docs/design/lists.md](docs/design/lists.md)).
 - The overview says first whether all is well, in a sentence and five status
   cards coloured by state, then what to fix first: three cards with each
   suggestion's backtest and what it would miss, and Propose it on the card.
