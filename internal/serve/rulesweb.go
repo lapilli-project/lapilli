@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/rules"
 )
 
 // The rules list (docs/design/ui.md): each rule's numbers, with badges on
@@ -1115,7 +1116,7 @@ func sameLabel(filter, name, value string) bool {
 func (s *Server) row(l ruleLine, d rulesData, meta map[string]ruleMeta, w checking) ruleRow {
 	r := rowOf(l, max(l.Content.Facts, d.Facts[l.Name]))
 	r.labels = meta[l.Name].labels
-	r.sev, r.group = cmpOr(l.Severity, r.labels["severity"]), cmpOr(l.Group, meta[l.Name].group)
+	r.sev, r.group = cmpOr(l.Severity, rules.SeverityOf(r.labels, s.cfg.Options.SeverityLabels)), cmpOr(l.Group, meta[l.Name].group)
 	// Its severity as its page says it, and the facet: the ledger's, or
 	// its labels' in the rules in effect.
 	r.Severity = r.sev
@@ -1237,7 +1238,7 @@ func (s *Server) quietLine(name string, d rulesData, meta map[string]ruleMeta) r
 		l.Severity, l.Group, l.Unsupported, l.Source = rr.Severity, rr.Group, rr.Unsupported, rr.Source
 	}
 	l.Spark = s.sparkOf(d.lang, t, id)
-	l.Severity, l.Group = cmpOr(l.Severity, meta[name].labels["severity"]), cmpOr(l.Group, meta[name].group)
+	l.Severity, l.Group = cmpOr(l.Severity, rules.SeverityOf(meta[name].labels, s.cfg.Options.SeverityLabels)), cmpOr(l.Group, meta[name].group)
 	l.Team, l.Status = d.own.teamOf(name), d.own.notes[name].Status
 	l.Proposed = d.proposed[name]
 	l.Differs = d.checks[name].Differs(d.differs.N, d.differs.Ratio)

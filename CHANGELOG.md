@@ -4,6 +4,18 @@
 
 ### Added
 
+- Names of your own for severity and alert text. `--severity-labels LIST`
+  (`verdict`, `serve`, `preflight`; the chart's `severityLabels`) names the
+  labels a severity is read from, such as `severity,priority`: the first with
+  a value, and `severity` last when the list doesn't have it. `serve`'s
+  `--critical-severities LIST` (`serve.criticalSeverities`) names the
+  severities the summary, and a `critical.*` goal that names none, count as
+  critical, `critical` by default. `--text-annotations LIST`
+  (`serve.checkContent.textAnnotations`) names annotations that hold what an
+  alert says beside `summary` and `description`, for the content check.
+  Rules copied in are still told apart by `severity` itself, a rule's severity
+  kept in the ledger follows the flag from its next run, and with `--redact`
+  the named labels' values are shown.
 - `lapilli serve` reads New Relic's NRQL conditions with `--alarms
   SOURCE=URL`, `--newrelic URL` and `--newrelic-key-file FILE`, every
   `--alarms-every`, and replays the static ones in its runs, paced by

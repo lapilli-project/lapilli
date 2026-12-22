@@ -122,7 +122,7 @@ func runContent(ctx context.Context, f *verdictFlags, versions []replay.Version,
 		rs = versions[len(versions)-1].Rules
 	}
 	source.TellApart(rs)
-	o := content.Options{Runbooks: f.runbooks, Severities: f.severities, Scrape: f.scrapeInterval, Failed: func(rule string, err error) {
+	o := content.Options{Runbooks: f.runbooks, Texts: f.texts, SeverityLabels: f.opts.SeverityLabels, Severities: f.severities, Scrape: f.scrapeInterval, Failed: func(rule string, err error) {
 		fmt.Fprintf(stderr, "lapilli verdict: the content check failed on %s, which has no findings: %s\n", verdict.Clean(rule), verdict.Clean(err.Error()))
 	}}
 	// With --grafana, what its notification templates show

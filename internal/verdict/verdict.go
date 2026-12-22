@@ -44,6 +44,9 @@ type Options struct {
 	// (--linked-only, docs/design/links.md); one that lists none is
 	// caught as any other.
 	LinkedOnly bool
+	// SeverityLabels are the labels a severity is read from, in order
+	// (--severity-labels, rules.SeverityOf): nil for severity alone.
+	SeverityLabels []string
 	// RefireWithin is how soon after resolving a firing again counts as the
 	// alert flapping.
 	RefireWithin time.Duration
@@ -793,6 +796,9 @@ type Settings struct {
 	// LinkedOnly says an incident that lists its linked alerts is caught
 	// by them alone (--linked-only).
 	LinkedOnly bool `json:"linked_only,omitempty"`
+	// SeverityLabels are the labels severities were read from, in order,
+	// when --severity-labels gave them; missing for severity alone.
+	SeverityLabels []string `json:"severity_labels,omitempty"`
 	// Refire is how soon after the same alert resolved a firing re-fired.
 	Refire time.Duration `json:"refire_ns"`
 	// UnknownLength is how long an incident with no end is taken to last.
@@ -854,7 +860,7 @@ func (o Options) Settings() *Settings {
 	if match == nil {
 		match = []string{}
 	}
-	s := &Settings{Lead: o.Lead, Match: match, MatchStrict: o.MatchStrict, LinkedOnly: o.LinkedOnly, Refire: o.RefireWithin, UnknownLength: o.UnknownLen,
+	s := &Settings{SeverityLabels: slices.Clone(o.SeverityLabels), Lead: o.Lead, Match: match, MatchStrict: o.MatchStrict, LinkedOnly: o.LinkedOnly, Refire: o.RefireWithin, UnknownLength: o.UnknownLen,
 		RecordLookback: RecordLookback, ImpactFrom: o.ImpactFrom, ImpactNoData: o.ImpactNoData, ByWeek: o.RecordUnit != nil && !o.RecordDay,
 		Zone: o.zone().String(), Depends: o.Depends.settings()}
 	switch {
@@ -963,7 +969,7 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 		if h, ok := k.ForOutlasts(); ok {
 			r.Outlasts = &Outlast{For: k.For, Window: h.Longest, Query: h.Queried}
 		}
-		addSeverity(k.Name, k.AlertLabels()["severity"])
+		addSeverity(k.Name, rules.SeverityOf(k.AlertLabels(), o.SeverityLabels))
 	}
 
 	var inPeriod []incident.Incident
@@ -1108,7 +1114,7 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 		}
 		r := result(f.Rule, "")
 		if len(known) == 0 {
-			addSeverity(f.Rule, f.Labels["severity"])
+			addSeverity(f.Rule, rules.SeverityOf(f.Labels, o.SeverityLabels))
 		}
 		r.Firings++
 		switch j.Action {

@@ -144,17 +144,17 @@ func (s *Server) noteFromHistory(ctx context.Context) error {
 	if err := s.l.SetFromHistory(ctx, names); err != nil {
 		return err
 	}
-	return s.l.SetJudgedSeverity(ctx, judgedSeverities(rs))
+	return s.l.SetJudgedSeverity(ctx, judgedSeverities(rs, s.cfg.Options.SeverityLabels))
 }
 
 // judgedSeverities are, by name, the severities of rules as their labels
 // say them, those of one name joined once (severitiesBy); none for a name
 // whose rules say none.
-func judgedSeverities(rs []rules.Rule) map[string]string {
+func judgedSeverities(rs []rules.Rule, names []string) map[string]string {
 	by := severitiesBy{}
 	out := map[string]string{}
 	for _, r := range rs {
-		if v := by.add(r.Name, r.Labels["severity"]); v != "" {
+		if v := by.add(r.Name, rules.SeverityOf(r.Labels, names)); v != "" {
 			out[r.Name] = v
 		}
 	}

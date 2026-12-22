@@ -543,7 +543,9 @@ its page has Edit and Delete for who may use them. A goal the file declares
 has a `declared` badge and is changed in the file alone; made in the UI, it
 stays when `--config` is not given, and a goal of the file's with the same
 name and for the same whom takes it over. The goals that count severities as
-critical use four different lists at most, in all. `GET /config.yaml` gives
+critical use four different lists at most, in all. A goal that names no
+`critical` counts those of `--critical-severities` (`critical` by default), as
+the summary does. `GET /config.yaml` gives
 the UI's goals as the file takes them.
 
 Each whole week is met, missed or not known (with why: no record, nothing

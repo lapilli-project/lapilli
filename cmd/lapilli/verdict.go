@@ -274,6 +274,11 @@ What the rules say:
   --severities LIST   the severities the team uses, comma-separated: any
                       other is a problem of fact. Without it, one fewer than
                       two rules use is a guess
+  --text-annotations LIST
+                      the annotations that hold what an alert says beside
+                      summary and description, comma-separated, such as
+                      message: a rule with one of them isn't missing its
+                      text, and their templates are checked
   --runbook-annotations LIST
                       the annotations a rule's runbook is read from, the
                       first it has, comma-separated (default
@@ -527,6 +532,15 @@ Judging:
                       severity="none", or an alert so labelled whose rule
                       wasn't read
   --rule REGEX        only rules whose name matches
+  --severity-labels LIST
+                      the labels a rule's or a firing's severity is read
+                      from, comma-separated, such as severity,priority: the
+                      first that has a value, and severity, read last when
+                      LIST doesn't have it (default severity). In what is
+                      shown, counted and checked, with or without
+                      --check-content; with --redact, the values of the
+                      labels named stay, as severity's do. Rules copied in are
+                      still told apart by severity itself
   --noisy-firings N, --noisy-precision P
                       a rule that fired N times or more (default 10) with
                       under P of its firings catching anything (default 20%)
@@ -925,6 +939,7 @@ type verdictFlags struct {
 	pagingReceivers                   *regexp.Regexp
 	severities                        []string
 	runbooks                          []string
+	texts                             []string // --text-annotations
 	scrapeInterval                    time.Duration
 	alerts                            bool
 	firings, incidents                string
@@ -1277,6 +1292,38 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			}
 			if len(f.runbooks) == 0 {
 				return nil, fmt.Errorf("--runbook-annotations %q: want the annotations a runbook is in, like runbook_url,playbook", val)
+			}
+		case "--severity-labels":
+			n := 0
+			for _, l := range strings.Split(val, ",") {
+				if l = strings.TrimSpace(l); l == "" {
+					continue
+				}
+				if !labelName.MatchString(l) {
+					return nil, fmt.Errorf("--severity-labels %s: %q isn't a label's name", val, l)
+				}
+				if n++; !slices.Contains(f.opts.SeverityLabels, l) {
+					f.opts.SeverityLabels = append(f.opts.SeverityLabels, l)
+				}
+			}
+			if n == 0 {
+				return nil, fmt.Errorf("--severity-labels %q: want the labels a severity is in, like severity,priority", val)
+			}
+		case "--text-annotations":
+			n := 0
+			for _, a := range strings.Split(val, ",") {
+				if a = strings.TrimSpace(a); a == "" {
+					continue
+				}
+				if !annotationName.MatchString(a) {
+					return nil, fmt.Errorf("--text-annotations %s: %q isn't an annotation's name", val, a)
+				}
+				if n++; !slices.Contains(f.texts, a) {
+					f.texts = append(f.texts, a)
+				}
+			}
+			if n == 0 {
+				return nil, fmt.Errorf("--text-annotations %q: want the annotations that say what an alert is, like message", val)
 			}
 		case "--grafana-promql-types":
 			n := 0

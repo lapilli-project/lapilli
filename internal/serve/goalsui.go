@@ -81,9 +81,11 @@ type goalDraft struct {
 	Measure, Bound, Value, By string
 	Critical, Each            string
 	Stones                    bool
-	Pick                      teamPick
-	Kinds                     []string
-	Measures                  []goalMeasureOption
+	// Default are the severities a goal left naming none counts.
+	Default  setApart
+	Pick     teamPick
+	Kinds    []string
+	Measures []goalMeasureOption
 	// Most are how many goals the UI keeps, and how many of a team's its
 	// editors make.
 	Most, MostTeam int
@@ -95,7 +97,7 @@ type goalMeasureOption struct{ Value, Text string }
 
 // goalDraftOf is a goal's form as it is kept.
 func (s *Server) goalDraftOf(l string, g *ledger.Goal, pick teamPick, kinds []string) goalDraft {
-	d := goalDraft{Pick: pick, Kinds: kinds, Each: "week", Bound: "at_least", Team: "0", Most: ledger.MaxGoals, MostTeam: ledger.MaxTeamGoals}
+	d := goalDraft{Pick: pick, Kinds: kinds, Each: "week", Bound: "at_least", Team: "0", Most: ledger.MaxGoals, MostTeam: ledger.MaxTeamGoals, Default: severitiesHTML(s.l.Critical())}
 	if len(pick.Teams) == 1 && !pick.Everyone {
 		d.Team = strconv.FormatInt(pick.Teams[0].ID, 10)
 	}
@@ -281,7 +283,7 @@ func (s *Server) goalPage(r *http.Request) (any, error) {
 		v.TeamName = own.byID[g.TeamID].Name
 	}
 	if ledger.GoalMeasures[g.Measure].Critical {
-		v.Critical = severitiesHTML(g.CriticalOf())
+		v.Critical = severitiesHTML(g.CriticalOf(s.l.Critical()))
 	}
 	if by, at, ok, err := s.l.GoalChangedBy(ctx, name); err != nil {
 		return nil, err

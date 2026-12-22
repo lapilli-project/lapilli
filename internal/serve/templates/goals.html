@@ -76,7 +76,7 @@ came back. The names are the file's. */}}
   <label><input type="checkbox" id="f-stones" name="stones" value="lapilli"{{if $b.Checked "stones" "lapilli" .Stones}} checked{{end}} {{$b.Attr "stones" false}}> {{t "Judged by Lapilli's stones alone, leaving out people's verdicts and the incidents written down as real (precision only)"}}</label>{{template "fnote" ($b.Note "stones" "")}}
   <p class="row"><button>{{if .Edit}}{{t "Save"}}{{else}}{{t "Add it"}}{{end}}</button></p>
 </form>
-<p class="quiet">{{t "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, critical. The goals count four different lists at most."}}</p>{{end}}
+<p class="quiet">{{tbdi "Only with critical.firings and critical.share_caught: the severities counted as critical, separated by commas, such as critical, page. Left empty, %s. The goals count four different lists at most." .Default}}</p>{{end}}
 
 {{define "goalone"}}{{template "top" (titled . .View.Name)}}{{$loc := .Loc}}{{with .View}}
 <div class="head"><h1><code>{{.Name}}</code></h1>

@@ -142,12 +142,24 @@ spec:
             {{- with $s.checkContent.severities }}
             - {{ printf "--severities=%s" (join "," .) | quote }}
             {{- end }}
+            {{- with $s.checkContent.textAnnotations }}
+            {{- if not (kindIs "slice" .) }}
+            {{- fail (printf "serve.checkContent.textAnnotations is a list of annotations, such as [message] (not %s %v)" (kindOf .) .) }}
+            {{- end }}
+            - {{ printf "--text-annotations=%s" (join "," .) | quote }}
+            {{- end }}
             {{- with $s.checkContent.runbookAnnotations }}
             - {{ printf "--runbook-annotations=%s" (join "," .) | quote }}
             {{- end }}
             {{- with $s.checkContent.runbookBase }}
             - {{ printf "--runbook-base=%s" . | quote }}
             {{- end }}
+            {{- end }}
+            {{- with $s.criticalSeverities }}
+            {{- if not (kindIs "slice" .) }}
+            {{- fail (printf "serve.criticalSeverities is a list of severities, such as [critical, P1] (not %s %v)" (kindOf .) .) }}
+            {{- end }}
+            - {{ printf "--critical-severities=%s" (join "," .) | quote }}
             {{- end }}
             - {{ printf "--timeout=%dm" (int .Values.timeoutMinutes) | quote }}
             {{- with $s.userHeader }}

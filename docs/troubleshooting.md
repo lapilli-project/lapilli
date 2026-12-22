@@ -667,6 +667,20 @@ replayed those it couldn't replay. A rule that fired for real but not in the
 replay is for `--check-replay`
 ([below](#the-replay-differs-from-what-really-fired)).
 
+### "No severity", though the rules have one under another name
+
+A rule's severity is its `severity` label (a cloud's alarm, its own field).
+Rules that say it in another label, such as `priority: P1`, show no severity,
+count in no severity's numbers, and the content check says `no severity`.
+Name the labels with `--severity-labels severity,priority` (the chart's
+`severityLabels`): the first with a value is read, and `severity` last when
+the list doesn't have it. With `lapilli serve`, `--critical-severities
+critical,P1` (`serve.criticalSeverities`) says which of them the summary and
+goals count as critical. Rules copied in are still told apart by `severity`
+itself, and a rule's severity kept in the ledger follows the flag from its
+next run. With `--redact`, the values of the labels named are shown, as
+`severity`'s are.
+
 ### "No record", "? not judged"
 
 ```

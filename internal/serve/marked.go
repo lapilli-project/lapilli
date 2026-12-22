@@ -319,7 +319,7 @@ func (s *Server) markedMetrics(ctx context.Context, b *bytes.Buffer, rep *verdic
 	if err != nil || len(ms) == 0 {
 		return err
 	}
-	table, err := s.l.RuleTable(ctx)
+	table, err := s.l.RuleTableBy(ctx, s.cfg.Options.SeverityLabels)
 	if err != nil {
 		return err
 	}

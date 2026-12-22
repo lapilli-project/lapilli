@@ -533,7 +533,7 @@ func (s *Server) backtestResult(ctx context.Context, cmp *verdict.Comparison, pr
 	}
 	severity := map[string]string{}
 	for _, r := range slices.Concat(pr.gone, pr.came) {
-		if v, ok := r.Labels["severity"]; ok {
+		if v := rules.SeverityOf(r.Labels, s.cfg.Options.SeverityLabels); v != "" {
 			severity[r.Name] = v
 		}
 	}

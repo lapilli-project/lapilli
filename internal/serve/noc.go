@@ -176,6 +176,7 @@ type summaryRow struct {
 	// team's row, that the team has no labels, and so owns only the
 	// incidents its rules caught.
 	crit       map[string]summaryCount
+	defCrit    []string // what a goal that names none counts
 	whole      bool
 	settling   bool
 	byCatching bool
@@ -412,7 +413,7 @@ func (s *Server) summaryOf(ctx context.Context, w1, w2 int64, who []*ledger.Team
 	if err != nil {
 		return nil, err
 	}
-	lists := ledger.CriticalLists(gs)
+	lists := ledger.CriticalLists(gs, s.l.Critical())
 	var firstWeek int64
 	firstOK := false
 	if len(gs) > 0 {
@@ -461,7 +462,7 @@ func (s *Server) summaryOf(ctx context.Context, w1, w2 int64, who []*ledger.Team
 	if err := s.fillTallies(ctx, t, w1, w2); err != nil {
 		return nil, err
 	}
-	if t.rules, err = s.l.RuleTable(ctx); err != nil {
+	if t.rules, err = s.l.RuleTableBy(ctx, s.cfg.Options.SeverityLabels); err != nil {
 		return nil, err
 	}
 	if err := s.readRecord(ctx, t); err != nil {
@@ -718,7 +719,7 @@ func (s *Server) summaryOf(ctx context.Context, w1, w2 int64, who []*ledger.Team
 				row.Impacts.BySignal[name] = *c
 			}
 			if mine := rowGoals(gs, team); len(mine) > 0 {
-				row.crit = make(map[string]summaryCount, len(lists))
+				row.crit, row.defCrit = make(map[string]summaryCount, len(lists)), s.l.Critical()
 				for i, cs := range lists {
 					c := crits[i]
 					c.Share = judged(c.Caught, c.Firings, unjudgedCrits[i])
@@ -829,7 +830,7 @@ const (
 // summary take it, and refuses what is past its bounds.
 func (s *Server) summaryAsk(ctx context.Context, q url.Values) (summaryAsked, error) {
 	today := s.l.Day(s.now())
-	a := summaryAsked{w2: ledger.Week(today), critical: []string{"critical"}}
+	a := summaryAsked{w2: ledger.Week(today), critical: s.l.Critical()}
 	a.w1 = a.w2 - 4*7
 	for _, x := range []struct {
 		name string

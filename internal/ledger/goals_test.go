@@ -96,13 +96,13 @@ func TestCheckGoal(t *testing.T) {
 	for _, cs := range [][]string{nil, {"page"}, {"page", "critical"}, {"critical", "page"}, {"sev1"}} {
 		gs = append(gs, Goal{Name: "g" + strings.Join(cs, ""), Measure: "critical.firings", Critical: cs, AtMost: "1"})
 	}
-	if err := CheckGoals(gs[:4]); err != nil {
+	if err := CheckGoals(gs[:4], nil); err != nil {
 		t.Errorf("three lists, one given in two orders: %v", err)
 	}
-	if err := CheckGoals(append(gs, Goal{Name: "x", Measure: "critical.firings", Critical: []string{"sev2"}, AtMost: "1"})); err == nil || !strings.Contains(err.Error(), "lists of severities") {
+	if err := CheckGoals(append(gs, Goal{Name: "x", Measure: "critical.firings", Critical: []string{"sev2"}, AtMost: "1"}), nil); err == nil || !strings.Contains(err.Error(), "lists of severities") {
 		t.Errorf("five lists: %v", err)
 	}
-	if err := CheckGoals(make([]Goal, MaxGoals+1)); err == nil || !strings.Contains(err.Error(), "50 goals at most") {
+	if err := CheckGoals(make([]Goal, MaxGoals+1), nil); err == nil || !strings.Contains(err.Error(), "50 goals at most") {
 		t.Errorf("51 goals: %v", err)
 	}
 }

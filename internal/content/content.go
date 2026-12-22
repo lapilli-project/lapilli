@@ -111,11 +111,29 @@ func Runbook(s rules.Says, names []string) string {
 	return ""
 }
 
+// Text is what an alert says in the annotations names (--text-annotations),
+// beside summary and description: the first of them with a value; "" for
+// none, and for a rule whose text isn't in annotations.
+func Text(s rules.Says, names []string) string {
+	for _, n := range names {
+		if v := s.Annotations[n]; strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 // Options are what the checks know besides the rules.
 type Options struct {
 	// Runbooks are the annotations a runbook is read from, the first a
 	// rule has: nil for RunbookAnnotations.
 	Runbooks []string
+	// Texts are the annotations that hold what an alert says beside summary
+	// and description (--text-annotations).
+	Texts []string
+	// SeverityLabels are the labels a severity is read from, in order
+	// (rules.SeverityOf): nil for severity alone.
+	SeverityLabels []string
 	// Severities are the severities the team uses (--severities); others
 	// are a problem of fact. Empty, a rare one is a guess.
 	Severities []string
@@ -196,7 +214,7 @@ func Check(rs []rules.Rule, o Options) [][]Finding {
 		o.am.grafana = o.GrafanaExternal
 	}
 	o.scrapes.names = o.scrapes.sorted()
-	sevs := severityCounts(rs)
+	sevs := severityCounts(rs, o.SeverityLabels)
 	dups := duplicates(rs, o)
 	for i, r := range rs {
 		if off(r) {
@@ -232,7 +250,10 @@ func checkOne(r rules.Rule, o Options, sevs map[string]*sevCount, dups []string)
 	// No summary or description: a cloud's alarm is summed up by its
 	// name, so there it is the description that counts. Where the source
 	// didn't say, neither it nor a runbook in it is known.
-	if r.Says.Description == "" && (r.Says.Summary == "" || r.Says.Template == "") && !r.Says.TextUnknown {
+	// An annotation of Texts is text too; past the annotations kept, one
+	// may have been cut, so then none is missing for sure.
+	if r.Says.Description == "" && (r.Says.Summary == "" || r.Says.Template == "") && !r.Says.TextUnknown &&
+		Text(r.Says, o.Texts) == "" && !(r.Says.AnnotationsCut && len(o.Texts) > 0) {
 		add(NoText, "")
 	}
 	runbook := Runbook(r.Says, o.Runbooks)
@@ -246,7 +267,11 @@ func checkOne(r rules.Rule, o Options, sevs map[string]*sevCount, dups []string)
 	// The labels named where a missing one would show: not in an if
 	// or with's condition, nor under one whose condition names it.
 	var named []string
-	for _, text := range []string{r.Says.Summary, r.Says.Description, runbook} {
+	texts := []string{r.Says.Summary, r.Says.Description, runbook}
+	for _, n := range o.Texts {
+		texts = append(texts, r.Says.Annotations[n])
+	}
+	for _, text := range texts {
 		names, err := templateNames(r.Says.Template, text, false)
 		if err != nil {
 			add(TemplateError, err.Error())
@@ -261,11 +286,11 @@ func checkOne(r rules.Rule, o Options, sevs map[string]*sevCount, dups []string)
 	}
 	slices.Sort(named)
 	named = slices.Compact(named)
-	sev := severity(r)
+	sev := severity(r, o.SeverityLabels)
 	switch {
 	case sev == "" && !r.Says.NoSeverity:
 		add(NoSeverity, "")
-	case sev != "" && len(o.Severities) > 0 && !known(o.Severities, r, sev):
+	case sev != "" && len(o.Severities) > 0 && !known(o.Severities, o.SeverityLabels, r, sev):
 		add(UnknownSeverity, sev)
 	}
 	for _, other := range dups {
@@ -342,9 +367,10 @@ func off(r rules.Rule) bool {
 	return r.Unsupported == rules.Disabled || r.Unsupported == rules.Paused
 }
 
-// severity is a rule's severity: its label, or its source's own field.
-func severity(r rules.Rule) string {
-	if s := r.Labels["severity"]; s != "" {
+// severity is a rule's severity: its label (rules.SeverityOf, of the labels
+// names), or its source's own field.
+func severity(r rules.Rule, names []string) string {
+	if s := rules.SeverityOf(r.Labels, names); s != "" {
 		return s
 	}
 	return r.Says.Severity
@@ -353,11 +379,11 @@ func severity(r rules.Rule) string {
 // known is whether a severity is one of the team's. A label is matched
 // exactly, as an alert manager's routes match it; a cloud's own field, in
 // any case.
-func known(list []string, r rules.Rule, sev string) bool {
+func known(list, names []string, r rules.Rule, sev string) bool {
 	if slices.Contains(list, sev) {
 		return true
 	}
-	if r.Labels["severity"] == "" || r.Labels["severity"] == r.Says.Severity {
+	if l := rules.SeverityOf(r.Labels, names); l == "" || l == r.Says.Severity {
 		for _, s := range list {
 			if strings.EqualFold(s, sev) {
 				return true
@@ -376,13 +402,13 @@ type sevCount struct {
 	by    map[string]int
 }
 
-func severityCounts(rs []rules.Rule) map[string]*sevCount {
+func severityCounts(rs []rules.Rule, names []string) map[string]*sevCount {
 	m := map[string]*sevCount{}
 	for _, r := range rs {
 		if off(r) {
 			continue
 		}
-		s := severity(r)
+		s := severity(r, names)
 		if s == "" {
 			continue
 		}

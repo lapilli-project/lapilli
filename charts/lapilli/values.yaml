@@ -225,6 +225,10 @@ match: []
 # pages say the bar in effect.
 noisyFirings: null
 noisyPrecision: null
+# The labels a rule's or a firing's severity is read from, the first with a
+# value, such as [severity, priority]: --severity-labels, in both modes;
+# severity is read last when the list doesn't have it, and alone when empty.
+severityLabels: []
 # What people did when a rule fired (docs/responses.md), in both modes, each
 # passed only when set. rollouts: true passes --rollouts, which reads from the
 # history (prometheus.url or prometheus.googleProject), from kube-state-metrics, the
@@ -371,12 +375,19 @@ serve:
     enabled: true
     series: []        # the series that say what really fired, if not those
     differs: ""       # N/RATIO, 5/0.9 unless given
+  # The severities the summary, and a critical.* goal that names none,
+  # count as critical, such as [critical, P1]: --critical-severities;
+  # critical when empty.
+  criticalSeverities: []
   # What each rule says when it fires, checked: no runbook, a template
   # that doesn't parse, a label no firing had, and the rest
   # (docs/design/content.md).
   checkContent:
     enabled: true
     severities: []      # the severities the team uses; any other is a problem
+    # Annotations that hold what an alert says beside summary and
+    # description, such as [message]: --text-annotations.
+    textAnnotations: []
     # The annotations a rule's runbook is read from, the first it has:
     # runbook_url, runbook, playbook_url and playbook when empty. A path in
     # the rules' repository, with an anchor or not, is a runbook too, and

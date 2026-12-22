@@ -167,7 +167,7 @@ func (s *Server) talliesTo(ctx context.Context, n int, last int64) (*tallies, er
 	if err := s.fillTallies(ctx, t, t.weeks[0], now); err != nil {
 		return nil, err
 	}
-	if t.rules, err = s.l.RuleTable(ctx); err != nil {
+	if t.rules, err = s.l.RuleTableBy(ctx, s.cfg.Options.SeverityLabels); err != nil {
 		return nil, err
 	}
 	first, _, err := s.l.Bounds(ctx)
@@ -1290,7 +1290,7 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 		return rulesData{}, err
 	}
 	for i := range lines {
-		lines[i].Severity = cmpOr(lines[i].Severity, meta[lines[i].Name].labels["severity"])
+		lines[i].Severity = cmpOr(lines[i].Severity, rules.SeverityOf(meta[lines[i].Name].labels, s.cfg.Options.SeverityLabels))
 	}
 	cw, err := s.checksLastWeek(r.Context())
 	if err != nil {
@@ -1811,7 +1811,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 		return ruleView{}, err
 	}
 	if says, ok := st.says[name]; ok {
-		v.Says = saysViewOf(says, st.findings[name], s.cfg.RunbookAnnotations, s.cfg.RunbookBase)
+		v.Says = saysViewOf(says, st.findings[name], s.cfg.RunbookAnnotations, s.cfg.TextAnnotations, s.cfg.RunbookBase)
 		v.Says.Unchecked = st.unchecked[name]
 		v.Content = countOf(st.findings[name])
 	}
@@ -1969,7 +1969,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	var own map[string]string
 	if last != nil {
 		own = last.AlertLabels()
-		sev = cmpOr(sev, own["severity"])
+		sev = cmpOr(sev, rules.SeverityOf(own, s.cfg.Options.SeverityLabels))
 	} else if v.Source != "" || v.Tie != nil {
 		shared, err := s.l.SharedLabels(ctx)
 		if err != nil {

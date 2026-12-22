@@ -27,12 +27,12 @@ it is written:
 
 | Check | Kind | How it is known |
 |---|---|---|
-| No summary or description | fact | the rule's annotations, or its alarm's description, are empty |
+| No summary or description | fact | the rule's annotations, or its alarm's description, are empty, and so are the annotations `--text-annotations` names |
 | No runbook link | fact | no `runbook_url` (or the source's own field); a link that isn't an http or https URL |
 | A template that doesn't parse | fact | the summary or description is parsed as its source's template language |
 | A template names a label the alert never had | measured | `{{ $labels.x }}` where no firing of the rule in twelve weeks had label `x` |
 | A template names a label the expression can't give | heuristic | `{{ $labels.x }}` after an aggregation by labels without `x` (`sum by (service)`), for a rule that hasn't fired |
-| No severity | fact | no `severity` label (or the source's own severity field) |
+| No severity | fact | no `severity` label, nor one `--severity-labels` names (or the source's own severity field) |
 | A severity no other rule uses | heuristic | a value fewer than 2 rules use, or not in `--severities` when given |
 | Noisy, with no `for` | measured | the rule is noisy over four weeks and its `for` is zero |
 | The same condition as another rule | fact | two rules whose expression (spaces aside), `for` and labels are the same |
@@ -119,6 +119,14 @@ those named above: others may hold anything.
 
 ## Options
 
+- `--severity-labels LIST`: the labels a severity is read from, the first
+  with a value, and `severity` last when LIST doesn't have it; for the
+  severities these checks see, and for those reports show.
+- `--text-annotations LIST`: annotations that hold what an alert says beside
+  summary and description, such as `message`. A rule with one of them that
+  isn't blank has text; their templates are parsed, and their labels checked,
+  as the summary's are. Past the 32 annotations kept of a rule, one may have
+  been left out, so a rule with more isn't said to have no text.
 - `--severities LIST`: the severities the team uses; others are a problem
   of fact. Without it, a severity fewer than two rules use is a heuristic.
 - `--scrape-interval DUR`: the interval the range check counts with. Without

@@ -299,6 +299,13 @@ type Config struct {
 	// Grafana's points, and a mean asked of the server is asked at the scrape
 	// interval, not Grafana's step (rules.Replaying.NoGrafanaPoints).
 	NoGrafanaPoints bool
+	// TextAnnotations are --text-annotations: annotations that hold what an
+	// alert says beside summary and description (content.Options.Texts).
+	TextAnnotations []string
+	// CriticalSeverities are --critical-severities: the severities the
+	// summary, and a goal that names none, count as critical; nil for
+	// ledger.DefaultCritical.
+	CriticalSeverities []string
 	// GrafanaPromQLTypes are --grafana-promql-types: data sources' types,
 	// beside those lapilli knows, whose queries are PromQL
 	// (rules.Replaying.PromQLTypes).
@@ -842,6 +849,7 @@ func New(ctx context.Context, cfg Config, h replay.History, log *slog.Logger) (*
 	// begins, the first whole week with --record-by-week: the unit the
 	// record is judged by (docs/design/samejudging.md).
 	l.SetFloorByWeek(cfg.RecordByWeek)
+	l.SetCritical(cfg.CriticalSeverities)
 	s := &Server{cfg: cfg, h: h, l: l, log: log, routeRenames: renamedRoutes, now: time.Now, wall: time.Now, wake: make(chan struct{}, 1), boot: strconv.FormatInt(time.Now().UnixNano(), 36),
 		heavy: make(chan struct{}, 1), renders: make(chan struct{}, pageRenders), exports: make(chan struct{}, activityExports),
 		smallExports: make(chan struct{}, activitySmalls), tokenRate: &limiter{rate: 20, burst: 40}, tokenBusy: make(chan struct{}, 1),

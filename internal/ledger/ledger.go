@@ -67,6 +67,9 @@ type Ledger struct {
 	// floorWeek is whether an impact signal's data floor is a week's, not a
 	// day's (SetFloorByWeek).
 	floorWeek atomic.Bool
+	// critical are the severities counted as critical where none are named
+	// (SetCritical); nil for DefaultCritical.
+	critical atomic.Pointer[[]string]
 	// d is the database's dialect; pg, for a Postgres ledger, its writer's
 	// lock; rep, for one serve's replicas share, what one keeps of the
 	// others (replicas.go).

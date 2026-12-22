@@ -12,7 +12,8 @@ what `--push` and `--slack-webhook-file` send:
   (`label-team-01` for a label named `team`, so it isn't taken for a
   team's alias), the same value the same alias on firings and incidents,
   so what `--match` agreed on still agrees; label names, and
-  `severity`'s values, stay;
+  `severity`'s values, stay, and so do the values of the labels
+  `--severity-labels` names;
 - incidents are `incident-01` on, by when they started, their titles left
   out, and those only what `--expect` holds a rule to names after them;
 - named impact signals are `signal-01` on, and a rule entry's pattern of
