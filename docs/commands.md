@@ -180,9 +180,11 @@ Before a change to the rules:
                       gained, and in how many weeks black stones are fewer
   --sweep-changed     with --compare, sweep the numbers around each rule the
                       change tunes: a rule that moves its number, its "for"
-                      or both and nothing else of its condition. As --sweep
-                      does, the rule after the change with other numbers
-                      and "for"s, the rule before among them, judged
+                      or both and nothing else of its condition, or its
+                      keep_firing_for alone. As --sweep does, the rule
+                      after the change with other numbers and "for"s (a
+                      keep_firing_for alone, with other keep_firing_fors),
+                      the rule before among them, judged
                       against the incidents, with the last 7 days kept
                       apart to see whether a row better than the change
                       holds. Three rules at most, the first by name; the
@@ -497,7 +499,9 @@ Which number, which "for":
                       number, and its own number with each "for", unless
                       --sweep-grid; a Grafana condition with several
                       numbers has each moved alone, the others held); else
-                      only the "for", and says why. With
+                      only the "for", and says why. The rule's own number
+                      and "for" are also tried with each keep_firing_for,
+                      in a table of its own. With
                       14 days or more, the last 7 are kept apart to see
                       whether what looks best holds. It picks nothing; a
                       row is one to try in a pull request, backtested with

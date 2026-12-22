@@ -135,6 +135,29 @@ type sweepView struct {
 	Rows  []sweepRowView
 	// More is how many rows on the front aren't shown.
 	More int
+	// Keeps are the rule with its own number and "for" and each
+	// keep_firing_for tried, shortest first; KeepWhyNot why they weren't, or
+	// weren't all, and KeepSaid says it is worth saying (the sweep tried
+	// something else too).
+	Keeps      []sweepKeepView
+	KeepWhyNot string
+	KeepSaid   bool
+}
+
+// sweepKeepView is a row of the keep_firing_fors: how the rule does with it,
+// as a row of the front does.
+type sweepKeepView struct {
+	Keep         string
+	Now          bool
+	Firings      int
+	Black        int
+	NoRecord     int
+	About        int
+	Caught       int
+	Delay        string
+	Checked      *verdict.SweepPart
+	CheckedDelay string
+	Vs           string
 }
 
 // sweepNumberView is one of a condition's several numbers: how it reads, and
@@ -207,6 +230,19 @@ func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
 		if len(ns) > 0 {
 			v.Others, v.Lowest, v.Max = len(ns)-1, verdict.Number(slices.Min(ns)), verdict.Number(slices.Max(ns))
 		}
+	}
+	v.KeepWhyNot = rep.KeepWhyNot
+	v.KeepSaid = rep.NumberSwept || len(rep.Rows) > 1
+	for _, row := range rep.Keeps {
+		x := sweepKeepView{Keep: verdict.Duration(row.Keep), Now: row.Now, Firings: row.Chosen.Firings, Black: row.Chosen.Black, NoRecord: row.Chosen.NoRecord,
+			About: row.Chosen.About, Caught: row.Chosen.Caught, Delay: "–", Checked: row.Checked, Vs: row.CheckedVsNow}
+		if row.Chosen.Delay != nil {
+			x.Delay = verdict.Delay(*row.Chosen.Delay)
+		}
+		if row.Checked != nil && row.Checked.Delay != nil {
+			x.CheckedDelay = verdict.Delay(*row.Checked.Delay)
+		}
+		v.Keeps = append(v.Keeps, x)
 	}
 	front := rep.Front()
 	v.More = 0

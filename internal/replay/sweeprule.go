@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/firing"
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/verdict"
 )
@@ -45,6 +46,13 @@ func SweepFors(r rules.Rule, step time.Duration) []time.Duration {
 // the context, said as lapilli verdict says them after "--sweep RULE:".
 func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.Duration) (*verdict.SweepReport, error) {
 	in.Bound, in.Why, in.Runs, in.Numbers, in.Held = nil, "", nil, nil, nil
+	if in.KeepOnly {
+		// Only its keep_firing_for moved: no grid around its number and
+		// "for".
+		judge := verdict.NewSweepJudge(in)
+		sweepKeeps(ctx, h, in, judge, step)
+		return judge.Report(), nil
+	}
 	if in.Rule.Graph != nil {
 		return grafanaSweep(ctx, h, in, step)
 	}
@@ -112,6 +120,7 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 			}
 			judge.Add(run.Number, run.For, fired[i])
 		}
+		sweepKeeps(ctx, h, in, judge, step)
 	} else {
 		err := Sweep(ctx, h, r, bound, numbers, fors, from, to, step, func(k SweepKey, fs []firing.Firing) {
 			if keep == nil || keep[k] {
@@ -121,8 +130,105 @@ func SweepRule(ctx context.Context, h History, in verdict.SweepInput, step time.
 		if err != nil {
 			return nil, err
 		}
+		sweepKeeps(ctx, h, in, judge, step)
 	}
 	return judge.Report(), nil
+}
+
+// keepsOf are the keep_firing_fors a sweep of r tries at step: its own,
+// each of verdict.KeepSteps that is at least one evaluation, and the keep it
+// had before a change; shortest first.
+func keepsOf(r rules.Rule, before *time.Duration, step time.Duration) []time.Duration {
+	every := Every(r, step)
+	out := []time.Duration{r.KeepFiringFor}
+	for _, k := range verdict.KeepSteps {
+		if k >= every && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	if before != nil && !slices.Contains(out, *before) {
+		out = append(out, *before)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// sweepKeeps replays the rule with its own number and "for" and each of its
+// keeps (keepsOf), judges them as the grid's pairs are, and hands them to
+// judge; after the grid, within the same context. Where it can't, judge is
+// told why: the rule's source has no keep_firing_for to set, or the time ran
+// out, which the grid's report stands past.
+func sweepKeeps(ctx context.Context, h History, in verdict.SweepInput, judge *verdict.SweepJudge, step time.Duration) {
+	r := in.Rule
+	switch {
+	case in.NoKeep:
+		return
+	case !r.KeepSettable():
+		if r.KeepByHand() {
+			judge.NotKept(verdict.SweepKeepByHand)
+		} else {
+			judge.NotKept(verdict.SweepKeepNoSource)
+		}
+		return
+	}
+	late := func(err error) bool {
+		return ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, prom.ErrPastDeadline)
+	}
+	if ctx.Err() != nil {
+		judge.NotKept(verdict.SweepKeepTime)
+		return
+	}
+	keeps := keepsOf(r, in.BeforeKeep, step)
+	from, to := in.Options.From, in.Options.To
+	if r.Graph == nil {
+		// One more query of the history, for all of them.
+		fired, err := WithKeepFiringFor(ctx, h, r, keeps, from, to, step)
+		if err != nil {
+			if late(err) {
+				judge.NotKept(verdict.SweepKeepTime)
+			} else {
+				judge.NotKept(verdict.SweepKeepFailed)
+			}
+			return
+		}
+		for _, k := range keeps {
+			judge.AddKeep(k, fired[k])
+		}
+		return
+	}
+	// A Grafana rule's keeps are a replay each: its own first, then the
+	// others, so that where time runs out, and the sweep is partial, those
+	// judged so far stand.
+	order := slices.Clone(keeps)
+	slices.SortStableFunc(order, func(a, b time.Duration) int {
+		own := func(k time.Duration) int {
+			if k == r.KeepFiringFor {
+				return 0
+			}
+			return 1
+		}
+		return cmp.Compare(own(a), own(b))
+	})
+	done := 0
+	for _, k := range order {
+		fired, err := WithKeepFiringFor(ctx, h, r, []time.Duration{k}, from, to, step)
+		if err != nil || ctx.Err() != nil {
+			switch {
+			case done > 0 && in.Partial && late(err):
+				judge.NotKept(verdict.SweepKeepPart)
+			case late(err):
+				judge.NotKept(verdict.SweepKeepTime)
+			default:
+				judge.NotKept(verdict.SweepKeepFailed)
+			}
+			if !in.Partial {
+				judge.DropKeeps()
+			}
+			return
+		}
+		judge.AddKeep(k, fired[k])
+		done++
+	}
 }
 
 // withBefore adds the number and the "for" a rule had before a change to
@@ -330,6 +436,7 @@ func grafanaSweep(ctx context.Context, h History, in verdict.SweepInput, step ti
 		judge.AddRun(k, fs)
 		asItIs = true
 	}
+	sweepKeeps(ctx, h, in, judge, step)
 	return judge.Report(), nil
 }
 

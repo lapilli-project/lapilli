@@ -28,6 +28,33 @@ const sweepFew = 5
 // sweepRows is how many rows of the front the text shows.
 const sweepRows = 12
 
+// Why a sweep's keep_firing_fors weren't tried, or weren't all
+// (SweepReport.KeepWhyNot).
+const (
+	SweepKeepNoSource = "its source has no keep_firing_for to set"
+	SweepKeepByHand   = "it is resolved by hand, with no keep_firing_for to set"
+	SweepKeepTime     = "the time ran out before they were tried"
+	SweepKeepPart     = "the time ran out before the others were tried"
+	SweepKeepFailed   = "the history couldn't be read for them"
+)
+
+// keepWhy says why the keeps weren't swept, through say.
+func keepWhy(say Say, why string) string {
+	switch why {
+	case SweepKeepNoSource:
+		return say(SweepKeepNoSource)
+	case SweepKeepByHand:
+		return say(SweepKeepByHand)
+	case SweepKeepTime:
+		return say(SweepKeepTime)
+	case SweepKeepPart:
+		return say(SweepKeepPart)
+	case SweepKeepFailed:
+		return say(SweepKeepFailed)
+	}
+	return why
+}
+
 // SweepCrossNote says a sweep's grid is a cross.
 const SweepCrossNote = "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\"."
 
@@ -156,6 +183,17 @@ type SweepInput struct {
 	// each, and GridReplays how many every number with every "for" takes,
 	// when the pairs are a cross.
 	Replays, GridReplays int
+	// NoKeep says the rule's keep_firing_for isn't swept: a comparison's
+	// sweep of a rule that moved its number or "for" leaves it out.
+	NoKeep bool
+	// KeepOnly says only the keep_firing_for is swept, not the grid: a rule
+	// a change moved the keep_firing_for of alone (Tuning.Keep). Its number
+	// and "for" are the same on both sides, so there is no grid to try
+	// around them. Set by the caller.
+	KeepOnly bool
+	// BeforeKeep, when it isn't nil, is the keep_firing_for the rule had
+	// before a change: added to the keeps tried, and its row marked.
+	BeforeKeep *time.Duration
 }
 
 // A SweepPair is a number and a "for".
@@ -200,9 +238,18 @@ type SweepReport struct {
 	// LeftOut is how many pairs of the grid weren't tried, for want of room
 	// (SweepInput.MaxPairs); absent when none were left out.
 	LeftOut int `json:"left_out,omitempty"`
+	// Keeps are the rule with its own number and "for" and each
+	// keep_firing_for tried, shortest first: the grid's rows are not among
+	// them, nor on the front. Absent when none were tried (KeepWhyNot says
+	// why).
+	Keeps []SweepRow `json:"keep_firing_for,omitempty"`
+	// KeepWhyNot says why the keep_firing_fors weren't swept, or weren't all:
+	// the rule's source has none to set, or the time ran out.
+	KeepWhyNot string `json:"keep_firing_for_why_not,omitempty"`
 }
 
-// A SweepRow is a pair of a number and a "for".
+// A SweepRow is a pair of a number and a "for", or, in SweepReport.Keeps,
+// the rule's own number and "for" with a keep_firing_for.
 type SweepRow struct {
 	// Number is the number tried; of a condition with several, that of the
 	// one Moves names, absent when none or more than one differ.
@@ -216,7 +263,10 @@ type SweepRow struct {
 	// sweep moves.
 	Changed []SweepChanged `json:"changed,omitempty"`
 	For     time.Duration  `json:"for_ns"`
-	Now     bool           `json:"now"`
+	// Keep is the keep_firing_for of a row of SweepReport.Keeps; absent in
+	// a row of the grid, and for a keep of none.
+	Keep time.Duration `json:"keep_firing_for_ns,omitempty"`
+	Now  bool          `json:"now"`
 	// Before marks the pair the rule had before the change a comparison
 	// sweeps around (SweepInput.Before).
 	Before  bool       `json:"before,omitempty"`
@@ -265,6 +315,13 @@ type SweepJudge struct {
 	incs   []incident.Incident
 	labels []map[string]string
 	seen   map[string]bool
+	// keeps are the keep_firing_fors judged (AddKeep), their own labels
+	// kept apart so that the grid's rows are counted as they were without
+	// them, and why they weren't all.
+	keeps      []sweepPair
+	keepLabels []map[string]string
+	keepSeen   map[string]bool
+	keepWhyNot string
 }
 
 // A sweepPair is what is kept of a pair once it is judged.
@@ -272,7 +329,9 @@ type sweepPair struct {
 	number  float64
 	numbers []float64
 	forOf   time.Duration
-	done    bool
+	// keep is the keep_firing_for of a pair of the keeps' table.
+	keep time.Duration
+	done bool
 	// chosen and checked count the firings by where they start, About and
 	// Caught left for the report, as what the incidents are about doesn't
 	// depend on the pair.
@@ -286,7 +345,7 @@ type sweepPair struct {
 // of the rows: those not judged by the time of the report are judged with no
 // firings. Runs' firings are Sweep's to give; Add gives a pair's.
 func NewSweepJudge(in SweepInput) *SweepJudge {
-	j := &SweepJudge{in: in, seen: map[string]bool{}}
+	j := &SweepJudge{in: in, seen: map[string]bool{}, keepSeen: map[string]bool{}}
 	j.held = in.Options.To.Sub(in.Options.From) >= SweepPeriod
 	for _, run := range in.Runs {
 		j.pairs = append(j.pairs, sweepPair{number: run.Number, numbers: run.Numbers, forOf: run.For})
@@ -312,14 +371,37 @@ func (j *SweepJudge) Add(number float64, forOf time.Duration, fs []firing.Firing
 // firings it gave.
 func (j *SweepJudge) AddRun(k int, fs []firing.Firing) {
 	number, forOf := j.pairs[k].number, j.pairs[k].forOf
-	in, o := j.in, j.in.Options
+	in := j.in
 	rd := in.Rule
 	if in.Bound != nil {
 		rd = rd.WithBound(*in.Bound, number)
 	}
 	rd.For = forOf
+	j.count(&j.pairs[k], rd, fs, &j.labels, j.seen)
+}
+
+// AddKeep judges the rule as it is, its number and "for" as they are, with
+// the keep_firing_for and the firings it gave; the judge's keeps, which
+// Report says after the grid's rows.
+func (j *SweepJudge) AddKeep(keep time.Duration, fs []firing.Firing) {
+	rd := j.in.Rule
+	rd.KeepFiringFor = keep
+	p := sweepPair{keep: keep}
+	j.count(&p, rd, fs, &j.keepLabels, j.keepSeen)
+	j.keeps = append(j.keeps, p)
+}
+
+// DropKeeps lets go of the keeps judged, when they are not to be said at all.
+func (j *SweepJudge) DropKeeps() { j.keeps, j.keepLabels = nil, nil }
+
+// NotKept says why the keeps weren't swept, or weren't all.
+func (j *SweepJudge) NotKept(why string) { j.keepWhyNot = why }
+
+// count judges rd's firings and counts them into p, noting the label sets
+// they had in labels.
+func (j *SweepJudge) count(p *sweepPair, rd rules.Rule, fs []firing.Firing, labels *[]map[string]string, seen map[string]bool) {
+	in, o := j.in, j.in.Options
 	judged := Judge([]rules.Rule{rd}, fs, in.Incidents, o)
-	p := &j.pairs[k]
 	p.done, p.caught = true, map[int]time.Duration{}
 	for _, f := range judged.Firings {
 		part := &p.chosen
@@ -344,9 +426,9 @@ func (j *SweepJudge) AddRun(k int, fs []firing.Firing) {
 	}
 	// The label sets the rule's alerts could have had: those its firings did.
 	for _, f := range fs {
-		if key := labelKey(f.Labels); !j.seen[key] {
-			j.seen[key] = true
-			j.labels = append(j.labels, f.Labels)
+		if key := labelKey(f.Labels); !seen[key] {
+			seen[key] = true
+			*labels = append(*labels, f.Labels)
 		}
 	}
 }
@@ -409,7 +491,7 @@ func (j *SweepJudge) Report() *SweepReport {
 			j.AddRun(k, nil)
 		}
 	}
-	about := j.about()
+	about := j.about(false)
 	for _, p := range j.pairs {
 		row := SweepRow{For: p.forOf}
 		if len(in.Numbers) > 0 {
@@ -466,7 +548,49 @@ func (j *SweepJudge) Report() *SweepReport {
 			}
 		}
 	}
+	j.reportKeeps(rep)
 	return rep
+}
+
+// reportKeeps adds the keep_firing_fors tried to rep, shortest first: each
+// the rule's own number and "for" with that keep, counted as the grid's
+// rows are, over the same incidents, with Now on the rule's own and Before on
+// the keep it had before a change.
+func (j *SweepJudge) reportKeeps(rep *SweepReport) {
+	in := j.in
+	rep.KeepWhyNot = j.keepWhyNot
+	if len(j.keeps) == 0 {
+		return
+	}
+	keeps := slices.Clone(j.keeps)
+	slices.SortStableFunc(keeps, func(a, b sweepPair) int { return cmp.Compare(a.keep, b.keep) })
+	about := j.about(true)
+	for _, p := range keeps {
+		row := SweepRow{For: in.Rule.For, Keep: p.keep, Now: p.keep == in.Rule.KeepFiringFor}
+		if in.Bound != nil {
+			row.Number = in.Bound.Value
+		}
+		row.Before = in.BeforeKeep != nil && p.keep == *in.BeforeKeep
+		if j.held {
+			row.Chosen = j.part(p, p.chosen, about, func(t time.Time) bool { return t.Before(rep.CheckFrom) })
+			checked := j.part(p, p.checked, about, func(t time.Time) bool { return !t.Before(rep.CheckFrom) })
+			row.Checked = &checked
+		} else {
+			row.Chosen = j.part(p, p.chosen, about, func(time.Time) bool { return true })
+		}
+		rep.Keeps = append(rep.Keeps, row)
+	}
+	if !j.held {
+		return
+	}
+	for _, r := range rep.Keeps {
+		if r.Now {
+			for i := range rep.Keeps {
+				rep.Keeps[i].CheckedVsNow = rep.Keeps[i].Checked.against(*r.Checked)
+			}
+			break
+		}
+	}
 }
 
 // about is which of the period's incidents are about the rule, the same
@@ -477,10 +601,17 @@ func (j *SweepJudge) Report() *SweepReport {
 // those a pair caught, as it was about them. An incident that lists an alert
 // of the rule by name is about it whatever labels the pairs fired on: its
 // tool may have linked it to a series the swept numbers never fired on.
-func (j *SweepJudge) about() []bool {
+//
+// With keeps, the keeps' own firings count too: their label sets, and the
+// incidents they caught. The grid's rows are counted without them, so that
+// what they say doesn't depend on whether the keeps were tried.
+func (j *SweepJudge) about(keeps bool) []bool {
 	o, name := j.in.Options, j.in.Rule.Name
 	judged := !(o.Signals.NotJudgedRules() && o.NotJudged(name))
 	labels := j.labels
+	if keeps {
+		labels = append(slices.Clone(labels), j.keepLabels...)
+	}
 	if len(labels) == 0 {
 		labels = []map[string]string{j.in.Rule.AlertLabels()}
 	}
@@ -488,7 +619,8 @@ func (j *SweepJudge) about() []bool {
 	for i, inc := range j.incs {
 		about[i] = slices.ContainsFunc(labels, func(l map[string]string) bool { return o.About(name, l, inc) }) ||
 			judged && slices.ContainsFunc(inc.Alerts, func(a incident.Alert) bool { return a.Names(name) }) ||
-			slices.ContainsFunc(j.pairs, func(p sweepPair) bool { _, ok := p.caught[i]; return ok })
+			slices.ContainsFunc(j.pairs, func(p sweepPair) bool { _, ok := p.caught[i]; return ok }) ||
+			keeps && slices.ContainsFunc(j.keeps, func(p sweepPair) bool { _, ok := p.caught[i]; return ok })
 	}
 	return about
 }
@@ -584,11 +716,25 @@ func (r *SweepReport) Front() []SweepRow {
 
 // SweepText writes a sweep for a person, times in loc.
 func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
+	return SweepTextIn(w, r, loc, nil)
+}
+
+// SweepTextIn is SweepText with the table of keep_firing_fors, and the line
+// that says why there is none, said by say; the rest of it is English. nil
+// say is English.
+func SweepTextIn(w io.Writer, r *SweepReport, loc *time.Location, say Say) error {
+	if say == nil {
+		say = english
+	}
 	const stamp = "2006-01-02 15:04"
 	fmt.Fprintf(w, "Lapilli sweep  %s  %s → %s %s\n", Clean(r.Rule), r.From.In(loc).Format(stamp), r.To.In(loc).Format(stamp), Zone(loc, r.From, r.To))
-	if len(r.Rows) == 0 {
+	if len(r.Rows) == 0 && len(r.Keeps) == 0 {
 		_, err := fmt.Fprintln(w, "Nothing was tried: no number or \"for\" was swept for this rule.")
 		return err
+	}
+	if len(r.Rows) == 0 {
+		// A rule only its keep_firing_for was swept for.
+		return r.writeKeeps(w, say, say("the rule as it is"), "", "", say("vs now"))
 	}
 	if len(r.Numbers) > 0 {
 		r.writeNumbers(w)
@@ -636,6 +782,12 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 	if err := r.writeTable(w, "the rule as it is", "", "", "vs now"); err != nil {
 		return err
 	}
+	if len(r.Keeps) > 0 || r.KeepWhyNot != "" && (r.NumberSwept || len(r.Rows) > 1) {
+		fmt.Fprintln(w)
+		if err := r.writeKeeps(w, say, say("the rule as it is"), "", "", say("vs now")); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintln(w)
 	if r.CheckFrom.IsZero() {
 		_, err := fmt.Fprintln(w, "It picks nothing. A row better than the rule as it is is one to try in a pull request, backtested with --compare.")
@@ -643,6 +795,56 @@ func SweepText(w io.Writer, r *SweepReport, loc *time.Location) error {
 	}
 	_, err := fmt.Fprintln(w, "It picks nothing. A row better on the days before that holds on the last 7 is one to try in a pull request, backtested with --compare.")
 	return err
+}
+
+// writeKeeps writes the keep_firing_fors a sweep tried: the heading, the
+// table of them, the rule as it is and the rule before a change marked by
+// now and before, a row a comparison's line names by better, vs the head of
+// the column that says how a row does against the rule as it is; and, when
+// there is one, why they weren't swept, or weren't all.
+func (r *SweepReport) writeKeeps(w io.Writer, say Say, now, before, better, vs string) error {
+	if len(r.Keeps) > 0 {
+		fmt.Fprintln(w, say("With each keep_firing_for, its number and \"for\" as they are:"))
+		rows := [][]string{{say("KEEP_FIRING_FOR"), say("firings"), say("black"), say("no record"), say("caught"), say("delay")}}
+		if !r.CheckFrom.IsZero() {
+			rows[0] = append(rows[0], say("last 7: black"), say("caught"), vs)
+		}
+		rows[0] = append(rows[0], "")
+		for _, row := range r.Keeps {
+			mark := ""
+			if better != "" && r.isKeepBetter(row) {
+				mark = better
+			}
+			rows = append(rows, r.keepCells(row, now, before, mark))
+		}
+		var b strings.Builder
+		if err := table(&b, rows); err != nil {
+			return err
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n") {
+			fmt.Fprintln(w, strings.TrimRight(line, " "))
+		}
+		if r.KeepWhyNot != "" {
+			fmt.Fprintln(w, say("keep_firing_for swept in part: %s.", keepWhy(say, r.KeepWhyNot)))
+		}
+		return nil
+	}
+	if r.KeepWhyNot != "" {
+		fmt.Fprintln(w, say("keep_firing_for not swept: %s.", keepWhy(say, r.KeepWhyNot)))
+	}
+	return nil
+}
+
+// keepCells are the cells of a row of the keep_firing_for table: the keep,
+// then the grid's cells but its number and "for", which are the rule's own.
+func (r *SweepReport) keepCells(row SweepRow, now, before, better string) []string {
+	return append([]string{Duration(row.Keep)}, r.rowCells(row, now, before, better)[2:]...)
+}
+
+// isKeepBetter says row is a keep_firing_for the line of a comparison names.
+func (r *SweepReport) isKeepBetter(row SweepRow) bool {
+	b := r.KeepBetter()
+	return slices.ContainsFunc(b[:min(len(b), 3)], func(x SweepRow) bool { return x.Keep == row.Keep })
 }
 
 // SweepSeveralNote and SweepSeveralCrossNote say how the numbers of a

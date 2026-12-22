@@ -34,6 +34,17 @@ to it, the front of the rows, the rule as it is first. It picks nothing. */}}
 </table></div>
 {{if .More}}<p class="quiet">{{tbdi "%d more on the front aren't shown here: lapilli verdict --sweep --json, or the sweep tool over MCP, gives every row." .More}}</p>{{end}}
 {{else}}<p class="quiet">{{t "Nothing was tried: no number or \"for\" was swept for this rule."}}</p>{{end}}
+{{if .Keeps}}<h3>{{t "With each keep_firing_for, its number and \"for\" as they are:"}}</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "With each keep_firing_for, its number and \"for\" as they are:"}}"><table>
+<thead><tr><th scope="col">{{t "KEEP_FIRING_FOR"}}</th><th scope="col">{{t "Firings"}}</th><th scope="col">{{t "Black stones"}}</th><th scope="col">{{t "No record"}}</th><th scope="col">{{t "Incidents caught"}}</th><th scope="col">{{t "Delay"}}</th>{{if not .CheckFrom.IsZero}}<th scope="col">{{t "Last 7 days: black stones"}}</th><th scope="col">{{t "Last 7 days: caught"}}</th><th scope="col">{{t "Against the rule as it is"}}</th>{{end}}</tr></thead>
+<tbody>{{range .Keeps}}<tr>
+<td>{{.Keep}}{{if .Now}} <span class="quiet">← {{t "the rule as it is"}}</span>{{end}}</td>
+<td>{{.Firings}}</td><td>{{.Black}}</td><td>{{.NoRecord}}</td><td>{{t "%d of %d" .Caught .About}}</td><td>{{.Delay}}</td>
+{{if not $sw.CheckFrom.IsZero}}{{with .Checked}}<td>{{.Black}}</td><td>{{t "%d of %d" .Caught .About}}</td>{{end}}<td>{{if .Vs}}{{t .Vs}}{{else}}–{{end}}</td>{{end}}
+</tr>{{end}}</tbody>
+</table></div>
+{{if .KeepWhyNot}}<p class="quiet">{{t "keep_firing_for swept in part: %s." (t .KeepWhyNot)}}</p>{{end}}
+{{else if and .KeepWhyNot .KeepSaid}}<p class="quiet">{{t "keep_firing_for not swept: %s." (t .KeepWhyNot)}}</p>{{end}}
 <p class="hint">{{if .CheckFrom.IsZero}}{{t "It picks nothing. A row better than the rule as it is is one to propose, backtested as every proposal is, and approved by a person."}}{{else}}{{t "It picks nothing. A row better on the days before that holds on the last 7 is one to propose, backtested as every proposal is, and approved by a person."}}{{end}}</p>
 </section>{{end}}
 {{end}}{{end}}

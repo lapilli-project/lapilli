@@ -4542,5 +4542,17 @@
  "%s, keep_firing_for %s → %s (%d → %d firings)": "%s、keep_firing_for %s → %s（発火 %d → %d 件）",
  "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.": "keep_firing_for を置けば、すぐ再発火した発火を 1 つにまとめても同じものを検知できたルール: %s。",
  "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "先週のバックテスト: %[1]s に keep_firing_for を %[2]s → %[3]s に置くと発火は %[4]d → %[5]d 件、検知していた %[6]d 件はそのままです。",
- "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "先週のバックテスト: %[1]s に keep_firing_for を %[2]s → %[3]s に置くと発火は %[4]d → %[5]d 件です。"
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "先週のバックテスト: %[1]s に keep_firing_for を %[2]s → %[3]s に置くと発火は %[4]d → %[5]d 件です。",
+ "With each keep_firing_for, its number and \"for\" as they are:": "各 keep_firing_for での結果です。しきい値と \"for\" は今のままです:",
+ "keep_firing_for not swept: %s.": "keep_firing_for は試していません: %s。",
+ "keep_firing_for swept in part: %s.": "keep_firing_for は一部だけ試しました: %s。",
+ "its source has no keep_firing_for to set": "このルールの種類には設定できる keep_firing_for がありません",
+ "it is resolved by hand, with no keep_firing_for to set": "手動で解消するルールのため、設定できる keep_firing_for がありません",
+ "the time ran out before they were tried": "時間が足りず試せませんでした",
+ "the time ran out before the others were tried": "時間が足りず、残りは試せませんでした",
+ "the history couldn't be read for them": "履歴を読み取れず試せませんでした",
+ "black": "検知なし",
+ "delay": "遅延",
+ "last 7: black": "直近 7 日: 検知なし",
+ "vs now": "現在のルールとの比較"
 }

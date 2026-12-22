@@ -96,6 +96,7 @@ func TestRedactEveryField(t *testing.T) {
 		"RoomNumber.Op":                 true,
 		"SweepReport.Op":                true, // the comparison swept: > or <=
 		"SweepReport.WhyNot":            true, // why a number isn't swept: Lapilli's own words
+		"SweepReport.KeepWhyNot":        true, // why a keep_firing_for isn't swept: Lapilli's own words
 		"SweepRow.CheckedVsNow":         true, // holds, same or worse
 		"SweepNumber.Op":                true, // a condition's comparison
 		"SweepNumber.WhyNot":            true, // why a number isn't moved, and why a

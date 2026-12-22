@@ -182,6 +182,22 @@ joined by `&&` or `||` alone (not one written under `!` or a scaling), and a
 threshold with a recovery threshold isn't tried
 past it; the numbers tried are then spread over what is left.
 
+Beside the grid, the rule with its own number and `for` is tried with each
+`keep_firing_for`: its own, and each of 5m, 10m, 15m, 30m and 1h that is at
+least one evaluation of the rule. Each is one more question to the history
+for a Prometheus rule (a Grafana rule's is a replay each, after the grid,
+within the same `--timeout`) and is judged as a pair of the grid is. The
+text puts them in a table of their own after the grid's, shortest first,
+the rule's own marked; the grid, its front and its rows are as they were
+without it. `--json` has them as `keep_firing_for`, rows with
+`keep_firing_for_ns` (absent for none) and `now`, and not on the front.
+They aren't tried for a rule whose source has no `keep_firing_for` to set (a
+Loki ruler's, a Datadog monitor, a New Relic condition, a Google Cloud
+policy, one resolved by hand), and the report says why
+(`keep_firing_for_why_not`); out of time, the grid's report stands and says
+so there. A Grafana sweep that runs out of time among the keeps keeps those
+judged so far.
+
 Each pair of a number and a `for` is judged on its own, against every
 incident: its firings, black stones, firings with no record, the incidents
 about the rule it caught (the same incidents for every row: those an alert
