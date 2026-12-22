@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- lapilli.dev's front page names the board, which says what to fix, and the
+  alerts on lapilli itself that the chart ships, in its four languages. The
+  Korean and Japanese FAQ no longer say that Grafana's rules on Elasticsearch
+  can't be replayed (`--grafana-searches` does), and the lists of docs in both
+  have New Relic's NRQL conditions.
+
 ### Fixed
 
 - `lapilli serve`: the account's list opens over the page. The team's picker
