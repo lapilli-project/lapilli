@@ -246,6 +246,17 @@ The token must be an ID token whose audience is this client:
 - a client credentials grant gives an access token, not an ID token: it
   isn't taken.
 
+A program with no person behind it, and none of these, signs in with a
+service account's token: `lapilli_sa_` and 52 characters, which an admin
+makes on the Roles page and which the ledger keeps by its SHA-256. It is
+told by its prefix before any ID token is parsed, in every way of signing in
+(`--oidc-issuer`, where it takes an ID token's place as the bearer and
+`--oidc-bearer=false` doesn't refuse it; `--proxy-jwt`; `--user-header`),
+and only where roles are kept in the ledger. It is a viewer's or an editor's
+role, as the account has it, never an admin's or an approver's, and a
+request that a proxy also names someone in, with a token, is 400
+([serviceaccounts.md](serviceaccounts.md)).
+
 ### What providers send
 
 | provider | name | groups |

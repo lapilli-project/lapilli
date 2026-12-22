@@ -28,6 +28,9 @@ type Grant struct {
 	TeamID  int64     `json:"team_id,omitempty"`
 	Created time.Time `json:"created"`
 	By      string    `json:"by,omitempty"`
+	// Expires is when the role ends: past it, it is not applied, and it
+	// stays listed, as ended, until an admin takes it away. Zero for never.
+	Expires time.Time `json:"expires,omitzero"`
 	// Declared says --config declares it: the UI and the API don't take it
 	// away (docs/design/serveops.md).
 	Declared bool `json:"declared,omitempty"`
@@ -270,6 +273,9 @@ func emoji(r rune) bool {
 	return r >= 0x80 && unicode.Is(unicode.So, r) || r >= 0x1F3FB && r <= 0x1F3FF
 }
 
+// Ended reports whether a role has ended at a time.
+func (g Grant) Ended(now time.Time) bool { return !g.Expires.IsZero() && !g.Expires.After(now) }
+
 // grantName is a name a grant gives a role to: user:NAME or group:NAME.
 func grantName(who string) (string, error) {
 	who = strings.TrimSpace(who)
@@ -282,6 +288,8 @@ func grantName(who string) (string, error) {
 		return "", invalid("a name is 200 bytes at most, with no character that doesn't show")
 	case name == "*":
 		return "", invalid("everyone is given a role by the flags only")
+	case kind == "user" && IsServiceName(name):
+		return "", invalid("%s is a name Lapilli keeps for service accounts: they are made as such, and given their role there", name)
 	case kind == "group" && strings.Contains(name, ","):
 		return "", invalid("a group's name has no comma: the sign-in proxy separates groups by commas")
 	}
@@ -300,7 +308,7 @@ func (l *Ledger) Grants(ctx context.Context) ([]Grant, error) {
 // grants are the roles given in the UI or declared, read with q: the
 // ledger's reader, or a write.
 func grants(ctx context.Context, q queryer) ([]Grant, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, who, role, team_id, created, created_by, declared, given_back FROM grants ORDER BY who, team_id")
+	rows, err := q.QueryContext(ctx, "SELECT id, who, role, team_id, created, created_by, declared, given_back, expires FROM grants ORDER BY who, team_id")
 	if err != nil {
 		return nil, err
 	}
@@ -308,11 +316,11 @@ func grants(ctx context.Context, q queryer) ([]Grant, error) {
 	var out []Grant
 	for rows.Next() {
 		var g Grant
-		var at int64
-		if err := rows.Scan(&g.ID, &g.Who, &g.Role, &g.TeamID, &at, &g.By, &g.Declared, &g.GivenBack); err != nil {
+		var at, expires int64
+		if err := rows.Scan(&g.ID, &g.Who, &g.Role, &g.TeamID, &at, &g.By, &g.Declared, &g.GivenBack, &expires); err != nil {
 			return nil, err
 		}
-		g.Created = unix(at)
+		g.Created, g.Expires = unix(at), fromZero(expires)
 		out = append(out, g)
 	}
 	return out, rows.Err()
@@ -334,6 +342,9 @@ func (l *Ledger) PutGrant(ctx context.Context, g Grant, by string) (int64, error
 	g.Who = who
 	if g.TeamID < 0 {
 		return 0, invalid("no such team")
+	}
+	if !g.Expires.IsZero() && !g.Expires.After(time.Now()) {
+		return 0, invalid("its end is in the past")
 	}
 	var id int64
 	err = l.write(ctx, func(t *txn) error {
@@ -357,8 +368,8 @@ func (l *Ledger) PutGrant(ctx context.Context, g Grant, by string) (int64, error
 		if err := fullOf(t, "grants"); err != nil {
 			return err
 		}
-		err := t.QueryRowContext(t.ctx, "INSERT INTO grants (who, role, team_id, created, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id",
-			g.Who, g.Role, g.TeamID, time.Now().Unix(), by).Scan(&id)
+		err := t.QueryRowContext(t.ctx, "INSERT INTO grants (who, role, team_id, created, created_by, expires) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+			g.Who, g.Role, g.TeamID, time.Now().Unix(), by, zeroable(g.Expires)).Scan(&id)
 		if err != nil {
 			if unique(err) {
 				return invalid("%s has that role already", g.Who)
@@ -378,14 +389,14 @@ func (l *Ledger) DeleteGrant(ctx context.Context, id int64, by string) error {
 			return ErrNotYourTeam
 		}
 		var g Grant
-		var at int64
-		if err := t.QueryRowContext(t.ctx, "SELECT id, who, role, team_id, created, created_by FROM grants WHERE id = ?", id).
-			Scan(&g.ID, &g.Who, &g.Role, &g.TeamID, &at, &g.By); errors.Is(err, sql.ErrNoRows) {
+		var at, expires int64
+		if err := t.QueryRowContext(t.ctx, "SELECT id, who, role, team_id, created, created_by, expires FROM grants WHERE id = ?", id).
+			Scan(&g.ID, &g.Who, &g.Role, &g.TeamID, &at, &g.By, &expires); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		g.Created = unix(at)
+		g.Created, g.Expires = unix(at), fromZero(expires)
 		if err := isDeclared(t, "grants", id); err != nil {
 			return err
 		}

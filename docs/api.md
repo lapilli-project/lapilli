@@ -69,7 +69,7 @@ above.
 
 | Role | May |
 |---|---|
-| viewer | read every `GET` but `GET /api/v1/roles`, `/roles` and `/config.yaml` |
+| viewer | read every `GET` but `GET /api/v1/roles`, `GET /api/v1/service-accounts`, `/roles` and `/config.yaml` |
 | a team's editor | what an editor may, of what is their team's alone: its tasks, quiet windows, marked windows and reports, notes on the rules it owns, comments on what is its |
 | editor | write incidents, tasks, comments, notes on rules, quiet and marked windows, and a team's reports |
 | admin | also the settings (`POST /settings` and its forms), the teams, the roles, any report and the weekly digest |
@@ -86,7 +86,10 @@ A role is given by:
   kept in the ledger. Only with
   `--admins` and a sign-in that names people (`--user-header`,
   `--oidc-issuer`, `--proxy-jwt`). An admin's and an approver's stay the
-  flags'.
+  flags'. A role may end (`expires`, `until:`): past it, it isn't applied.
+- A service account's token (`Authorization: Bearer lapilli_sa_...`): the
+  account's role, a viewer's or an editor's, never more, and never an
+  approver's ([Service accounts](#service-accounts)).
 - Neither `--editors` nor `--admins`: listening on loopback alone,
   everyone is an admin; beyond it, everyone a viewer, unless
   `--everyone-admin`. With `--oidc-issuer` or `--proxy-jwt`, loopback
@@ -294,9 +297,28 @@ stone. A firing is picked by its alert and start, as a report gives it
 | `DELETE /api/v1/teams/{id}` | admin | | 204: the roles of the team's editors go with it |
 | `GET /api/v1/notes` | viewer | | the notes on rules, as an object by rule name |
 | `PUT /api/v1/notes` | editor; a team's editor, on the rules it owns | `rule`, `team_id`, `status` (`keep`, `tune`, `retire`), `runbook` (an http or https URL), `note` | the note; one with nothing in it is taken away. A team's editor can't move a rule to another team |
-| `GET /api/v1/roles` | admin | | `kept` (whether roles can be given), `flags` (`admins`, `editors`, `approvers`), `given` |
-| `POST /api/v1/roles` | admin | `who` (`user:NAME` or `group:NAME`), `role` (`editor`, the only one kept), `team_id` (left out for every team) | 201, the role, with its `team` |
+| `GET /api/v1/roles` | admin | | `kept` (whether roles can be given), `flags` (`admins`, `editors`, `approvers`), `given`, each with `expires` when it ends, and `ended` once it has |
+| `POST /api/v1/roles` | admin | `who` (`user:NAME` or `group:NAME`), `role` (`editor`, the only one kept), `team_id` (left out for every team), `expires` (an RFC 3339 time, in the future; left out for no end) | 201, the role, with its `team` |
 | `DELETE /api/v1/roles/{id}` | admin | | 204 |
+
+### Service accounts
+
+A service account is a name no person holds, `sa:NAME`, with a viewer's role
+or an editor's, of every team or of one; its tokens are how a program signs
+in ([docs/serve.md](serve.md#service-accounts)). Only admins, and only where
+roles are given in the UI (`--admins` and a sign-in that names people); a
+service account's own token is never an admin's.
+
+| Route | Role | Takes | Gives |
+|---|---|---|---|
+| `GET /api/v1/service-accounts` | admin | | `kept`, and `accounts`: `id`, `name`, `role`, `team_id`, `team`, `created`, `by`, `expires`, `ended`, and its `tokens` (`id`, `hint`, the token's last four characters, `created`, `by`, `expires`, `last_used`, `revoked`, `ended`); never a token |
+| `POST /api/v1/service-accounts` | admin | `name` (`NAME` or `sa:NAME`, 1 to 64 lower-case letters, digits and `-`), `role` (`viewer` or `editor`), `team_id` (an editor's; left out for every team), `expires` (an RFC 3339 time; left out for no end) | 201, the account |
+| `DELETE /api/v1/service-accounts/{id}` | admin | | 204: its tokens go with it |
+| `POST /api/v1/service-accounts/{id}/tokens` | admin | `days` (7, 30, 90 or 365; 90 when left out) or `never` (`true`) | 201, `token` (the only time it is given, with `header`, the line to send), `hint`, `expires`; the answer is not kept (`Cache-Control: no-store`) |
+| `DELETE /api/v1/service-accounts/{id}/tokens/{token}` | admin | | 204: refused from the next request |
+
+`GET /api/v1/me` for a token gives the account in `service_account`: its
+`name`, `role`, `team` and the end of the token (`token_ends`).
 
 How teams own rules, and their hours, are in
 [docs/design/work.md](design/work.md).

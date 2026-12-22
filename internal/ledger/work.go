@@ -517,6 +517,10 @@ func (l *Ledger) deleteTeamAs(t *txn, id int64, by, what string) error {
 			return err
 		}
 	}
+	// So do the service accounts scoped to it, and their tokens, each noted.
+	if err := removeTeamServices(t, id, by); err != nil {
+		return err
+	}
 	// Its goals made in the UI go with it, each noted.
 	if err := deleteTeamGoals(t, id, name, by); err != nil {
 		return err

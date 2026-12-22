@@ -58,6 +58,9 @@ func (r role) String() string { return [...]string{"viewer", "editor", "admin"}[
 // as another, an admin group, in the UI's roles.
 func (s *Server) groups(r *http.Request) []string {
 	var in []string
+	if _, ok := serviceOf(r); ok {
+		return nil // a service account is in no group
+	}
 	switch {
 	case s.in != nil:
 		w, ok := whoOf(r)
@@ -94,6 +97,14 @@ func (s *Server) role(r *http.Request) role {
 		// a cluster, which shouldn't change the ledger unasked.
 		if s.open.Load() {
 			return admin
+		}
+		return viewer
+	}
+	// A service account is what its role says: an editor of every team at
+	// most, never an admin, whatever the lists say (listed).
+	if sa, ok := serviceOf(r); ok {
+		if sa.Account.Role == ledger.ServiceEditor && sa.Account.TeamID == 0 {
+			return editor
 		}
 		return viewer
 	}
@@ -157,8 +168,22 @@ func (s *Server) granted(r *http.Request) (every bool, teams []int64) {
 	if user == "anonymous" || !s.rolesKept() {
 		return false, nil
 	}
+	if sa, ok := serviceOf(r); ok {
+		switch {
+		case sa.Account.Role != ledger.ServiceEditor:
+		case sa.Account.TeamID == 0:
+			every = true
+		default:
+			teams = []int64{sa.Account.TeamID}
+		}
+		return every, teams
+	}
 	groups := s.groups(r)
+	now := s.now()
 	for _, g := range s.grants(r.Context()) {
+		if g.Ended(now) {
+			continue // a role that ended is not applied
+		}
 		kind, name, _ := strings.Cut(g.Who, ":")
 		if !(kind == "user" && name == user || kind == "group" && slices.Contains(groups, name)) {
 			continue // another's, or not a grant the ledger should hold
@@ -195,6 +220,11 @@ func (s *Server) listed(r *http.Request, list []string) bool {
 	if user == "anonymous" {
 		return false
 	}
+	if _, ok := serviceOf(r); ok {
+		// A service account is in no list, "*" and a domain included: never
+		// an admin, an editor by the flags, or an approver.
+		return false
+	}
 	groups := s.groups(r)
 	return slices.ContainsFunc(list, func(x string) bool {
 		if name, ok := strings.CutPrefix(x, "user:"); ok {
@@ -219,6 +249,9 @@ func (s *Server) listed(r *http.Request, list []string) bool {
 func (s *Server) letIn(r *http.Request) bool {
 	if s.in == nil && len(s.cfg.Viewers) == 0 {
 		return true
+	}
+	if _, ok := serviceOf(r); ok {
+		return true // its token was checked as it came in
 	}
 	if s.listed(r, s.cfg.Viewers) {
 		return true
@@ -461,6 +494,23 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	me := map[string]any{"user": s.user(r), "groups": s.groups(r), "role": s.role(r).String()}
+	if sa, ok := serviceOf(r); ok {
+		// What the token is of: the account, its role, its team.
+		acct := map[string]any{"name": sa.Account.Name, "role": sa.Account.Role}
+		if !sa.Token.Expires.IsZero() {
+			acct["token_ends"] = sa.Token.Expires
+		}
+		if !sa.Account.Expires.IsZero() {
+			acct["ends"] = sa.Account.Expires
+		}
+		if sa.Account.TeamID != 0 {
+			acct["team"] = ""
+			if o, err := s.owners(r.Context()); err == nil {
+				acct["team"] = o.byID[sa.Account.TeamID].Name
+			}
+		}
+		me["service_account"] = acct
+	}
 	if teams := s.editsTeams(r); len(teams) > 0 {
 		names := []string{}
 		if o, err := s.owners(r.Context()); err == nil {
@@ -549,6 +599,6 @@ func (s *Server) changesSeen(r *http.Request, cs []ledger.Change) []ledger.Chang
 		return cs
 	}
 	return slices.DeleteFunc(cs, func(c ledger.Change) bool {
-		return strings.HasPrefix(c.What, ledger.RoleGiven) || strings.HasPrefix(c.What, ledger.RoleTaken)
+		return strings.HasPrefix(c.What, ledger.RoleGiven) || strings.HasPrefix(c.What, ledger.RoleTaken) || strings.HasPrefix(c.What, ledger.ServiceNote)
 	})
 }

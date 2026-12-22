@@ -32,6 +32,20 @@
   swept ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), step
   3).
 
+- `lapilli serve` has service accounts: a name of its own, `sa:NAME`, with a
+  viewer's role or an editor's, of every team or of one, and tokens
+  (`lapilli_sa_` and 52 characters) that admins make on the Roles page or with
+  `/api/v1/service-accounts`, see once, and take back. A CI job, a script or
+  an agent with no person behind it sends one as a bearer token, with
+  `--oidc-issuer`, `--proxy-jwt` or `--user-header`; it never approves or
+  undoes a change, what it proposes is kept under `sa:NAME` and can't be
+  approved by the person who made its token, and a request a proxy also names
+  someone in is refused with 400. A role given in the UI, the API or
+  `--config` (`until:`) may end: past it, it isn't applied, and the Roles page
+  lists it as ended. Schema 037: a release before this one can't open the
+  ledger after, so keep a copy first
+  ([docs/design/serviceaccounts.md](docs/design/serviceaccounts.md)).
+
 ### Changed
 
 - lapilli.dev's front page names the board, which says what to fix, and the

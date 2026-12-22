@@ -3778,6 +3778,23 @@ var funcs = template.FuncMap{
 		return t.In(loc).Format("2006-01-02 15:04")
 	},
 	"day": func(loc *time.Location, t time.Time) string { return t.In(loc).Format("2006-01-02") },
+	// endOf is when a role, an account or a token ends, as the page says
+	// it: nothing for never.
+	"endOf": func(loc *time.Location, t time.Time, ended bool) struct {
+		When  string
+		Ended bool
+	} {
+		if t.IsZero() {
+			return struct {
+				When  string
+				Ended bool
+			}{}
+		}
+		return struct {
+			When  string
+			Ended bool
+		}{t.In(loc).Format("2006-01-02 15:04"), ended}
+	},
 	// bound is a week's boundary: its date, with the time when it isn't
 	// midnight, so that a firing on the date a week ends isn't taken for
 	// one of the next week's (as lapilli verdict --by-week writes it).

@@ -43,7 +43,7 @@ var ActivityKinds = []struct {
 	{"marked", []string{"marked window "}},
 	{"report", []string{"report ", "the weekly digest"}},
 	{"team", []string{"team "}},
-	{"role", []string{RoleGiven, RoleTaken}},
+	{"role", []string{RoleGiven, RoleTaken, ServiceNote}},
 	{"goal", []string{"goal "}},
 	{"firings", []string{"firings"}},
 	{"cleanup", []string{"what rule "}},

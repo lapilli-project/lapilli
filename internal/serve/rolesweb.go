@@ -17,6 +17,7 @@ func (s *Server) rolesRoutes(mux *http.ServeMux, page func(string, func(*http.Re
 	mux.HandleFunc("GET /roles", page("roles", s.rolesPage))
 	mux.HandleFunc("POST /roles", s.admin(s.postRole))
 	mux.HandleFunc("POST /roles/{id}/delete", s.admin(s.deleteRole))
+	s.serviceRoutes(mux)
 	mux.HandleFunc("GET /api/v1/roles", s.cached(s.apiRoles))
 	mux.HandleFunc("POST /api/v1/roles", s.admin(s.apiPutRole))
 	mux.HandleFunc("DELETE /api/v1/roles/{id}", s.admin(s.apiDelete(func(r *http.Request, id int64) error {
@@ -41,6 +42,9 @@ func (s *Server) rolesOn() error {
 type roleLine struct {
 	ledger.Grant
 	Team string `json:"team,omitempty"`
+	// Ended says its end has passed: it is not applied, and stays listed
+	// until an admin takes it away.
+	Ended bool `json:"ended,omitempty"`
 }
 
 type rolesView struct {
@@ -51,14 +55,23 @@ type rolesView struct {
 	Approvers       approversIn
 	Lines           []roleLine
 	Teams           []ledger.Team
-	Most            int
+	// Services are the service accounts, with their tokens; Remove the one
+	// asked to remove; Fresh the token just made, shown this once.
+	Services []serviceLine
+	Remove   *serviceLine
+	Fresh    *freshToken
+	// MostServices is how many service accounts the ledger keeps at most.
+	MostServices int
+	Most         int
 	// Declared says some of them --config declares.
 	Declared bool
 	// Back is what the form to give a role came back with; Danger is where
 	// the role asked to take away is, with Take its line.
-	Back   formBack
-	Take   *roleLine
-	Danger dangerView
+	Back formBack
+	// BackService is what the form to make a service account came back with.
+	BackService formBack
+	Take        *roleLine
+	Danger      dangerView
 }
 
 // roleLines are the roles given in the UI, with their teams' names.
@@ -72,8 +85,9 @@ func (s *Server) roleLines(r *http.Request) ([]roleLine, []ledger.Team, error) {
 		return nil, nil, err
 	}
 	out := []roleLine{}
+	now := s.now()
 	for _, g := range gs {
-		out = append(out, roleLine{Grant: g, Team: o.byID[g.TeamID].Name})
+		out = append(out, roleLine{Grant: g, Team: o.byID[g.TeamID].Name, Ended: g.Ended(now)})
 	}
 	return out, o.teams, nil
 }
@@ -87,7 +101,21 @@ func (s *Server) rolesPage(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v := rolesView{Kept: s.rolesKept(), Admins: s.cfg.Admins, Editors: s.cfg.Editors, Approvers: s.approversIn(), Lines: lines, Teams: teams,
-		Most: ledger.MaxGrants, Declared: slices.ContainsFunc(lines, func(l roleLine) bool { return l.Declared }), Back: s.backFor(r, "role")}
+		Most: ledger.MaxGrants, MostServices: ledger.MaxServiceAccounts, Declared: slices.ContainsFunc(lines, func(l roleLine) bool { return l.Declared }), Back: s.backFor(r, "role"), BackService: s.backFor(r, "service")}
+	if v.Kept {
+		if v.Services, err = s.serviceLines(r); err != nil {
+			return nil, err
+		}
+		// The account asked to remove: what goes with it, said.
+		if id := r.URL.Query().Get("remove"); id != "" {
+			for i, l := range v.Services {
+				if strconv.FormatInt(l.ID, 10) == id {
+					v.Remove = &v.Services[i]
+					v.Danger = s.serviceDanger(r, l)
+				}
+			}
+		}
+	}
 	// The role asked to take away: what it gives goes with it, said.
 	if id := r.URL.Query().Get("take"); id != "" && v.Kept {
 		for i, l := range lines {
@@ -115,8 +143,8 @@ func (s *Server) roleDanger(r *http.Request, l roleLine) dangerView {
 // roleFail is the page the form to give a role comes back as, or, with take
 // the role asked to take away, the roles' own.
 func (s *Server) roleFail(take int64) formPage {
-	fp := formPage{name: "roles", view: s.rolesPage, path: "/roles", form: "role", anchor: "#give", labels: map[string]string{"kind": "To", "name": "Name, as the sign-in proxy gives it", "team": "Role", "ack": "Confirm"},
-		rules: []fieldRule{{"has that role already", "name"}, {"no such team", "team"}, {"roles at most", "name"}, {"the UI gives", "team"}}}
+	fp := formPage{name: "roles", view: s.rolesPage, path: "/roles", form: "role", anchor: "#give", labels: map[string]string{"kind": "To", "name": "Name, as the sign-in proxy gives it", "team": "Role", "end": "Ends", "ack": "Confirm"},
+		rules: []fieldRule{{"has that role already", "name"}, {"no such team", "team"}, {"roles at most", "name"}, {"the UI gives", "team"}, {"its end is in the past", "end"}, {"a name Lapilli keeps", "name"}}}
 	if take != 0 {
 		fp.path, fp.form, fp.anchor = fmt.Sprintf("/roles?take=%d", take), "delete", "#danger"
 	}
@@ -136,7 +164,10 @@ func (s *Server) postRole(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.rolesOn()
 	if err == nil {
-		_, err = s.l.PutGrant(r.Context(), grantFrom(r.PostFormValue("kind"), r.PostFormValue("name"), formInt(r, "team")), s.user(r))
+		g := grantFrom(r.PostFormValue("kind"), r.PostFormValue("name"), formInt(r, "team"))
+		if g.Expires, err = s.endOf(r.PostFormValue("end")); err == nil {
+			_, err = s.l.PutGrant(r.Context(), g, s.user(r))
+		}
 	}
 	if err != nil {
 		s.formFail(w, r, s.roleFail(0), fieldErr{Err: err})
@@ -189,7 +220,7 @@ func (s *Server) apiPutRole(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	id, err := s.l.PutGrant(r.Context(), ledger.Grant{Who: g.Who, Role: g.Role, TeamID: g.TeamID}, s.user(r))
+	id, err := s.l.PutGrant(r.Context(), ledger.Grant{Who: g.Who, Role: g.Role, TeamID: g.TeamID, Expires: g.Expires}, s.user(r))
 	if err != nil {
 		s.oops(w, r, err)
 		return

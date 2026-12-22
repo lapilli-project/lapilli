@@ -96,6 +96,10 @@ type Proposal struct {
 	MadeBy string    `json:"made_by"`
 	// Agent says an agent made it, through MCP: what it says is data.
 	Agent bool `json:"agent,omitempty"`
+	// Via is, of a change a service account proposed, the person who made
+	// the token it was proposed with, who can't approve it: they hold the
+	// token. "" for any other.
+	Via string `json:"-"`
 	// Source is the document the rule was read from, DocHash its hash, and
 	// Document the document as changed, for the git path.
 	Source   string `json:"source,omitempty"`
@@ -263,16 +267,16 @@ func (l *Ledger) Propose(ctx context.Context, p Proposal) (int64, error) {
 		}
 	}
 	now := time.Now()
-	p.State, p.Made, p.Updated, p.MadeBy = StateProposed, now.Truncate(time.Second), now.Truncate(time.Second), FoldName(p.MadeBy)
+	p.State, p.Made, p.Updated, p.MadeBy, p.Via = StateProposed, now.Truncate(time.Second), now.Truncate(time.Second), FoldName(p.MadeBy), FoldName(p.Via)
 	var id int64
 	err := l.write(ctx, func(t *txn) error {
 		if err := proposable(t.ctx, t, p.Rule, p.MadeBy, now); err != nil {
 			return err
 		}
 		if err := t.QueryRowContext(t.ctx, `INSERT INTO proposals (rule, kind, path, state, made, made_by, agent, source, doc_hash, before, before_hash,
-			after, after_hash, document, diff, evidence, follows, task_id, updated, expect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			after, after_hash, document, diff, evidence, follows, task_id, updated, expect, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 			p.Rule, p.Kind, p.Path, p.State, p.Made.Unix(), p.MadeBy, p.Agent, p.Source, p.DocHash, p.Before, p.BeforeHash,
-			p.After, p.AfterHash, p.Document, p.Diff, string(p.Evidence), nullID(p.Follows), nullID(p.TaskID), p.Updated.Unix(), p.Expect).Scan(&id); err != nil {
+			p.After, p.AfterHash, p.Document, p.Diff, string(p.Evidence), nullID(p.Follows), nullID(p.TaskID), p.Updated.Unix(), p.Expect, p.Via).Scan(&id); err != nil {
 			return err
 		}
 		p.ID = id
@@ -291,7 +295,7 @@ func (p Proposal) summary() map[string]any {
 }
 
 const proposalColumns = `id, rule, kind, path, state, made, made_by, agent, source, doc_hash, before, before_hash, after, after_hash, document,
-	diff, evidence, reason, link, backup, follows, task_id, updated, applied`
+	diff, evidence, reason, link, backup, follows, task_id, updated, applied, via`
 
 func scanProposal(row interface{ Scan(...any) error }) (Proposal, error) {
 	var p Proposal
@@ -299,7 +303,7 @@ func scanProposal(row interface{ Scan(...any) error }) (Proposal, error) {
 	var follows, task, applied sql.NullInt64
 	var evidence string
 	if err := row.Scan(&p.ID, &p.Rule, &p.Kind, &p.Path, &p.State, &made, &p.MadeBy, &p.Agent, &p.Source, &p.DocHash, &p.Before,
-		&p.BeforeHash, &p.After, &p.AfterHash, &p.Document, &p.Diff, &evidence, &p.Reason, &p.Link, &p.Backup, &follows, &task, &updated, &applied); err != nil {
+		&p.BeforeHash, &p.After, &p.AfterHash, &p.Document, &p.Diff, &evidence, &p.Reason, &p.Link, &p.Backup, &follows, &task, &updated, &applied, &p.Via); err != nil {
 		return p, err
 	}
 	p.Made, p.Updated, p.Applied = unix(made), unix(updated), fromNull(applied)
@@ -473,7 +477,7 @@ func (l *Ledger) Approve(ctx context.Context, id int64, by string, need int, sho
 		switch {
 		case p.State != StateProposed, !shown.IsZero() && !p.Updated.Equal(shown):
 			return ErrMoved
-		case FoldName(p.MadeBy) == by:
+		case FoldName(p.MadeBy) == by, p.Via != "" && FoldName(p.Via) == by:
 			return ErrOwnProposal
 		}
 		var had int

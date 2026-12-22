@@ -160,7 +160,15 @@ counts toward that person's 20 proposals an hour.
 
 - **Access.** Agents come through the same sign-in as the pages (with
   `--oidc-issuer`, an ID token as a bearer token), and
-  everyone gets the tools that read. `compare` runs PromQL the agent wrote
+  everyone gets the tools that read. An agent with no person behind it
+  signs in with a service account's token, which an admin makes on the Roles
+  page: `claude mcp add --transport http lapilli https://lapilli.example.com/mcp
+  --header "Authorization: Bearer lapilli_sa_..."`. It has the account's
+  role (a viewer's, or an editor's of every team or of one, so `--mcp-compare`
+  and `--mcp-propose` name it as an editor); what it proposes is kept under
+  `sa:NAME`, counts against the account's own 20 proposals an hour, and can't
+  be approved by the person who made its token; it never approves
+  ([serve.md](serve.md#service-accounts)). `compare` runs PromQL the agent wrote
   with Lapilli's access to Prometheus, and, for a rule kept in Loki, LogQL
   the agent wrote, sent to the Loki (or through Grafana's data source
   proxy) with Lapilli's token, so only those `--mcp-compare` names get it,

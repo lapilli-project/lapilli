@@ -86,9 +86,11 @@ type DeclaredReport struct {
 }
 
 // DeclaredGrant is a role --config declares: an editor's, given to Who
-// (user:NAME or group:NAME), of Team ("" for every team).
+// (user:NAME or group:NAME), of Team ("" for every team), until Until if
+// that isn't zero.
 type DeclaredGrant struct {
 	Who, Team string
+	Until     time.Time
 	Line      int
 	Bad       error
 }
@@ -1182,6 +1184,18 @@ func (l *Ledger) declareGrants(t *txn, want []DeclaredGrant, team resolver, left
 				}
 				r.Adopted++
 			}
+			// The file's end is the role's, or none, when it names none.
+			if zeroable(dg.Until) != zeroable(have[i].Expires) {
+				if _, err := t.ExecContext(t.ctx, "UPDATE grants SET expires = ? WHERE id = ?", zeroable(dg.Until), have[i].ID); err != nil {
+					return err
+				}
+				g := have[i]
+				g.Expires, g.Declared = dg.Until, true
+				if err := change(t, ConfigBy, RoleGiven+who+declaredNow, have[i], g); err != nil {
+					return err
+				}
+				r.Changed++
+			}
 			continue
 		}
 		adds, addKeys = append(adds, dg), append(addKeys, k)
@@ -1224,9 +1238,9 @@ func (l *Ledger) declareGrants(t *txn, want []DeclaredGrant, team resolver, left
 			skip(KindGrant, dg.Line, dg.Who, err)
 			continue
 		}
-		g := Grant{Who: k.who, Role: GrantedRole, TeamID: k.team, By: ConfigBy, Declared: true}
-		if err := t.QueryRowContext(t.ctx, "INSERT INTO grants (who, role, team_id, created, created_by, declared) VALUES (?, ?, ?, ?, ?, 1) RETURNING id",
-			g.Who, g.Role, g.TeamID, time.Now().Unix(), ConfigBy).Scan(&g.ID); err != nil {
+		g := Grant{Who: k.who, Role: GrantedRole, TeamID: k.team, By: ConfigBy, Declared: true, Expires: dg.Until}
+		if err := t.QueryRowContext(t.ctx, "INSERT INTO grants (who, role, team_id, created, created_by, declared, expires) VALUES (?, ?, ?, ?, ?, 1, ?) RETURNING id",
+			g.Who, g.Role, g.TeamID, time.Now().Unix(), ConfigBy, zeroable(g.Expires)).Scan(&g.ID); err != nil {
 			return err
 		}
 		if err := change(t, ConfigBy, RoleGiven+g.Who, nil, g); err != nil {

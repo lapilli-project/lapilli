@@ -1097,7 +1097,8 @@ in, one way of three ([docs/design/signin.md](design/signin.md)):
   Grafana and Argo CD do, and keeps a session in a signed cookie;
   `POST /auth/logout` ends it. Register `--external-url`'s `/auth/callback`
   as the client's redirect URI. An API client or an agent sends an ID token
-  the provider gave this client as a bearer token.
+  the provider gave this client as a bearer token, or, with no person
+  behind it, a service account's token (below).
 - `--proxy-jwt google-iap`, `aws-alb` or `jwks`: the JWT a sign-in in front
   signs (Google Cloud's Identity-Aware Proxy, an AWS Application Load
   Balancer's sign-in, oauth2-proxy and the rest), checked against its keys
@@ -1119,7 +1120,8 @@ the rest may only look. Lists take `*@DOMAIN`, everyone whose name ends in
 `@DOMAIN`, and `*`, everyone signed in, which with a sign-in of lapilli's
 own gives a role only once `--viewers` says who comes in. Write
 `user:NAME` or `group:NAME` where someone could pick a name that is a
-group's. Sessions are signed with `--session-key-file`'s key, or one made
+group's. A name that begins `sa:` is no person's: it is a service account's
+(below). Sessions are signed with `--session-key-file`'s key, or one made
 for the process; with an http `--external-url` (this machine only), give
 it a name of its own under `.localhost`, as cookies aren't kept to a
 port.
@@ -1149,6 +1151,65 @@ on the proposals they may approve, with no editor's role. Only admins see who
 holds a role. A team removed takes its editors with it. A team's name is unique in
 any letter case. With `--config`, the roles it declares (`grants`) are
 taken away there alone.
+
+A role given in the UI or the API may end: give it an end date on the Roles
+page, or `expires` (RFC 3339) to `POST /api/v1/roles`. Past it the role is
+not applied, and the Roles page lists it as ended until an admin takes it
+away. The date's own day is the role's last. In `--config`, `until:` beside
+`user:` or `group:` does the same (a day, `2026-12-31`, or a time); a file
+whose `until:` doesn't parse is refused whole, as the rest of its mistakes
+are. The roles the flags give don't end.
+
+### Service accounts
+
+A CI job, a script or an agent with no person behind it signs in with a
+service account's token. A service account is a name of its own, `sa:NAME`
+(lower-case letters, digits and `-`, up to 64), with a role: a viewer, or
+an editor of every team or of one, as a role given in the UI is. It is never
+an admin or an approver. It may end, and then none of its tokens is taken.
+Admins make them on the Roles page or with `/api/v1/service-accounts`
+([docs/api.md](api.md#service-accounts)), only with `--admins` and a
+sign-in that names people (the same as roles given in the UI).
+
+A token is `lapilli_sa_` and 52 characters. It is shown once, when an admin
+makes it, on a page that is not kept; Lapilli keeps its SHA-256 and its last
+four characters, to tell it apart in a list, never the token. It ends in 7,
+30, 90 or 365 days (90 unless another is chosen), or never; the Roles page
+says who made it, when it was last used (at most once a minute is written)
+and when it was taken back. A token taken back, or ended, is refused from
+the next request on every replica.
+
+```
+curl -H "Authorization: Bearer lapilli_sa_..." https://lapilli.example.com/api/v1/me
+```
+
+A token is told by its prefix before anything is read as an ID token, with
+`--oidc-issuer` (where it takes the place of an ID token as the bearer, and
+`--oidc-bearer=false` doesn't refuse it), `--proxy-jwt` and `--user-header`.
+A token that isn't one the ledger holds, has ended or was taken back, or is
+of an account that ended or was removed, is refused with 401 and
+`WWW-Authenticate: Bearer error="invalid_token"` with one of a few fixed
+descriptions, never what the token held. Where roles aren't kept, it is
+refused too, with a description that says service accounts aren't on. A
+request that a sign-in in front also names someone in (`--user-header`,
+`--groups-header`, the JWT of `--proxy-jwt`) and that carries a token is
+refused with 400: two identities, and no way to tell which it is. A machine
+let through an Identity-Aware Proxy or a load balancer as its own identity
+needs no token: give that identity a role as anyone's.
+
+What a token may do is what its account's role may, as for a person, but:
+
+- it never approves or undoes a change;
+- what it proposes (through MCP, or the API) is kept under `sa:NAME`, counts
+  against the account's own proposals an hour, and can't be approved by the
+  person who made the token it came with;
+- it never sees the Roles page, or who holds a role.
+
+A team removed takes the service accounts of its own, and their tokens,
+with it. The activity log notes each account and token made and taken away,
+under the admin who did it, and what an account writes under `sa:NAME`.
+`--config` declares none: a file holds no secret, and a token made from one
+would be one.
 
 `--proposals-expire 30d` closes a proposal nobody approved within thirty
 days as expired, so its rule can have another; off by default.

@@ -227,7 +227,7 @@ func TestMigrate036(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Close()
-	back := ledgertest.Undo036
+	back := slices.Concat(ledgertest.Undo037, ledgertest.Undo036)
 	if strings.HasPrefix(where, "postgres") {
 		c, err := pgx.Connect(ctx, where)
 		if err != nil {

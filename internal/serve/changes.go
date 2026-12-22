@@ -998,7 +998,7 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 	if says {
 		hash = saysHash
 	}
-	p := ledger.Proposal{Rule: f.name, Kind: q.Kind, Path: ledger.PathNone, MadeBy: by, Agent: agent, Source: f.doc.Source,
+	p := ledger.Proposal{Rule: f.name, Kind: q.Kind, Path: ledger.PathNone, MadeBy: by, Agent: agent, Via: tokenMaker(ctx), Source: f.doc.Source,
 		Before: ruleText(r), BeforeHash: hash(r), Follows: q.Follows}
 	if q.Kind != ledger.KindDelete {
 		p.After, p.AfterHash = ruleText(want), hash(want)
