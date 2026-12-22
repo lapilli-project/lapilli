@@ -138,15 +138,13 @@ breadcrumb of the three has no group. No page, name or URL is gone.
 
 ## Motion
 
-As in [pointer.md](pointer.md): CSS alone, once on load, none with reduced
-motion. The stones that would be gone lift and fall away; under the pointer
-they come back faint, before beside after.
+None on load. The stones that would be gone are dashed outlines, before
+beside after; the heap is a link to the firings it counts.
 
 ## Bounds
 
-- No script, no inline style (the stones' delay is a class of a bounded
-  set, not `style=`), no schema, no flag, no new query a page load: the
-  suggestions' results are read already.
+- No script, no inline style, no schema, no flag; the suggestions'
+  results are read already.
 - Four languages; WCAG 2.2 AA; no page wider than 320 px.
 - New fields of `dashboard` are not in the API's answer unless documented.
 

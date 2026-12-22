@@ -233,7 +233,7 @@ func TestIncidentCard(t *testing.T) {
 			t.Errorf("INC-110: no %q", want)
 		}
 	}
-	if keep, fresh := strings.Count(body, `<i class="keep d`), strings.Count(body, `<i class="new d`); keep != 2 || fresh != 3 {
+	if keep, fresh := strings.Count(body, `<i class="keep"`), strings.Count(body, `<i class="new"`); keep != 2 || fresh != 3 {
 		t.Errorf("INC-110: %d stones kept, %d new", keep, fresh)
 	}
 	// A comment just saved is shown, its fold open.

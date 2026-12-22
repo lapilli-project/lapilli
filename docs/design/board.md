@@ -2,7 +2,10 @@
 
 Status: accepted, 2026-12-21. Follows [The web UI and lapilli.dev renewed](ui-renewal.md)
 and [lapilli serve in fewer words](serve-fewer-words.md), whose tokens and
-page model it keeps.
+page model it keeps. The look was calmed and an hour made to open where it is
+on 2026-12-22: glints, leaning shapes, the fall and an orange dawn read as a
+toy, and a link that left the page read as nothing happening. Drawn flat, it
+was dull: the light, the shadow and the sizes were kept.
 
 ## The problem
 
@@ -14,22 +17,24 @@ cards and a half, and "What to look at" is 1,392 px down.
 
 ## What it is
 
-Pebbles on sand, above everything else on the page: a row a day, the last
+Stones on a pale ground, above everything else on the page: a row a day, the last
 seven of them, a column an hour, a pebble where alerts fired.
 
 - **A pebble** for each verdict the hour has: white, caught something;
   black, caught nothing; flat grey, not judged. What a quiet window
   excused is in the hour's words, and drawn, as a dashed outline, only
   where the hour has nothing else. Three sizes: 1 firing, 2 or 3, 4 or
-  more. White and black have a glint and a shadow, and four outlines
-  between them, so that a row reads as stones and not as a table's dots.
+  more. They are round, of one shape and lit from one side, with a
+  short shadow: 10, 16 and 24 px across, so that the hours that rang most are
+  seen first.
 - **An incident** is one capsule through the hours it was on, its outline
   unbroken from the first hour to the last: blue for one caught, amber for
   one only noisy rules caught, solid red with a ✕ for one missed, drawn
   over the others.
 - **The ground** is one surface with round corners. Hours of sleep (the
-  settings', or the team's) are night; it turns to day and back over an
-  hour's width, a sun and a moon over the two. An hour with nothing is a
+  settings', or the team's) are night, a pale grey; it turns to day and back
+  over an hour's width, straight from one to the other, a sun and a moon over
+  the two. Blue is left to the incidents caught. An hour with nothing is a
   grain of sand; an hour to come, a fainter one. No grid, no frame: every
   line that stopped in the middle of something is gone. Hours no run
   backtested are "not known", never a quiet hour.
@@ -54,10 +59,17 @@ seven of them, a column an hour, a pebble where alerts fired.
   incidents list of the same 7 days (`/incidents?days=7`), whatever the
   period in the page's URL.
 
-An hour with something in it is a link: to the incident that was on (the
-worse of several), or to the hour's firings (`/firings?from=&to=`), with the
-team picked. A bubble over it says its day, hour, firings by
-verdict and incidents, which are its accessible name too. A time the clocks
+An hour with something in it is a button, and opens a pop-up by it: its day
+and hour, its firings by verdict (or "No alert fired."), up to three
+incidents that were on, the worse first, up to five rules that fired, the
+most firings first, how many more there are of either, and the hour in the
+alert history (`/firings?from=&to=`), each a link, with the team picked. It
+is the browser's own popover: Escape, a press outside or its ✕ closes it. It
+is by its hour where the browser has anchor positioning, and in the middle of
+the window elsewhere; a browser with no popover has the table under the board,
+whose hours are links. A bubble over the hour, on hover or focus, says its
+day, hour, firings by verdict and incidents, which are its accessible name
+too. A time the clocks
 have twice is in the link with its offset. Incidents of a kind that meet are
 one capsule; the hour says how many.
 
@@ -114,21 +126,15 @@ the board, a rule and a quarter of an hour at a time, and nothing else.
 
 ## Motion
 
-As lapilli.dev's ([small motions](site-scenes.md#small-motions)): CSS
-alone, inside `prefers-reduced-motion: no-preference`, none that loops,
-and nothing waits on it to be read or clicked.
+Little, and nothing falls, turns or bounces: a page read every morning isn't
+an entrance. CSS alone, inside `prefers-reduced-motion: no-preference`.
 
-| When | What | Why |
-|---|---|---|
-| the page opens | the pebbles fall, the first hours first, and land with a small bounce; the capsules open; the missed glow once. 1.8 s in all, the last pebble down by 1.1 s | lapilli are what a volcano lets fall; it reads left to right, as the week did |
-| the page opens | the sentence's numbers count up, where `attr()` takes a type and `@property` is there; elsewhere they are simply there | they are counts |
-| the pointer, or focus, on an hour | its pebbles lift and part, their shadow falls away, the ones beside lean off, the bubble pops, the day and the hour darken | a pebble picked up; it says which hour |
-| a press | the pebble goes down | |
-| the pointer on a legend's entry, the pointer or focus on the sentence's link | that kind stays and the rest fades | the sentence points at its evidence |
-
-A hover or a press is a transition, so it turns round where it is; the
-fall and the glow are keyframes. An hour's box never moves, only what is
-in it.
+| When | What |
+|---|---|
+| the page opens | the stones and capsules fade in where they lie, the first hours first, in 0.4 s |
+| the pointer, or focus, on an hour | its stones rise 2 px and their shadow deepens, the ones beside stay; the hour is shaded, its bubble fades in, its day and hour darken |
+| an hour is opened | its pop-up fades in, and the hour keeps a ring while it is open |
+| the pointer on a legend's entry, the pointer or focus on the sentence's link | that kind stays and the rest fades: the sentence points at its evidence |
 
 ## What is counted
 
@@ -172,12 +178,15 @@ places each hour by its class on one axis or the other.
 - A list of seven days, each a list of its hours. A link before the board
   passes over it, and a table under it, in a disclosure, says the same.
 - Never colour alone: white, black and grey pebbles differ in lightness,
-  edge and glint; a missed incident has a ✕ in its first hour of each day,
+  and edge; a missed incident has a ✕ in its first hour of each day,
   on the capsule's shoulder where a pebble has the hour. In forced colours
   the kinds differ by their outline.
 - Every pebble's edge and every capsule's outline is 3.3:1 or more on
-  each ground it can lie on (sand, sunrise, night, another capsule), in
+  each ground it can lie on (day, night, between them, another capsule), in
   light and in dark; in dark a black pebble has a light rim for it.
+- An hour is a button that says whether it is open; its pop-up is a dialog
+  named by its hour, next in the order of focus, and closing it gives the
+  focus back.
 - The bubble shows on focus too, and holds nothing the name doesn't.
 - No script and no inline style, as the Content-Security-Policy has it.
 
@@ -185,7 +194,7 @@ places each hour by its class on one axis or the other.
 
 At most 168 hours, whatever the number of firings: the ledger groups them
 by rule, quarter of an hour and verdict in one read, kept until a firing
-changes, and the page holds a link an hour. An hour is the ledger's
+changes, and the page holds a button and a pop-up an hour. An hour is the ledger's
 timezone's; one the clocks repeat holds both, and one they skip is empty,
 a capsule going on through it. Where the clocks go back at a quarter to the
 hour (Chatham), an hour comes in two parts, and its link opens what is

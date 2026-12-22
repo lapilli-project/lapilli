@@ -33,7 +33,7 @@ A web UI opens on the board: the last 7 days, a row to a day and a cell to
 an hour, each hour's alerts a pebble (light if they caught something, dark if
 they caught nothing, bigger for more of them) and each incident a capsule
 over its hours, red if it was missed, under one sentence that says how many
-were. An hour opens its firings, or its incident; "Show as a table" gives the same
+were. An hour opens what fired in it and the incidents that were on, each a link; "Show as a table" gives the same
 numbers in words. Under it, up to three patterns the firings make, each said
 with what to do about it: a rule firing again and again, many rules firing
 at once, a rule firing at the same hour every day; each marks its first hour

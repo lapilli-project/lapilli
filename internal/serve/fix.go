@@ -19,11 +19,9 @@ import (
 const stonesMost = 60
 
 // heapStone is a stone of a card's heap: Gone would not have fired, New
-// would fire anew; Group is its place in fives, a class of a bounded set,
-// which staggers the fall.
+// would fire anew.
 type heapStone struct {
 	Gone, New bool
-	Group     int
 }
 
 // stoneHeap is a stone for each of before firings, all but after of them
@@ -37,7 +35,7 @@ func stoneHeap(before, after int) (out []heapStone, per int) {
 	keep := min(n, (max(after, 0)+per-1)/per)
 	out = make([]heapStone, n)
 	for i := range out {
-		out[i] = heapStone{Gone: (i+1)*keep/n == i*keep/n, Group: i / 5}
+		out[i] = heapStone{Gone: (i+1)*keep/n == i*keep/n}
 	}
 	return out, per
 }
@@ -54,7 +52,7 @@ func grownHeap(before, after int) (out []heapStone, per int) {
 	was := (max(before, 0) + per - 1) / per
 	out = make([]heapStone, n)
 	for i := range out {
-		out[i] = heapStone{New: i >= was, Group: i / 5}
+		out[i] = heapStone{New: i >= was}
 	}
 	return out, per
 }
@@ -114,8 +112,10 @@ type fixCard struct {
 	Others []action
 	Test   *fixBacktest
 	// Stones is its heap, Per how many firings each is.
-	Stones []heapStone
-	Per    int
+	// StonesHref is where those firings are, "" for nowhere to say.
+	Stones     []heapStone
+	Per        int
+	StonesHref string
 	// Form is the line whose task it makes, Off the one whose control is
 	// disabled, Tasks those the item's lines have open.
 	Form, Off *action
@@ -211,6 +211,33 @@ func fixCardOf(item lookItem, keep *verdict.Suggestion, span string) fixCard {
 		c.Stones, c.Per = stoneHeap(a.Count, a.Count)
 	}
 	return c
+}
+
+// linkStones links each card's stones to the firings they are: over the week
+// of the digest's results of kind for a backtest's, else where the line that
+// counts them says; a card with neither has no link.
+func (s *Server) linkStones(ctx context.Context, cards []fixCard, kind string) error {
+	rs, err := s.l.Results(ctx, kind, 1)
+	if err != nil {
+		return err
+	}
+	for i := range cards {
+		c := &cards[i]
+		switch {
+		case c.Rule == "":
+		case c.Test == nil:
+			c.StonesHref = c.Lead.CountHref
+		case len(rs) > 0:
+			c.StonesHref = s.ruleFirings(c.Rule, rs[0].From, rs[0].To)
+		}
+	}
+	return nil
+}
+
+// ruleFirings is the page of a rule's firings of [from, to).
+func (s *Server) ruleFirings(rule string, from, to time.Time) string {
+	q := url.Values{"rule": {rule}, "from": {askTime(from, s.cfg.Loc)}, "to": {askTime(to, s.cfg.Loc)}}
+	return "/firings?" + q.Encode()
 }
 
 // fixCards are the items that lead, as cards. waits are the proposals not
@@ -330,7 +357,11 @@ func (s *Server) ruleFix(ctx context.Context, l string, v *ruleView) error {
 	if err != nil {
 		return err
 	}
-	c := fixCardOf(lookItem{Lines: []action{a}}, v.Held, span)
+	cards := []fixCard{fixCardOf(lookItem{Lines: []action{a}}, v.Held, span)}
+	if err := s.linkStones(ctx, cards, kind); err != nil {
+		return err
+	}
+	c := cards[0]
 	c.ProposeFor, c.TeamPropose = v.SuggestedFor, v.TeamPropose
 	if c.ProposeFor != "" {
 		c.Waiting = v.OpenProposal()
