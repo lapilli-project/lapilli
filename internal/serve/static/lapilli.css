@@ -2397,10 +2397,10 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .cell .st { transition: opacity 180ms var(--ease), translate 160ms var(--ease), box-shadow 160ms var(--ease); }
   /* An hour's stones rise a little under the pointer or the focus. */
   button.hit:focus-visible .st, .cell:has(> .hour-pop:popover-open) .st { translate: 0 -2px; }
-  button.hit:focus-visible :is(.b, .w), .cell:has(> .hour-pop:popover-open) :is(.b, .w) { box-shadow: var(--edge), var(--cast-up); }
+  button.hit:focus-visible .st.b, button.hit:focus-visible .st.w, .cell:has(> .hour-pop:popover-open) .st.b, .cell:has(> .hour-pop:popover-open) .st.w { box-shadow: var(--edge), var(--cast-up); }
   @media (hover: hover) and (pointer: fine) {
     button.hit:hover .st { translate: 0 -2px; }
-    button.hit:hover :is(.b, .w) { box-shadow: var(--edge), var(--cast-up); }
+    button.hit:hover .st.b, button.hit:hover .st.w { box-shadow: var(--edge), var(--cast-up); }
   }
   /* On load they come up where they lie, the first hours first, in .4 s. */
   @keyframes appear { from { opacity: 0; } }
