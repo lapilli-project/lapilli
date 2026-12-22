@@ -100,8 +100,12 @@ lapilli demo
 
 `lapilli demo` replays seven made-up rules over a week of history made up
 in the process, and prints a report like the one above: nothing to
-connect, nothing read or sent. `lapilli demo --serve` shows the same week
-in `lapilli serve`'s pages, read-only, on this machine alone. Then
+connect, nothing read or sent.
+
+<img alt="lapilli demo in a terminal: 23 firings in a week of made-up history, CheckoutLatencyP99 firing 14 times and catching one incident, a longer for that would take it to 2 and still catch it, and three incidents, one of which no alert caught" src="assets/demo.png" width="820">
+
+`lapilli demo --serve` shows the same week in `lapilli serve`'s pages,
+read-only, on this machine alone. Then
 [Getting started](docs/getting-started.md) does the same on your own rules.
 
 ## Why
