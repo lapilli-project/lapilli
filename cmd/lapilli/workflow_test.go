@@ -28,7 +28,7 @@ type ciWorkflow struct {
 		Outputs  map[string]string `yaml:"outputs"`
 		Strategy struct {
 			Matrix struct {
-				OS []string `yaml:"os"`
+				Part []string `yaml:"part"`
 			} `yaml:"matrix"`
 		} `yaml:"strategy"`
 		Steps   []ciStep          `yaml:"steps"`
@@ -38,7 +38,8 @@ type ciWorkflow struct {
 }
 
 type ciStep struct {
-	Run string `yaml:"run"`
+	Run string            `yaml:"run"`
+	Env map[string]string `yaml:"env"`
 }
 
 func readCI(t *testing.T) ciWorkflow {
@@ -96,14 +97,20 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		t.Errorf("concurrency group %q: a pull request's by its number, any other run's its own", g)
 	}
 
-	for id, name := range map[string]string{"test": "test on ${{ matrix.os }}", "latest-go": "test on the latest Go", "vulnerabilities": "govulncheck"} {
+	for id, name := range map[string]string{"test": "test on ubuntu-latest", "latest-go": "test on the latest Go", "vulnerabilities": "govulncheck"} {
 		j, ok := w.Jobs[id]
 		if !ok || j.Name != name || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("required check %s: named %q, if %q, needs %v; want %q, run on every pull request", id, j.Name, j.If, j.Needs.Value, name)
 		}
 	}
-	if got := w.Jobs["test"].Strategy.Matrix.OS; !reflect.DeepEqual(got, []string{"ubuntu-latest", "macos-latest"}) {
-		t.Errorf("test's matrix: %v", got)
+	// macOS's, in parts, and the required check of them all, which runs
+	// whatever became of them, as a job skipped passes.
+	if j := w.Jobs["test-macos"]; !reflect.DeepEqual(j.Strategy.Matrix.Part, []string{"serve", "the rest"}) || j.If != "" || j.Needs.Kind != 0 {
+		t.Errorf("test-macos: parts %v, if %q, needs %v", j.Strategy.Matrix.Part, j.If, j.Needs.Value)
+	}
+	if j := w.Jobs["test-macos-all"]; j.Name != "test on macos-latest" || j.If != "${{ always() }}" || j.Needs.Value != "test-macos" ||
+		len(j.Steps) != 1 || j.Steps[0].Run != `test "$RESULT" = success` || j.Steps[0].Env["RESULT"] != "${{ needs.test-macos.result }}" {
+		t.Errorf("the required check of macOS's parts: %+v", j)
 	}
 
 	_, all := reached(t)
@@ -115,6 +122,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		}
 		switch {
 		case j.If == "":
+		case id == "test-macos-all": // checked above
 		case id == "fuzz" && j.If == "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'":
 		// A pull request's short fuzzing of what it changes: fuzz, on the
 		// schedule and when asked, runs every fuzz test longer.
@@ -170,6 +178,10 @@ func TestWorkflowReached(t *testing.T) {
 	slices.Sort(routesDiff)
 	lapilliDiff := append(slices.Clone(lapilli), "replaydiff")
 	slices.Sort(lapilliDiff)
+	// What serve's pages alone are drawn with: the jobs that read a page, and
+	// those that approve a proposal by its form.
+	pages := []string{"e2e", "e2e-serve-lb", "e2e-service", "e2e-signin"}
+	proposals := []string{"e2e", "e2e-changes", "e2e-gerrit", "e2e-loki", "e2e-serve-lb", "e2e-service", "e2e-signin"}
 	chart := []string{"e2e", "e2e-dashboard", "e2e-rendered", "e2e-replicas", "e2e-serve-lb", "e2e-service"}
 	for _, c := range []struct {
 		changed []string
@@ -181,7 +193,12 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"recipes/backtest/marketplace/main.go", "recipes/backtest/marketplace/publish.sh"}, nil},
 		{[]string{"internal/replay/replay_test.go", "internal/source/testdata/a.json"}, nil},
 		{[]string{"internal/serve/web.go"}, lapilli},
-		{[]string{"internal/serve/templates/rules.html"}, lapilli},
+		{[]string{"internal/serve/templates/rules.html", "internal/serve/static/lapilli.css", "internal/serve/i18n/ko.json", "internal/serve/icons/bell-ring.svg"}, pages},
+		{[]string{"internal/serve/templates/proposals.html"}, proposals},
+		{[]string{"internal/serve/templates/layout.html"}, proposals},
+		{[]string{"internal/serve/templates/flow.html"}, proposals},
+		{[]string{"internal/serve/static/lapilli.css", "internal/serve/board.go"}, lapilli},
+		{[]string{"test/macos.sh"}, nil},
 		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go"}, checks},
 		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go", "internal/verdict/check.go"}, checksDiff},
 		{[]string{"internal/firing/firing.go"}, fires},
@@ -230,6 +247,89 @@ func TestWorkflowReached(t *testing.T) {
 		if !reflect.DeepEqual(got, c.want) && (len(got) > 0 || len(c.want) > 0) {
 			t.Errorf("%v reaches %v, want %v", c.changed, got, c.want)
 		}
+	}
+}
+
+// templatesOf gives the files of serve's templates that define those named,
+// and every one they call.
+func templatesOf(t *testing.T, names ...string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "internal", "serve", "templates", "*.html"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no templates: %v", err)
+	}
+	action := regexp.MustCompile(`\{\{-?\s*(define|template)\s+"([^"]+)"`)
+	in, calls := map[string]string{}, map[string][]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		def := ""
+		for _, m := range action.FindAllStringSubmatch(string(b), -1) {
+			if m[1] == "define" {
+				def = m[2]
+				in[def] = filepath.Base(f)
+			} else {
+				calls[def] = append(calls[def], m[2])
+			}
+		}
+	}
+	var drawn []string
+	seen := map[string]bool{}
+	for len(names) > 0 {
+		name := names[0]
+		names = names[1:]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if in[name] == "" {
+			t.Fatalf("no template %q", name)
+		}
+		drawn = append(drawn, in[name])
+		names = append(names, calls[name]...)
+	}
+	slices.Sort(drawn)
+	return slices.Compact(drawn)
+}
+
+// Each script that approves a proposal by the form on its page runs on a
+// pull request that changes a template that page, or the new rule's form,
+// is drawn with.
+func TestWorkflowPagesRead(t *testing.T) {
+	parallel(t)
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("no bash")
+	}
+	drawn := templatesOf(t, "proposal", "newrule")
+	if !slices.Contains(drawn, "proposals.html") || !slices.Contains(drawn, "layout.html") {
+		t.Fatalf("a proposal's page is drawn with %v", drawn)
+	}
+	scripts, err := filepath.Glob(filepath.Join("..", "..", "test", "e2e", "*.sh"))
+	if err != nil || len(scripts) < 15 {
+		t.Fatalf("%d scripts: %v", len(scripts), err)
+	}
+	form := regexp.MustCompile(`action=\\"/proposals/`)
+	n := 0
+	for _, f := range scripts {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !form.Match(b) {
+			continue
+		}
+		n++
+		id := "e2e-" + strings.TrimSuffix(filepath.Base(f), ".sh")
+		for _, page := range drawn {
+			if got, _ := reached(t, "internal/serve/templates/"+page); !slices.Contains(got, id) {
+				t.Errorf("%s reads a proposal's form, and a change to %s doesn't reach %s", f, page, id)
+			}
+		}
+	}
+	if n == 0 {
+		t.Error("no script reads a proposal's form")
 	}
 }
 
