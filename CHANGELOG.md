@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.76.7] - 2026-12-22
+
+`lapilli serve` opens with the board: the last 7 days, an hour to a cell, and
+under it up to three patterns the week's alerts make, each with its fix.
+`lapilli verdict`, a rule's page and the weekly digest say which catches were
+judged only by an impact signal that reads a metric the rule reads too. The
+chart ships alerts on lapilli itself, and the log can be JSON.
+
+Before upgrading: a time with no zone in a file of incidents, pages, deploys
+or marked windows is refused now (under Changed), so give such times their
+offset first. No schema change (the ledger stays at 036), and the flags, chart
+values and API fields that are new leave those there were as they are.
+
 ### Added
 
 - `lapilli serve`'s overview opens with the board: the last 7 days, an hour to
