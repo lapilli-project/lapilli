@@ -1289,7 +1289,9 @@ if [ -n "${LAPILLI_SERVE:-}" ]; then
     aud_host=${aud_host%%/*}
     aud_host=${aud_host%%:*}
     case $aud_host in
-    amazonaws.com | *.amazonaws.com | amazonaws.com.cn | *.amazonaws.com.cn | amazonaws.eu | *.amazonaws.eu) aud=refused ;;
+    amazonaws.com | *.amazonaws.com) aud=refused ;;
+    sts.*.amazonaws.com.cn | sts.amazonaws.com.cn | *.sts.*.amazonaws.com.cn) aud=refused ;;
+    sts.*.amazonaws.eu | sts.amazonaws.eu | *.sts.*.amazonaws.eu) aud=refused ;;
     esac
     case $aud in
       refused | api://azureadtokenexchange* | //iam.googleapis.com | //iam.googleapis.com/* | https://iam.googleapis.com | \

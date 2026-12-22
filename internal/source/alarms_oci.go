@@ -56,7 +56,8 @@ func (ociAlarms) unit(ctx context.Context, a *Alarms, id string, c Creds) (Alarm
 		}
 	}
 	def := map[string]any{"data": []any{ociDefinition(m)}}
-	return u, a.keep(&u, def)
+	err = a.keep(&u, def)
+	return u, err
 }
 
 func (ociAlarms) fires(ctx context.Context, a *Alarms, id string, _ []byte) (bool, error) {

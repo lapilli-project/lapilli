@@ -17,8 +17,9 @@ type Partition struct {
 // Partitions are the partitions lapilli knows, with the values of the AWS
 // SDK's partitions.json. The air-gapped ones (aws-iso, aws-iso-b, aws-iso-e
 // and aws-iso-f) are left out: their hosts aren't reached from outside, and
-// nothing here has been held to them. Everything that tells AWS's hosts and
-// ARNs apart from others reads this table.
+// nothing here has been held to them. What tells AWS's hosts and ARNs apart
+// from others reads this table, but for a load balancer's ARN (signin) and
+// the hosts SNS signs from (serve), each held to its own list.
 var Partitions = []Partition{
 	{ID: "aws", DNSSuffix: "amazonaws.com", DualStackSuffix: "api.aws"},
 	{ID: "aws-cn", DNSSuffix: "amazonaws.com.cn", DualStackSuffix: "api.amazonwebservices.com.cn"},

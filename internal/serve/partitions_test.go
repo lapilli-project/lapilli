@@ -21,12 +21,15 @@ func TestPartitions(t *testing.T) {
 	if !maps.Equal(snsPartitions, want) {
 		t.Errorf("%v", snsPartitions)
 	}
-	for _, aud := range []string{"amazonaws.com", "amazonaws.eu", "sts.amazonaws.com.cn", "https://sts.eusc-de-east-1.amazonaws.eu/x", "https://STS.cn-north-1.amazonaws.com.cn:443"} {
+	for _, aud := range []string{"sts.amazonaws.com", "https://lb-1.elb.eu-west-1.amazonaws.com", "https://sts.us-east-1.amazonaws.com/", "https://vpce-1.sts.eu-west-1.vpce.amazonaws.com/x", "sts.amazonaws.com.cn", "https://sts.eusc-de-east-1.amazonaws.eu/x", "https://STS.cn-north-1.amazonaws.com.cn:443"} {
 		if got := defaultAudience(aud, "https://token.example.com"); got != "the audience AWS STS takes" {
 			t.Errorf("%s: %q", aud, got)
 		}
 	}
-	for _, aud := range []string{"https://evilamazonaws.eu", "https://amazonaws.eu.example.com"} {
+	// Serve's own URL may be on AWS: what a trust file could say, it can.
+	for _, aud := range []string{"https://evilamazonaws.eu", "https://amazonaws.eu.example.com", "https://sts.amazonaws.eu.example.com",
+		"https://abc123.execute-api.eu-west-1.amazonaws.com/prod", "https://lb-1.elb.eu-west-1.amazonaws.com:8443", "https://lb-1.elb.eu-west-1.amazonaws.com/",
+		"https://lb-1.elb.cn-north-1.amazonaws.com.cn", "https://hosts.eusc-de-east-1.amazonaws.eu"} {
 		if got := defaultAudience(aud, "https://token.example.com"); got != "" {
 			t.Errorf("%s: %q", aud, got)
 		}

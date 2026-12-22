@@ -63,7 +63,8 @@ func (azureAlarms) unit(ctx context.Context, a *Alarms, id string, c Creds) (Ala
 		u.Tags = flatTags(tags, "")
 	}
 	def := Definition(AlarmsAzure, m)
-	return u, a.keep(&u, def)
+	err = a.keep(&u, def)
+	return u, err
 }
 
 func (azureAlarms) fires(ctx context.Context, a *Alarms, id string, doc []byte) (bool, error) {

@@ -55,7 +55,8 @@ func (googleAlarms) unit(ctx context.Context, a *Alarms, id string, c Creds) (Al
 		u.Tags = flatTags(l, "")
 	}
 	def := Definition(AlarmsGoogle, m)
-	return u, a.keep(&u, def)
+	err = a.keep(&u, def)
+	return u, err
 }
 
 func (googleAlarms) fires(ctx context.Context, a *Alarms, id string, _ []byte) (bool, error) {

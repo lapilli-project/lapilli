@@ -53,7 +53,7 @@
   topic by its ARN, and the chart, as SNS notifications already were; China's
   dual-stack hosts (`api.amazonwebservices.com.cn`) too. `lapilli preflight`
   says that what a role there may write isn't known. A backtest job's
-  audience and serve's trust file refuse a host of any partition. An Azure
+  audience and serve's trust file refuse AWS STS's host in any partition. An Azure
   query endpoint in Azure China (`prometheus.monitor.azure.cn`) or Azure
   Government (`prometheus.monitor.azure.us`) is asked a token of that cloud's
   audience, not the public cloud's. These paths are held to the SDKs' values

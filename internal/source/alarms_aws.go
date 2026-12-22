@@ -83,7 +83,8 @@ func (awsAlarms) unit(ctx context.Context, a *Alarms, id string, c Creds) (Alarm
 	for _, t := range tags.Tags {
 		u.Tags[t.Key] = t.Value
 	}
-	return u, a.keep(&u, def)
+	err = a.keep(&u, def)
+	return u, err
 }
 
 func (awsAlarms) fires(context.Context, *Alarms, string, []byte) (bool, error) {
