@@ -687,6 +687,9 @@ Output:
   --slack-webhook-file FILE
                       also post the report to the Slack incoming webhook
                       whose URL is in FILE
+  --chat-format FORMAT
+                      what that webhook takes: slack (default), teams (a
+                      Workflows webhook's Adaptive Card) or google-chat
   --timeout DUR       give up after this long (default 10m)
   --room              say, for the incidents rules caught, how much room the
                       catch had: how long each rule's "for" and how strict
@@ -1441,6 +1444,14 @@ written down; quiet windows kept; comments):
                       and the body, in hex. Read for each post, so it can be
                       rotated
   --notify-slack      also post each, as a line, to --slack-webhook-file
+  --chat-format [NAME=]FORMAT
+                      what the chats take: slack (default), teams or
+                      google-chat. FORMAT alone is for every Slack-style
+                      destination; NAME=FORMAT for one, over that: slack
+                      (--slack-webhook-file), team:TEAM (--team-digest) or a
+                      --report-dest name (repeatable). teams is a Workflows
+                      webhook's Adaptive Card; google-chat a Google Chat
+                      space's webhook. The webhooks that take JSON have none
   --external-url URL  where people reach the UI, such as
                       https://lapilli.example.com; what is told links to it
   --lang en|es|ja|ko  the language of what is posted to Slack (default en)

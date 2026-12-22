@@ -118,6 +118,24 @@ the runs find:
 It speaks English, Spanish, Japanese and Korean (`serve.notify.lang` picks
 what it posts in: `en`, `es`, `ja` or `ko`).
 
+`report.chatFormat` says what a chat other than Slack takes: `teams` (a Teams
+Workflows webhook) or `google-chat`, in place of `slack`, the default. It is
+for the CronJob's report, and in serve mode for every Slack-style webhook;
+`serve.chatFormats` says it for one by name, over that:
+
+```yaml
+report:
+  slackWebhookSecret: {name: lapilli-chat}
+  chatFormat: google-chat
+serve:
+  chatFormats:
+    team:payments: teams   # serve.teamDigests.teams
+    ops-daily: slack       # serve.reports.destinations
+```
+
+These formats are checked against the vendors' documentation and test servers,
+not yet against a real Teams or Google Chat space.
+
 `serve.teamDigests` posts a team its own weekly digest. `serve.teamLabels`
 names the labels whose values the Teams page suggests as teams (`team`,
 `owner` and `squad` when empty). `serve.reports.destinations`

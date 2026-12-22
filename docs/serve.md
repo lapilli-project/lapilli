@@ -928,15 +928,17 @@ the numbers as JSON and the report as `text`, for any chat or script to pass on.
 were: the text says those apart from the firings that caught nothing.
 `text` is the report as written, from rule names and incident titles others
 wrote, so escape it for where it goes; `slack_text` is it as the Slack digest
-posts it, with mentions and links escaped. The other fields that name things
+posts it, with mentions and links escaped, whatever `--chat-format` says. The other fields that name things
 (`noisy_rules`, `spare_rules`, `sources`, `notifications.most_for_nothing`,
-`notifications.by_receiver`) are as written too: escape them as well. Only
-Slack's markup is escaped in what Lapilli posts to a Slack-style webhook
-(`<!channel>`, `<@U…>`, `<URL|text>`): a chat that takes one and reads markup
-of its own, such as Mattermost, Rocket.Chat or Google Chat, may read a
-mention (`@channel`, `@all`, `@here`) or a Markdown link (text in
-brackets, a URL after it in parentheses) in a rule's name or an
-incident's title as one, notifying a channel or linking elsewhere. Post there through something that escapes it for that chat.
+`notifications.by_receiver`) are as written too: escape them as well. What
+is escaped in what Lapilli posts to a Slack-style webhook goes by its chat's
+format ([below](#teams-and-google-chat)); with the default, `slack`, only
+Slack's markup is escaped (`<!channel>`, `<@U…>`, `<URL|text>`): a chat that
+takes it and reads markup of its own, such as Mattermost or Rocket.Chat,
+may read a mention (`@channel`, `@all`, `@here`) or a Markdown link (text in
+brackets, a URL after it in parentheses) in a rule's name or an incident's
+title as one, notifying a channel or linking elsewhere. Post there through
+something that escapes it for that chat.
 Over twelve weeks, the digest also names the rules that are spare. With any
 catch judged only by an impact signal that reads a metric the rule reads too
 ([impact](impact.md#a-signal-that-reads-the-alerts-metric-too)), it says so in
@@ -968,6 +970,38 @@ The text's tables line up only in a fixed-width font in which a wide
 character (Korean, Japanese) is two columns, as a terminal's: a mail or a
 page that pastes them won't line up, so build those from `numbers`. Fields
 that name things are as written, as above.
+
+## Teams and Google Chat
+
+`--chat-format [NAME=]FORMAT` (repeatable) says what a Slack-style
+destination's chat takes: `slack`, the default; `teams`, a Microsoft Teams
+Workflows webhook, sent an Adaptive Card; or `google-chat`, a Google Chat
+space's webhook. `FORMAT` alone is for every Slack-style destination, and
+`NAME=FORMAT` for one, over that, in whatever order: `slack`
+(`--slack-webhook-file`), `team:TEAM` (`--team-digest`) or a `--report-dest`'s
+name. The webhooks that take JSON (`--notify-webhook-file`, `--webhook-dest`)
+have none. In the chart, `report.chatFormat` and `serve.chatFormats`
+(`{team:payments: teams}`). `lapilli verdict --chat-format FORMAT` says it
+for its report.
+
+```sh
+lapilli serve … --slack-webhook-file /run/secrets/chat --chat-format google-chat \
+  --team-digest payments=/run/secrets/payments --chat-format team:payments=teams
+```
+
+In a Teams card, a report and a line are shown as written, with no Markdown
+read, a report in a fixed-width font; a link is a line of its own. In Google
+Chat, a report is in a code block, and a zero-width space follows each `<`
+of a name from outside, so that it mentions no one and links nowhere;
+`*`, `_` and `~` in a name may still show as formatting. A template is the
+chat's markup, as the admin wrote it: Markdown in a Teams card, Google
+Chat's own in Google Chat, with each field's value escaped for it. A post is
+cut, ending `…`, to what the chat takes (27,000 bytes in Teams, 31,000 in
+Google Chat); Google Chat takes about one message a second in a space, and a
+post it refuses is tried again, as any is.
+
+These formats are checked against the vendors' documentation and test
+servers, not yet against a real Teams or Google Chat space.
 
 ## Reports on a schedule
 

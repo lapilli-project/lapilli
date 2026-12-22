@@ -1080,3 +1080,48 @@ func TestChartRooms(t *testing.T) {
 		t.Errorf(`rooms "no": %v\n%s`, err, out)
 	}
 }
+
+// TestChartChatFormat: report.chatFormat is --chat-format in both modes and
+// serve.chatFormats one for each name; a wrong shape is refused.
+func TestChartChatFormat(t *testing.T) {
+	parallel(t)
+	slack := []string{"--set", "report.slackWebhookSecret.name=lapilli-chat"}
+	cron := append([]string{"--set", "prometheus.url=http://prometheus:9090", "--set", "rules.configMaps={rules}", "--set", "incidents.configMap.name=incidents"}, slack...)
+	serve := append(slices.Clone(serveValues), slack...)
+	for _, c := range []struct {
+		args  []string
+		wants []string
+	}{
+		{cron, nil},
+		{serve, nil},
+		{append(slices.Clone(cron), "--set", "report.chatFormat=teams"), []string{`- "--chat-format=teams"`}},
+		{append(slices.Clone(serve), "--set", "report.chatFormat=google-chat", "--set", "serve.chatFormats.team:payments=teams", "--set", "serve.chatFormats.ops=slack"),
+			[]string{`- "--chat-format=google-chat"`, `- "--chat-format=team:payments=teams"`, `- "--chat-format=ops=slack"`}},
+	} {
+		out, err := helmTemplate(t, c.args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", c.args, err, out)
+		}
+		if c.wants == nil && strings.Contains(out, "--chat-format") {
+			t.Errorf("%v: a --chat-format unasked", c.args)
+		}
+		for _, want := range c.wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("%v: no %s", c.args, want)
+			}
+		}
+	}
+	for _, c := range []struct {
+		set, says string
+	}{
+		{"report.chatFormat=mattermost", "report.chatFormat: slack, teams or google-chat"},
+		{"report.chatFormat={teams}", "report.chatFormat: slack, teams or google-chat"},
+		{"serve.chatFormats=teams", "serve.chatFormats is a mapping"},
+		{"serve.chatFormats={teams}", "serve.chatFormats is a mapping"},
+		{"serve.chatFormats.ops=mattermost", "serve.chatFormats: ops: slack, teams or google-chat"},
+	} {
+		if out, err := helmTemplate(t, append(slices.Clone(serve), "--set", c.set)...); err == nil || !strings.Contains(out, c.says) {
+			t.Errorf("%s: %v\n%s", c.set, err, out)
+		}
+	}
+}

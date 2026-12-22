@@ -666,6 +666,9 @@ Output:
   --slack-webhook-file FILE
                       also post the report to the Slack incoming webhook
                       whose URL is in FILE
+  --chat-format FORMAT
+                      what that webhook takes: slack (default), teams (a
+                      Workflows webhook's Adaptive Card) or google-chat
   --timeout DUR       give up after this long (default 10m)
   --room              say, for the incidents rules caught, how much room the
                       catch had: how long each rule's "for" and how strict
@@ -997,9 +1000,11 @@ type verdictFlags struct {
 	// room is --room: how much room each catch had, after near misses.
 	room bool
 	// failRoom is --fail-little-room.
-	failRoom            bool
-	parallel            int
-	push, slackFile     string
+	failRoom        bool
+	parallel        int
+	push, slackFile string
+	// The format --slack-webhook-file's chat takes, "" for Slack's.
+	chatFormat          string
 	work, sleep, shifts string
 
 	// dataSources are the scrape intervals Grafana's data sources say
@@ -1592,6 +1597,14 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 				return nil, fmt.Errorf("--slack-webhook-file: %v", err)
 			}
 			f.slackFile = val
+		case "--chat-format":
+			if err := chatFormat(val, val); err != nil {
+				return nil, err
+			}
+			if f.chatFormat != "" && f.chatFormat != val {
+				return nil, fmt.Errorf("--chat-format %s: given as %s already", val, f.chatFormat)
+			}
+			f.chatFormat = val
 		case "--parallel":
 			f.parallel, err = strconv.Atoi(val)
 			if err != nil || f.parallel < 1 || f.parallel > 64 {
@@ -1898,6 +1911,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--grafana-token-file goes with --grafana or --check-grafana")
 	case validRuler(f) != nil:
 		return nil, validRuler(f)
+	case f.chatFormat != "" && f.slackFile == "":
+		return nil, errors.New("--chat-format says what --slack-webhook-file's chat takes: give it too")
 	case f.json && f.metrics:
 		return nil, errors.New("--json and --metrics don't go together")
 	case f.csv && (f.json || f.metrics || f.markdown):
@@ -2944,7 +2959,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		if err := text(&b); err != nil {
 			return fail(err)
 		}
-		sendTo(func(ctx context.Context) error { return report.Slack(ctx, f.slackFile, b.String()) })
+		sendTo(func(ctx context.Context) error {
+			return report.Chat{File: f.slackFile, Flag: "--slack-webhook-file", Format: f.chatFormat}.Report(ctx, b.String())
+		})
 	}
 	// A partial verdict is still worth printing, but not worth a 0.
 	all, unfinished, dropped := map[string]bool{}, map[string]bool{}, map[string]bool{}

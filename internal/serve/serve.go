@@ -275,6 +275,10 @@ type Config struct {
 	// ReportDests are files holding the Slack-style incoming webhooks the
 	// reports people schedule can go to, by the names they pick them by.
 	ReportDests map[string]string
+	// ChatFormats are the formats (report.Formats) of the Slack-style
+	// destinations, by name: slack, team:NAME or a ReportDests name; one
+	// not in it takes Slack's.
+	ChatFormats map[string]string
 	// WebhookDests are files holding the URLs of webhooks that take what
 	// --config's notify: routes to them, as JSON, as NotifyWebhook takes
 	// it, by the names the routes send by; WebhookDestSecrets, by the same

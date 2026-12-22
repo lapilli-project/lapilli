@@ -706,7 +706,12 @@ default so that nothing goes nowhere. This is that, small.
   Unicode's line separators a space, and Unicode's format characters
   (zero-width ones, bidi overrides and isolates, which `verdict.Clean`
   shows a terminal) left out, so that none hides a word or turns a title
-  round. To a JSON webhook, the template gives the post a `text`, a JSON
+  round. A destination `--chat-format` gives `teams` or `google-chat` takes
+  the template as that chat's markup, each value escaped for it: in Teams,
+  `](` broken by a zero-width space and each backquote a quote; in Google
+  Chat, a zero-width space after each `<` and each backquote a quote
+  (neither chat documents an escape). To a JSON webhook, the template
+  gives the post a `text`, a JSON
   string, beside what it sent before; a receiver that reads it as markup
   escapes it. The digest's and reports' posts are as they were. A
   destination's template is given once: a name given twice under

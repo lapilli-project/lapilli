@@ -73,13 +73,15 @@ func TestSendersHoldTheLedger(t *testing.T) {
 	ways := map[string]string{
 		"send":        "a notice of the outbox: sendDue holds the ledger before each",
 		"postDigest":  "the week's digest: holds the ledger before it posts",
+		"sendRouted":  "a routed notice of the outbox: send alone calls it",
 		"grafanaCall": "a change applied: Move takes the proposal through the writer before it is applied",
 		"ociGet":      "a subscription confirmed, as an incoming request asks: fetching it twice confirms it once",
 		"snsGet":      "a subscription confirmed, as an incoming request asks: fetching it twice confirms it once",
 		"asked":       "a page's view an agent asks for, served in the process: nothing leaves it",
 	}
 	held := map[string]string{"send": "sendDue", "postDigest": "postDigest"} // where Hold comes first
-	senders := map[string]bool{"Slack": true, "SlackMessage": true, "SlackFrom": true, "Webhook": true, "Push": true}
+	// A chat is posted to by what s.chat gives, which alone makes one.
+	senders := map[string]bool{"Webhook": true, "WebhookFrom": true, "Push": true}
 	fs := gotoken.NewFileSet()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -107,6 +109,11 @@ func TestSendersHoldTheLedger(t *testing.T) {
 			}
 			funcs[fd.Name.Name] = fd
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if l, ok := n.(*ast.CompositeLit); ok && fd.Name.Name != "chat" {
+					if sel, ok := l.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Chat" {
+						t.Errorf("%s: a report.Chat made outside chat, which this test doesn't follow", fs.Position(l.Pos()))
+					}
+				}
 				c, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -116,7 +123,7 @@ func TestSendersHoldTheLedger(t *testing.T) {
 					return true
 				}
 				x, ok := sel.X.(*ast.Ident)
-				if ok && (x.Name == "report" && senders[sel.Sel.Name] || x.Name == "http" && strings.HasPrefix(sel.Sel.Name, "NewRequest")) {
+				if ok && (x.Name == "report" && senders[sel.Sel.Name] || x.Name == "s" && sel.Sel.Name == "chat" || x.Name == "http" && strings.HasPrefix(sel.Sel.Name, "NewRequest")) {
 					found = append(found, way{fd.Name.Name, c.Pos(), x.Name + "." + sel.Sel.Name})
 				}
 				return true

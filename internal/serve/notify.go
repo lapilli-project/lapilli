@@ -345,25 +345,27 @@ func (s *Server) send(ctx context.Context, x ledger.Notice) error {
 		// Signed, with NotifyWebhookSecret, at the time of each try.
 		return report.Webhook(ctx, s.cfg.NotifyWebhook, b, body["id"].(string), s.cfg.NotifyWebhookSecret, s.wall())
 	case "slack":
-		text := s.line(n)
-		if link != "" {
-			text += " " + link
-		}
-		return report.SlackMessage(ctx, s.cfg.Slack, text)
+		return s.chat("slack", s.cfg.Slack, "--slack-webhook-file").Line(ctx, s.line(n), link)
 	case teamDest:
 		file, ok := s.cfg.TeamDigests[n.Team]
 		if !ok {
 			return fmt.Errorf("no --team-digest for %q any more", n.Team)
 		}
-		return report.SlackFrom(ctx, file, "--team-digest "+n.Team, n.Text)
+		return s.chat("team:"+n.Team, file, "--team-digest "+n.Team).Report(ctx, n.Text)
 	case reportDest:
 		file, flag, ok := s.destFile(n.To)
 		if !ok {
 			return fmt.Errorf("no destination called %q any more", n.To)
 		}
-		return report.SlackFrom(ctx, file, flag, n.Text)
+		return s.chat(n.To, file, flag).Report(ctx, n.Text)
 	}
 	return fmt.Errorf("nowhere called %q to send to", x.Dest)
+}
+
+// chat is a Slack-style destination by its name (slack, team:NAME or a
+// --report-dest name), in the format --chat-format gives it.
+func (s *Server) chat(name, file, flag string) report.Chat {
+	return report.Chat{File: file, Flag: flag, Format: s.cfg.ChatFormats[name]}
 }
 
 // line is a notice in a sentence, in --lang's language.

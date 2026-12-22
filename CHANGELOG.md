@@ -4,6 +4,16 @@
 
 ### Added
 
+- Teams and Google Chat take what Lapilli posts. `--chat-format
+  [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
+  `report.chatFormat` and `serve.chatFormats`) says what a chat takes:
+  `slack`, the default, `teams` (a Workflows webhook's Adaptive Card) or
+  `google-chat`, each name from outside escaped for it and each post cut to
+  what it takes. A post in Slack's format that Google Chat or Teams refuses
+  says which to give. Checked against the vendors' documentation and test
+  servers, not yet against a real Teams or Google Chat space; `*`, `_` and
+  `~` in a name may still show as formatting in Google Chat
+  ([docs/serve.md](docs/serve.md#teams-and-google-chat)).
 - Names of your own for severity and alert text. `--severity-labels LIST`
   (`verdict`, `serve`, `preflight`; the chart's `severityLabels`) names the
   labels a severity is read from, such as `severity,priority`: the first with

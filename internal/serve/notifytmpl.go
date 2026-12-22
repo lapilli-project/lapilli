@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"lapilli.dev/internal/report"
 )
 
 // A destination's own words (docs/design/notifications.md, "Who is told
@@ -157,6 +159,37 @@ func oneLine(s string) string {
 var slackEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "`", "'")
 
 func slackEscape(s string) string { return slackEscaper.Replace(oneLine(s)) }
+
+// teamsEscape is a value from outside as a Teams card's Markdown takes it,
+// which has no escape documented: on one line; "](" broken by a zero-width
+// space, also across a value's end, so no value makes a link; each
+// backquote a quote.
+func teamsEscape(s string) string {
+	s = strings.NewReplacer("](", "]\u200b(", "`", "'").Replace(oneLine(s))
+	if strings.HasSuffix(s, "]") {
+		s += "\u200b"
+	}
+	return s
+}
+
+// googleEscape is a value from outside as Google Chat's markup takes it,
+// which has no escape documented: on one line; a zero-width space after
+// each <, so no value makes a mention or a link; each backquote a quote.
+var googleEscaper = strings.NewReplacer("<", "<\u200b", "`", "'")
+
+func googleEscape(s string) string { return googleEscaper.Replace(oneLine(s)) }
+
+// chatEscape is how a value from outside is escaped in a template for a
+// chat of a format.
+func chatEscape(format string) func(string) string {
+	switch format {
+	case report.TeamsFormat:
+		return teamsEscape
+	case report.GoogleChatFormat:
+		return googleEscape
+	}
+	return slackEscape
+}
 
 // jsonEscape is a value from outside as a JSON webhook's text takes it: on
 // one line. The text is a JSON string, which encoding/json escapes; a

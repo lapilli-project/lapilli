@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"lapilli.dev/internal/ledger"
-	"lapilli.dev/internal/report"
 	"lapilli.dev/internal/rules"
 )
 
@@ -322,7 +321,7 @@ func TestRunsFailedPathsAnAdminsAlone(t *testing.T) {
 	ctx := context.Background()
 	hook := filepath.Join(t.TempDir(), "private-mount", "slack-hook")
 	s := criteriaServer(t, true, func(c *Config) { c.Slack = hook })
-	err := report.Slack(ctx, s.cfg.Slack, "x")
+	err := s.chat("slack", s.cfg.Slack, "--slack-webhook-file").Report(ctx, "x")
 	if err == nil || !strings.Contains(err.Error(), hook) {
 		t.Fatalf("the digest's error doesn't say the file: %v", err)
 	}
