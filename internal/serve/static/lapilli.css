@@ -2020,7 +2020,7 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
 :root {
   --sand: #f3f2ea; --night: #e0e4e3; --grain: #a59f8d;
   --band-ok: #b9d3f2; --band-warn: #f3d58c; --band-bad: #d2402f; --band-unk: #e6e3da;
-  --slate: #3a3a3b; --shell: #ffffff; --shell-line: #6f6b60;
+  --slate: #2b2b2d; --slate-lit: #6a6b6e; --shell: #ffffff; --shell-dim: #e3e6e2; --cast: 0 1px 2px #00000055, 0 3px 5px -1px #00000033; --cast-up: 0 2px 3px #00000040, 0 7px 9px -2px #00000047; --shell-line: #6f6b60;
   --tip: #232326; --on-tip: #fcfcf8; --flat: #6d6b66; --rim: transparent;
   --edge-ok: #3a6fb5; --edge-warn: #8a5a00; --edge-bad: #a3271b; --edge-unk: #6d6b66;
 }
@@ -2028,7 +2028,7 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
   :root {
     --sand: #2c2c29; --night: #1b1e20; --grain: #7d7a6f;
     --band-ok: #2e5485; --band-warn: #664e1c; --band-bad: #d9503f; --band-unk: #4a4943;
-    --slate: #121214; --shell: #ffffff; --shell-line: #0c0c0e;
+    --slate: #151517; --slate-lit: #4a4a4e; --shell: #ffffff; --shell-dim: #d5d8d6; --cast: 0 2px 4px #00000099; --cast-up: 0 5px 9px #000000b3; --shell-line: #0c0c0e;
     --tip: #efeee9; --on-tip: #212121; --flat: #bdbbb4; --rim: #b8b5aa;
     --edge-ok: #8fbaf0; --edge-warn: #e6b450; --edge-bad: #ffb3a8; --edge-unk: #bdbbb4;
   }
@@ -2273,18 +2273,18 @@ button.hit:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink
    where that has a pebble, on the capsule's shoulder. */
 .cap.missed.crossed::after { content: "✕"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 700 13px/1 var(--sans); }
 button.hit:has(.st) .cap.missed.crossed::after { inset: -9px auto auto -2px; box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--edge-bad); border-radius: 50%; background: var(--band-bad); font-size: 9px; }
-/* Stones: flat discs, all alike but for their size. */
+/* Stones: round, lit from one side, all alike but for their size. */
 .st { position: relative; z-index: 2; box-sizing: border-box; flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.st + .st { margin-left: -3px; }
-.st.s2 { width: 14px; height: 14px; }
-.st.s3 { width: 19px; height: 19px; }
-.st.b { background: var(--slate); box-shadow: 0 0 0 1px var(--rim); }
-.st.w { z-index: 3; background: var(--shell); border: 1.5px solid var(--shell-line); }
+.st + .st { margin-left: -4px; }
+.st.s2 { width: 16px; height: 16px; }
+.st.s3 { width: 24px; height: 24px; }
+.st.b { --edge: 0 0 0 1px var(--rim); background: radial-gradient(circle at 36% 28%, var(--slate-lit), var(--slate) 70%); box-shadow: var(--edge), var(--cast); }
+.st.w { --edge: 0 0 transparent; z-index: 3; background: radial-gradient(circle at 36% 28%, var(--shell) 45%, var(--shell-dim)); box-shadow: var(--cast); border: 1.5px solid var(--shell-line); }
 .st.u { background: var(--flat); }
 .st.e { background: none; border: 1.5px dashed var(--edge-unk); }
 .st + .st.u { z-index: 1; }
 /* On the red of a missed incident a dark stone has a light rim. */
-.cap.missed ~ .st.b, .cap.missed ~ .st.u { box-shadow: 0 0 0 1.5px var(--shell); }
+.cap.missed ~ .st.b, .cap.missed ~ .st.u { --edge: 0 0 0 1.5px var(--shell); box-shadow: 0 0 0 1.5px var(--shell); }
 .cap.missed ~ .st.e { border-color: var(--shell); }
 /* What an hour says, in a bubble over it: no more than its name. */
 .tip { position: absolute; bottom: calc(100% - 2px); left: 50%; z-index: 9; translate: var(--tip-x, -50%); padding: var(--sp-2) var(--sp-3); border-radius: 12px; background: var(--tip); color: var(--on-tip); font-size: var(--fs-s); line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform-origin: 50% 100%; box-shadow: var(--shadow-2); }
@@ -2394,7 +2394,18 @@ details.rest > .scroll { margin-top: var(--sp-1); }
 @media (prefers-reduced-motion: no-preference) {
   .cell > .grain { transition: opacity 180ms var(--ease); }
   .read { transition: opacity 180ms var(--ease), border-color 180ms var(--ease); }
-  .cell .st { transition: opacity 180ms var(--ease); }
+  .cell .st { transition: opacity 180ms var(--ease), translate 160ms var(--ease), box-shadow 160ms var(--ease); }
+  /* An hour's stones rise a little under the pointer or the focus. */
+  button.hit:focus-visible .st, .cell:has(> .hour-pop:popover-open) .st { translate: 0 -2px; }
+  button.hit:focus-visible :is(.b, .w), .cell:has(> .hour-pop:popover-open) :is(.b, .w) { box-shadow: var(--edge), var(--cast-up); }
+  @media (hover: hover) and (pointer: fine) {
+    button.hit:hover .st { translate: 0 -2px; }
+    button.hit:hover :is(.b, .w) { box-shadow: var(--edge), var(--cast-up); }
+  }
+  /* On load they come up where they lie, the first hours first, in .4 s. */
+  @keyframes appear { from { opacity: 0; } }
+  .hrs .st, .hrs .cap { animation: appear 160ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 10ms); }
+  .hrs > .t1 { --i: 1; } .hrs > .t2 { --i: 2; } .hrs > .t3 { --i: 3; } .hrs > .t4 { --i: 4; } .hrs > .t5 { --i: 5; } .hrs > .t6 { --i: 6; } .hrs > .t7 { --i: 7; } .hrs > .t8 { --i: 8; } .hrs > .t9 { --i: 9; } .hrs > .t10 { --i: 10; } .hrs > .t11 { --i: 11; } .hrs > .t12 { --i: 12; } .hrs > .t13 { --i: 13; } .hrs > .t14 { --i: 14; } .hrs > .t15 { --i: 15; } .hrs > .t16 { --i: 16; } .hrs > .t17 { --i: 17; } .hrs > .t18 { --i: 18; } .hrs > .t19 { --i: 19; } .hrs > .t20 { --i: 20; } .hrs > .t21 { --i: 21; } .hrs > .t22 { --i: 22; } .hrs > .t23 { --i: 23; }
   .tip { transition: opacity 120ms var(--ease), visibility 120ms; }
   .cap { transition: opacity 180ms var(--ease); }
 }
@@ -2416,6 +2427,8 @@ details.rest > .scroll { margin-top: var(--sp-1); }
    that an hour is 24 px across. */
 @media (min-width: 960px) and (max-width: 1007.98px) {
   .board-grid { --day: 4.4rem; --sum: 2.35rem; }
+  .st.s2 { width: 14px; height: 14px; }
+  .st.s3 { width: 18px; height: 18px; }
 }
 /* On a narrow screen the board turns, a column a day and an hour a row, 26 px each:
    narrowed instead, an hour would be 13 px wide, under what a target needs
@@ -2444,7 +2457,8 @@ details.rest > .scroll { margin-top: var(--sp-1); }
   .cap.first { border-radius: 99px 99px 0 0; top: 1px; border-top-width: 1.5px; }
   .cap.last { border-radius: 0 0 99px 99px; bottom: 1px; border-bottom-width: 1.5px; }
   .cap.first.last { border-radius: 99px; top: 1px; border-width: 1.5px; }
-  .st.s3 { width: 17px; height: 17px; }
+  .st.s2 { width: 14px; height: 14px; }
+  .st.s3 { width: 20px; height: 20px; }
   .cell .cap.missed.crossed::after { font-size: 11px; }
   button.hit:has(.st) .cap.missed.crossed::after { inset: -3px auto auto -5px; width: 13px; height: 13px; font-size: 8px; }
   .tip { display: none; }

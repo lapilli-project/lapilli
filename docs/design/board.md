@@ -4,7 +4,8 @@ Status: accepted, 2026-12-21. Follows [The web UI and lapilli.dev renewed](ui-re
 and [lapilli serve in fewer words](serve-fewer-words.md), whose tokens and
 page model it keeps. The look was calmed and an hour made to open where it is
 on 2026-12-22: glints, leaning shapes, the fall and an orange dawn read as a
-toy, and a link that left the page read as nothing happening.
+toy, and a link that left the page read as nothing happening. Drawn flat, it
+was dull: the light, the shadow and the sizes were kept.
 
 ## The problem
 
@@ -23,7 +24,9 @@ seven of them, a column an hour, a pebble where alerts fired.
   black, caught nothing; flat grey, not judged. What a quiet window
   excused is in the hour's words, and drawn, as a dashed outline, only
   where the hour has nothing else. Three sizes: 1 firing, 2 or 3, 4 or
-  more. They are flat discs of one shape: size and lightness say it all.
+  more. They are round, of one shape and lit from one side, with a
+  short shadow: 10, 16 and 24 px across, so that the hours that rang most are
+  seen first.
 - **An incident** is one capsule through the hours it was on, its outline
   unbroken from the first hour to the last: blue for one caught, amber for
   one only noisy rules caught, solid red with a ✕ for one missed, drawn
@@ -123,12 +126,13 @@ the board, a rule and a quarter of an hour at a time, and nothing else.
 
 ## Motion
 
-Nothing moves as the page opens: a page read every morning isn't an
-entrance. CSS alone, inside `prefers-reduced-motion: no-preference`.
+Little, and nothing falls, turns or bounces: a page read every morning isn't
+an entrance. CSS alone, inside `prefers-reduced-motion: no-preference`.
 
 | When | What |
 |---|---|
-| the pointer, or focus, on an hour | the hour is shaded, its bubble fades in, its day and hour darken |
+| the page opens | the stones and capsules fade in where they lie, the first hours first, in 0.4 s |
+| the pointer, or focus, on an hour | its stones rise 2 px and their shadow deepens, the ones beside stay; the hour is shaded, its bubble fades in, its day and hour darken |
 | an hour is opened | its pop-up fades in, and the hour keeps a ring while it is open |
 | the pointer on a legend's entry, the pointer or focus on the sentence's link | that kind stays and the rest fades: the sentence points at its evidence |
 

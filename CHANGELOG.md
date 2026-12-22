@@ -87,9 +87,11 @@
 - An hour of the overview's board opens where it is: what fired in it, how
   often, the incidents that were on, and a link to each and to the hour in
   the alert history. It was a link that left the page without a word. A
-  card's stones open their rule's firings of the time they count. The board is calmer: flat stones of one shape, nothing falling or
-  counting up as the page opens, and night a pale grey that turns to day with
-  no orange between ([docs/design/board.md](docs/design/board.md)).
+  card's stones open their rule's firings of the time they count. The board
+  is calmer: stones of one shape, their size telling the busy hours apart,
+  nothing falling or counting up as the page opens, and night a pale grey
+  that turns to day with no orange between
+  ([docs/design/board.md](docs/design/board.md)).
 - lapilli.dev's front page names the board, which says what to fix, and the
   alerts on lapilli itself that the chart ships, in its four languages. The
   Korean and Japanese FAQ no longer say that Grafana's rules on Elasticsearch
