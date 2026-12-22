@@ -1,0 +1,124 @@
+# Lists that are read at a glance, and an incident that says what to change
+
+Status: accepted, 2026-12-22. Changes the rules list, the incidents list and
+an incident's page of [the web UI](ui.md), after
+[what to fix first](fix-first.md).
+
+## The problem
+
+The rules list has eight columns of numbers of one weight, a sparkline 72 px
+wide, a badge a row that says the same word eleven times, and a header 369 px
+down. The incidents list starts at 477 px and says when an alert came in
+words alone. An incident's page says why it was missed three times, in three
+places, and has two filled buttons.
+
+## The panel
+
+One look for a list: a `.panel` (card, `--line` edge, 14 px corners,
+`--shadow-1`) holding a `<table>` with fixed columns, rows about 60 px, a
+quiet header, a line between rows. The row's name is ink, semibold, not
+underlined until hovered or focused; what else is known of it is a small dim
+line under it. The row's background answers the pointer. The name is the
+row's link; the chevron at the end is a sign, hidden from a screen reader.
+
+**It stays a table at every width** (ui.md, WebKit bug 257458): no `display`
+but a table's on table, row or cell. On a phone (760 px and under) the
+columns that don't fit are left out with `display: none`, and what they
+showed is in the name's cell, in elements shown only there. The bars are not
+sent twice: the phone's `<svg>` is a `<use>` of the cell's.
+
+Bars grow once on load, transforms only, none with reduced motion.
+
+## The rules list
+
+- **The heading is the finding**: "11 of 32 rules are noisy", the count in
+  its kind's colour. The page's `<title>` and breadcrumb stay "Rules". It is
+  of the team's rules in the period, whatever the filters pick. With no
+  record: that precision isn't known, in the unknown kind. With none noisy
+  and every rule that fired judged: "No rule is noisy", ok. With none noisy
+  and some not judged, it says how many weren't, and isn't ok.
+- **Groups.** In the default order the rows are in a section for each state,
+  each with an `h2` (sign, name, how many in the list, a few words on what it
+  means) and a panel: noisy, not judged, nothing caught, ok, spare, didn't
+  fire. The order is state, then noisiest first, and is made before the list
+  is cut into pages. With a column's order chosen it is one panel, and the
+  state is said in the line under the name.
+- **Columns**: pick, Rule, 12 weeks, Fired, Precision, What to do next.
+  `cols=all` ("More columns", a link that keeps the filters, order and page)
+  adds the rest as they are today. The headers still sort.
+- **Under the name**: the team, how many weeks noisy, then what the other
+  badges say, in words with their sign: still firing, differs, not
+  backtested, recorded, disposition, proposed, to check, expectation broken.
+  Severity too. The notes and labels stay in the row's `<details>`.
+- **12 weeks**: 12 bars, 212 by 36. The weeks of the period are in full
+  colour (what caught nothing: the warn mark in the noisy group, the stone
+  grey in others), those before are pale; what caught something is blue, at
+  the foot. **Each rule has its own scale**, the most of 10 and its busiest
+  week, since on one scale a rule that fires twice a week is a line of
+  nothing; How it works says so, and Fired is what rules are compared by.
+- **Precision**: the number and a gauge. Not known is "–" and no gauge.
+- **What to do next**: only what is worked out: the `for` or
+  `keep_firing_for` suggested with its firings before and after, linking to
+  the rule's proposal form; or its proposal waiting, linking to that. Else
+  empty: no line of advice that would be the same for every rule.
+- The sum is a line under the list. Picking and the bulk bar are as today:
+  one form around all groups.
+
+## The incidents list
+
+- The heading: "1 of 4 incidents was missed", in bad; none missed and all
+  judged, ok; caught only by noisy rules, warn; some not judged, said.
+- Missed first, then caught only by noisy rules, then the rest, each the
+  latest first. Only the default order; the period and filters are as now.
+- Columns: state (a square with the sign, its word for a screen reader), the
+  incident (title; under it id, start, how long), **when an alert came** (the
+  incident a shaded span, the first alert's bar from when it fired to when it
+  resolved), first alert ("3m after it started", the rule under it; or
+  "Missed", with the change that would have caught it).
+- Each row's own scale: its start at 25% and its end at 90% of the cell, an
+  alert further before than that drawn from the edge. An incident with no
+  end written down has no right edge. The words say the times.
+- A missed one with a near miss has a dashed bar for as long as the
+  condition really held (`From`, `Held`), never to the incident's end.
+- The ends of the first alerts are read in one query for the page, not one a
+  row. No schema change. An end not known is drawn to the edge, and says so.
+
+## An incident's page
+
+1. The heading, its state, when, how long, labels.
+2. **One card**, the overview's fix card:
+   - missed, with a near miss: "Why it was missed, and what to change". The
+     change; why nothing fired; when it would have fired; the week's firings
+     before and after (`NearMiss.Before`, `After`), as stones, and how many
+     of the after caught nothing; the one filled button "Propose it", and
+     "Make a task" as text; the line to change in a `<details>`. With
+     `After` nil: "how many more firings it would bring isn't known", in the
+     unknown kind. By its value: the same with the threshold, and the
+     button that goes to the rule's form. More near misses are in a
+     `<details>`;
+   - missed, no near miss: that no rule came near, the rules about it that
+     didn't fire, and "Propose a rule that catches it";
+   - caught: "Caught", how soon, by which rule; that nothing needs changing,
+     unless it was caught barely, which is a warning with what little room
+     there was; every catch in a `<details>`;
+   - caught only by noisy rules: warn, linking to the rule;
+   - not judged, before what was backtested, covered, dismissed: what is said
+     today, in the unknown kind.
+   A reader who may not act sees the button off and why, as today.
+3. **When the rules fired**: a panel, one unbroken shaded span through all
+   rows, a bar a firing, "3m after" over the first of one that caught it. A
+   rule noisy that week is paler and says so under its name. A near miss is
+   dashed for as long as the condition held.
+4. **More**: a panel of closed `<details>`: backtest with the rules now (open
+   when it has an answer), tasks (how many), comments (how many), impact
+   signal, change it. "Was it real?" is a decision, and stays in view above.
+
+Every fragment linked today (`#backtest`, `#timeline`, `#signal`, a
+comment's) still lands on what it named, in view.
+
+## The firings of an hour
+
+The hour's page, where a stone of the overview's board goes, draws its bars
+by the hour as wide as the page: one hour is one block a screen high. The
+chart keeps its height whatever the width, a bar is 48 px wide at most, and
+a span with one bar draws no chart: the count says it.
