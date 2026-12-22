@@ -184,7 +184,13 @@
   own: its own `for` with each number, and its own numbers with each `for`,
   at most 9 numbers and 9 `for`s (17 replays), each a question to the history
   of its own; `--sweep-grid` tries every number with every `for`, up to 81
-  (`--sweep-changed` adds the number and the `for` before the change).
+  (`--sweep-changed` adds the number and the `for` before the change). Its
+  `keep_firing_for`s are tried beside them, one replay each for a Grafana
+  rule (6 more) that the counts above don't have, and one more question to
+  the history for another; `--sweep-changed` tries them for a rule whose
+  `keep_firing_for` alone changed, not for one that moved its number or `for`.
+  A change to its `keep_firing_for` together with its number or `for` isn't
+  swept.
 - A Grafana condition with several numbers has each moved alone, the others
   held: they are never moved together, and only 4 are moved (41 replays, or
   297 with `--sweep-grid`, at most; through serve's rule page and MCP's

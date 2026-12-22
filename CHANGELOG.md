@@ -18,6 +18,19 @@
   MCP (`keep_suggestion`) and the API (`keep_firing_for_suggestions`)
   ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), steps 1 and
   2).
+- `lapilli verdict --sweep RULE` also tries the rule, its number and `for` as
+  they are, with each `keep_firing_for` (its own, and 5m, 10m, 15m, 30m and 1h
+  where they are at least one evaluation), in a table of its own under the
+  grid's, KEEP_FIRING_FOR first; `--json` has them as `keep_firing_for`, and
+  `keep_firing_for_why_not` says why a rule has none (its source has none to
+  set) or that time ran out. The grid, its front and its rows are as they
+  were. `lapilli serve`'s sweep, on a rule's page and over MCP, shows the
+  same. `--compare --sweep-changed` now sweeps a rule whose `keep_firing_for`
+  alone changed, by its keeps, the one before the change marked, in the
+  comment and in the report's sweeps; it counts in the summary's `sweeps`. A
+  change to `keep_firing_for` together with the number or `for` is still not
+  swept ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), step
+  3).
 
 ### Changed
 

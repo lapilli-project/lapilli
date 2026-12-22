@@ -257,10 +257,12 @@ A row better than the change on the days chosen on that holds on the last 7: > 0
   on both sides, the same but its value), or the same condition with another
   `for`, or both. Not a rule whose expression changes otherwise, one added
   or taken away, or one that differs in anything else that changes how it fires or
-  what its alerts carry (`keep_firing_for`, labels, its group's interval,
-  query offset, limit or placement): there is nothing around it to sweep,
-  and the rule before, replayed with the rule after's settings, would be a
-  rule that never was. A rule whose number changed
+  what its alerts carry (labels, its group's interval, query offset, limit or
+  placement), or whose `keep_firing_for` changed together with its number or
+  `for`: there is nothing around it to sweep, and the rule before, replayed
+  with the rule after's settings, would be a rule that never was. A rule
+  whose `keep_firing_for` alone differs is swept too, by its keeps alone (see
+  below). A rule whose number changed
   but can't be swept (values that can't be read, a Prometheus or Loki
   condition with two numbers) isn't one either; a Grafana rule's numbers,
   alone or with its `for`, are, swept as a cross of its own `for` with each
@@ -277,6 +279,16 @@ A row better than the change on the days chosen on that holds on the last 7: > 0
   number and the `for` the rule had before are added to the grid, so the
   rule before is a row (`← before the change`, `before` in the JSON)
   beside the change (`← the change`, `now`), always among the rows shown.
+- **A change to `keep_firing_for` alone.** Its number and `for` didn't move,
+  so there is no grid around them: the rule after is replayed with its own
+  `keep_firing_for` and each of 5m, 10m, 15m, 30m and 1h that is at least one
+  evaluation, and the one it had before, in a table whose first column is
+  KEEP_FIRING_FOR (`← the change`, `← before the change`), with the same
+  columns and the same line under it (`keep_firing_for 30m`). One more
+  question to the history for a Prometheus rule. It is counted in `swept`,
+  and in `better` when a keep does better than the change and holds, as a
+  row of a grid is. The sweep of a rule that moved its number or `for` leaves
+  its keeps out. In the JSON the sweep has `keep_firing_for` and no `rows`.
 - **What it says.** A table for each rule, the rows on the sweep's front, and
   one line: a row better than the change on the days chosen on that holds on
   the last 7 (`> 0.84 for 5m`; the rule before may be one, said so). A row the line names

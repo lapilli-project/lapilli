@@ -118,7 +118,9 @@ the rule's team's editors, with "Propose this" on the rows that differ from the
 rule as it is ([serve.md](serve.md#rules-and-proposals)); an agent asks it with
 MCP's `sweep` ([mcp.md](mcp.md)).
 
-For a pull request that moves a number or a `for`, add `--sweep-changed` to the
+`--sweep` also tries the rule with each `keep_firing_for`, in a table of
+its own after the numbers and `for`s. For a pull request that moves a number,
+a `for` or a `keep_firing_for` alone, add `--sweep-changed` to the
 comparison (`SWEEP=true` in the recipes, the action's `sweep`, `sweep` in a
 request to `lapilli serve`): for each rule the change tunes, the same table
 around the change, with the rule before and the change marked, in the comment

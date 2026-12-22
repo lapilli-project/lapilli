@@ -468,6 +468,10 @@ func (r Rule) KeepSettable() bool {
 	return r.KeepFiringFor < never
 }
 
+// KeepByHand says the rule is resolved by hand: it has a keep_firing_for of
+// never, or no time after which it resolves.
+func (r Rule) KeepByHand() bool { return r.KeepFiringFor >= never }
+
 // AlertName is the name the rule's alerts carry, alertname: its name as
 // written, before any to tell it apart.
 func (r Rule) AlertName() string {

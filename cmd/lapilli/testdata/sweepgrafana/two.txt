@@ -16,4 +16,13 @@ $B > 0.81  5m    7        2      0          5 of 5  +5m    2              1 of 1
 –          none  3        0      0          3 of 5  +0s    1              1 of 1  same
 –          5m    3        0      0          3 of 5  +5m    1              1 of 1  same    ← the rule as it is
 
+With each keep_firing_for, its number and "for" as they are:
+KEEP_FIRING_FOR  firings  black  no record  caught  delay  last 7: black  caught  vs now
+0s               3        0      0          3 of 5  +5m    1              1 of 1  same    ← the rule as it is
+5m               3        0      0          3 of 5  +5m    1              1 of 1  same
+10m              3        0      0          3 of 5  +5m    1              1 of 1  same
+15m              3        0      0          3 of 5  +5m    1              1 of 1  same
+30m              3        0      0          3 of 5  +5m    1              1 of 1  same
+1h               3        0      0          3 of 5  +5m    1              1 of 1  same
+
 It picks nothing. A row better on the days before that holds on the last 7 is one to try in a pull request, backtested with --compare.

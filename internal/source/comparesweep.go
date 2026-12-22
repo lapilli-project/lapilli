@@ -13,9 +13,10 @@ import (
 
 // CompareSweeps sweeps the rules a change tunes (--compare
 // --sweep-changed): of the rules that differ, those that move their number,
-// their "for" or both and nothing else of their condition
-// (verdict.Tunings), each swept as lapilli verdict --sweep sweeps a rule
-// (replay.SweepRule), the rule after the change judged against the
+// their "for" or both and nothing else of their condition, and those that
+// move their keep_firing_for alone (verdict.Tunings), each swept as lapilli
+// verdict --sweep sweeps a rule (replay.SweepRule; a keep_firing_for alone by
+// its keeps alone), the rule after the change judged against the
 // incidents the comparison was judged by, with the number and "for" it had
 // before added so that the rule before is a row. It sets the comparison's
 // Sweeps (verdict.Comparison.SetSweeps). gone and came are the rules that
@@ -57,7 +58,13 @@ func CompareSweeps(ctx context.Context, h replay.History, gone, came []rules.Rul
 	var reps []*verdict.SweepReport
 	for _, t := range tuned {
 		before := t.Before
-		in := verdict.SweepInput{Rule: t.Rule, Incidents: incs, Options: o, Before: &before, BeforeNumbers: t.BeforeNumbers, MaxPairs: per, Grid: grid}
+		in := verdict.SweepInput{Rule: t.Rule, Incidents: incs, Options: o, Before: &before, BeforeNumbers: t.BeforeNumbers, MaxPairs: per, Grid: grid, NoKeep: true}
+		if t.Keep {
+			// Only its keep_firing_for moved: swept by its keeps alone,
+			// the keep before the change among them.
+			keep := t.BeforeKeep
+			in = verdict.SweepInput{Rule: t.Rule, Incidents: incs, Options: o, KeepOnly: true, BeforeKeep: &keep}
+		}
 		rep, err := replay.SweepRule(ctx, h, in, step)
 		if err != nil {
 			c.SetSweeps(reps, more+len(tuned)-len(reps), true)

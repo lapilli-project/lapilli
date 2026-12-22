@@ -63,7 +63,6 @@ func TestTuningKinds(t *testing.T) {
 	broken.Unsupported = "can't"
 	for name, c := range map[string]struct{ gone, came []rules.Rule }{
 		"labels":       {[]rules.Rule{base}, []rules.Rule{labelled}},
-		"keep firing":  {[]rules.Rule{base}, []rules.Rule{kept}},
 		"added":        {nil, []rules.Rule{promRule("R", "load > 0.95", ten)}},
 		"taken away":   {[]rules.Rule{base}, nil},
 		"renamed":      {[]rules.Rule{base}, []rules.Rule{promRule("Other", "load > 0.95", ten)}},

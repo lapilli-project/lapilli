@@ -34,6 +34,14 @@ type Tuning struct {
 	// BeforeNumbers is each of a condition's several numbers before the
 	// change; nil for a condition with one.
 	BeforeNumbers []float64
+	// Keep says only the rule's keep_firing_for differs: its number and
+	// "for" are the same on both sides, and BeforeKeep is the keep it had.
+	// It is swept by its keeps alone (SweepInput.KeepOnly), no grid around
+	// its number and "for", which didn't move. A rule whose keep changed
+	// together with its number or "for" isn't a tuning: the rule before,
+	// replayed with the keep after, would not be the rule that was.
+	Keep       bool
+	BeforeKeep time.Duration
 }
 
 // Tunings are the rules a change tunes, of the rules that differ: the same
@@ -42,8 +50,10 @@ type Tuning struct {
 // by name, as many as SweepsMost, and how many more there were. Not a rule
 // whose expression changes otherwise, one added or taken away, one whose
 // number changed but can't be swept (more than one number, or values that
-// can't be read), or one whose labels, annotations or keep_firing_for alone differ:
-// there is nothing around it to sweep.
+// can't be read), one whose keep_firing_for changed together with its number
+// or "for", or one whose labels or annotations alone differ: there is
+// nothing around it to sweep. A rule whose keep_firing_for alone differs is
+// a tuning of its own kind (Tuning.Keep).
 func Tunings(gone, came []rules.Rule) (tuned []Tuning, more int) {
 	before := map[string]rules.Rule{}
 	for _, r := range gone {
@@ -73,6 +83,9 @@ func Tunings(gone, came []rules.Rule) (tuned []Tuning, more int) {
 // tuning says whether a is b with another number, another "for", or both,
 // and nothing about its condition changed.
 func tuning(b, a rules.Rule) (Tuning, bool) {
+	if b.KeepFiringFor != a.KeepFiringFor {
+		return keepTuning(b, a)
+	}
 	if !sameButTuned(b, a) {
 		return Tuning{}, false
 	}
@@ -138,6 +151,29 @@ func tuning(b, a rules.Rule) (Tuning, bool) {
 		return Tuning{}, false
 	}
 	return Tuning{Rule: a, Before: SweepPair{Number: bb.Value, For: b.For}}, true
+}
+
+// keepTuning says whether a is b with another keep_firing_for and nothing
+// else that decides when it fires or what its alerts carry: its number, its
+// "for" and the rest of its condition are the same. Both must be a rule whose
+// source sets one.
+func keepTuning(b, a rules.Rule) (Tuning, bool) {
+	if !a.KeepSettable() || !b.KeepSettable() || a.For != b.For {
+		return Tuning{}, false
+	}
+	x, y := b, a
+	x.KeepFiringFor, y.KeepFiringFor = 0, 0
+	if !sameButTuned(x, y) {
+		return Tuning{}, false
+	}
+	if a.Graph != nil || b.Graph != nil {
+		if a.Graph == nil || b.Graph == nil || !rules.SameGraph(a.Graph, b.Graph) {
+			return Tuning{}, false
+		}
+	} else if a.Expr != b.Expr {
+		return Tuning{}, false
+	}
+	return Tuning{Rule: a, Before: SweepPair{For: b.For}, Keep: true, BeforeKeep: b.KeepFiringFor}, true
 }
 
 // tuningSeveral is tuning of a Grafana rule whose condition has several
@@ -209,18 +245,25 @@ type SweepTally struct {
 // change (the row marked as it is) on the days chosen on, and hold on the
 // last 7 days; with a period under 14 days, those better on the days there
 // are. The rule before may be one. Best first, as Front orders them.
-func (r *SweepReport) Better() []SweepRow {
+func (r *SweepReport) Better() []SweepRow { return r.better(r.Rows) }
+
+// KeepBetter is Better of the keep_firing_for rows: those that do better
+// than the rule's own keep, as the grid's rows are compared with the rule as
+// it is, and hold.
+func (r *SweepReport) KeepBetter() []SweepRow { return r.better(r.Keeps) }
+
+func (r *SweepReport) better(rows []SweepRow) []SweepRow {
 	var now *SweepRow
-	for i := range r.Rows {
-		if r.Rows[i].Now {
-			now = &r.Rows[i]
+	for i := range rows {
+		if rows[i].Now {
+			now = &rows[i]
 		}
 	}
 	if now == nil {
 		return nil
 	}
 	var out []SweepRow
-	for _, row := range r.Rows {
+	for _, row := range rows {
 		if row.Now || !row.Chosen.beats(now.Chosen) {
 			continue
 		}
@@ -263,7 +306,7 @@ func (c *Comparison) SetSweeps(reps []*SweepReport, more int, cut bool) {
 	t := &SweepTally{Swept: len(reps), More: more, Cut: cut}
 	for _, r := range reps {
 		c.Sweeps = append(c.Sweeps, *r)
-		if len(r.Better()) > 0 {
+		if len(r.Better()) > 0 || len(r.KeepBetter()) > 0 {
 			t.Better++
 		}
 	}
@@ -277,10 +320,28 @@ func (c *Comparison) SetSweeps(reps []*SweepReport, more int, cut bool) {
 // hold, or that none does; and what is too few to go by, and what was left
 // out.
 func (r *SweepReport) sweepLine(say func(string) string, showAbout bool) string {
-	better := r.Better()
+	if len(r.Rows) == 0 && len(r.Keeps) > 0 {
+		return r.keepLine(say, showAbout)
+	}
+	return r.lineOf(r.Better(), r.Rows, say, showAbout, r.Row)
+}
+
+// KeepRow says a row of the keep_firing_fors as the line of a table names it:
+// "keep_firing_for 30m".
+func (r *SweepReport) KeepRow(row SweepRow) string {
+	return "keep_firing_for " + Duration(row.Keep)
+}
+
+// keepLine is sweepLine of a rule swept by its keep_firing_for alone.
+func (r *SweepReport) keepLine(say func(string) string, showAbout bool) string {
+	return r.lineOf(r.KeepBetter(), r.Keeps, say, showAbout, r.KeepRow)
+}
+
+// lineOf is sweepLine of the rows, those of them better named by name.
+func (r *SweepReport) lineOf(better, rows []SweepRow, say func(string) string, showAbout bool, name func(SweepRow) string) string {
 	about := 0
-	if len(r.Rows) > 0 {
-		about = r.Rows[0].Chosen.About
+	if len(rows) > 0 {
+		about = rows[0].Chosen.About
 	}
 	var s string
 	switch {
@@ -291,7 +352,7 @@ func (r *SweepReport) sweepLine(say func(string) string, showAbout bool) string 
 	default:
 		var names []string
 		for _, row := range better[:min(len(better), 3)] {
-			n := say(r.Row(row))
+			n := say(name(row))
 			if row.Before {
 				n += " (the rule before)"
 			}
@@ -353,6 +414,16 @@ func sweepsText(w io.Writer, c *Comparison, loc *time.Location) error {
 		} else {
 			fmt.Fprintf(w, "Rows are chosen on the days before %s; the last 7 days are kept apart, to see whether they hold.\n", r.CheckFrom.In(loc).Format(stamp))
 		}
+		if len(r.Rows) == 0 && len(r.Keeps) > 0 {
+			// Only its keep_firing_for moved: no grid around its number
+			// and "for".
+			if err := r.writeKeeps(w, english, "the change", "before the change", r.betterMark(), "vs the change"); err != nil {
+				return err
+			}
+			fmt.Fprintln(w, r.keepLine(Clean, true))
+			fmt.Fprintln(w)
+			continue
+		}
 		if len(r.Numbers) > 0 {
 			r.writeNumbers(w)
 		} else {
@@ -379,6 +450,41 @@ func sweepsText(w io.Writer, c *Comparison, loc *time.Location) error {
 	return err
 }
 
+// keepMarkdown is the part of the comment for a rule only its
+// keep_firing_for moved: the table of keeps, as a grid's rows are written,
+// the keep as it is after the change and the keep before it marked.
+func (r *SweepReport) keepMarkdown(c *Comparison) mdPart {
+	head := "<details><summary>" + fmt.Sprintf("Around a changed rule (%s)", plural(len(r.Keeps), "row", "rows")) + "</summary>\n\n" +
+		"Around " + md(r.Rule, 200, true) + "'s change\n\n" +
+		"With each keep_firing_for, its number and \"for\" as they are:\n\n"
+	header := []string{"KEEP_FIRING_FOR", "Firings", "Black", "No record", "Caught", "Delay"}
+	if !r.CheckFrom.IsZero() {
+		header = append(header, "Last 7: black", "Caught", "Vs the change")
+	}
+	header = append(header, "")
+	sep := make([]string, len(header))
+	for j := range sep {
+		sep[j] = "---"
+	}
+	head += mdRow(header) + mdRow(sep)
+	part := mdPart{head: head, noun: "rows of sweeps"}
+	for _, row := range r.Keeps {
+		mark := ""
+		if r.isKeepBetter(row) {
+			mark = r.betterMark()
+		}
+		cells := r.keepCells(row, "the change", "before the change", mark)
+		if c.SweepNoAbout {
+			for k, cell := range cells {
+				cells[k] = ofAbout.ReplaceAllString(cell, "$1")
+			}
+		}
+		part.rows = append(part.rows, mdRow(cells))
+	}
+	part.foot = "\n" + r.keepLine(func(s string) string { return md(s, 100, false) }, !c.SweepNoAbout) + "\n\n</details>\n\n"
+	return part
+}
+
 // ofAbout is a count of incidents caught, of those about the rule: "N of M".
 var ofAbout = regexp.MustCompile(`^([0-9]+) of [0-9]+$`)
 
@@ -391,6 +497,10 @@ func sweepsMarkdown(c *Comparison) []mdPart {
 	var parts []mdPart
 	for i := range c.Sweeps {
 		r := &c.Sweeps[i]
+		if len(r.Rows) == 0 && len(r.Keeps) > 0 {
+			parts = append(parts, r.keepMarkdown(c))
+			continue
+		}
 		head := "<details><summary>" + fmt.Sprintf("Around a changed rule (%s)", plural(len(r.Rows), "row", "rows")) + "</summary>\n\n" +
 			"Around " + md(r.Rule, 200, true) + "'s change\n\n"
 		if note := r.gridNote(); note != "" {

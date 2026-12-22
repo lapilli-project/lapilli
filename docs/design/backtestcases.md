@@ -118,6 +118,16 @@ both at once, over the period, and to know whether what looks best holds.
   `--slack-webhook-file`; `lapilli serve` doesn't take it.
 - The `for`s: the rule's own, and of 0, 1m, 2m, 5m, 10m, 15m, 30m and 1h
   those a whole number of the rule's evaluations (`replay.Every`).
+- The `keep_firing_for`s: beside the grid, the rule with its own number and
+  `for` and its own `keep_firing_for`, each of `verdict.KeepSteps` that is at
+  least one evaluation and not its own, and, in `--sweep-changed`, the one
+  it had before (`replay.WithKeepFiringFor`: one more question for a
+  Prometheus rule, a replay each for a Grafana rule). Judged as the grid's
+  pairs are, by the same `SweepPart`s, into `SweepReport.Keeps`; the grid's
+  rows, front and counts don't depend on them (`SweepJudge.AddKeep` counts
+  them apart). Not for a rule that isn't `KeepSettable`, nor with
+  `NoKeep` (a comparison's sweep of a rule that moved its number or `for`).
+  [keepfiringfor.md](keepfiringfor.md).
 - The numbers: of a rule with one number its condition compares a value
   with whose values can be read (`rules.Bound`, `Values`, not `Unless`),
   that is a Prometheus or Loki rule (not Grafana's), and whose number
@@ -234,8 +244,10 @@ beside the change.
   both sides, the same but its value), or the same condition with another
   `for`, or both. Not a rule whose expression changes otherwise, one added
   or taken away, or one that differs in anything else that changes how it fires or
-  what its alerts carry (`keep_firing_for`, labels, its group's interval,
-  query offset, limit or placement): there is nothing around it to sweep,
+  what its alerts carry (labels, its group's interval, query offset, limit or
+  placement), or whose `keep_firing_for` changed together with its number or
+  `for` (one that changed alone is swept by its keeps,
+  [keepfiringfor.md](keepfiringfor.md)): there is nothing around it to sweep,
   and the rule before, replayed with the rule after's settings, would be a
   rule that never was. A rule whose number
   changed but whose number can't be swept (a Grafana rule, values that

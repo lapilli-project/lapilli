@@ -14,7 +14,9 @@ import (
 
 func sweepIn(r rules.Rule, before *verdict.SweepPair, most int) verdict.SweepInput {
 	o := verdict.Options{From: t0, To: t0.Add(2 * time.Hour)}
-	return verdict.SweepInput{Rule: r, Before: before, MaxPairs: most, Options: o}
+	// The keep_firing_fors are asked for apart (TestSweepKeeps): these count
+	// the history the grid asks for.
+	return verdict.SweepInput{Rule: r, Before: before, MaxPairs: most, Options: o, NoKeep: true}
 }
 
 // The number and the "for" a rule had before a change are tried too, so the

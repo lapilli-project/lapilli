@@ -159,7 +159,11 @@ func TestSweepRuleLikeTheCLI(t *testing.T) {
 	if err := replay.Sweep(ctx, s.h, r, &b, numbers, fors, from, to, s.cfg.Step, func(k replay.SweepKey, fs []firing.Firing) { judge.Add(k.Number, k.For, fs) }); err != nil {
 		t.Fatal(err)
 	}
-	if want := judge.Report(); !reflect.DeepEqual(rep, want) {
+	// Its keep_firing_fors are tried beside the grid, and the grid is what it is
+	// without them (TestSweepKeepsInServe).
+	grid := *rep
+	grid.Keeps, grid.KeepWhyNot = nil, ""
+	if want := judge.Report(); !reflect.DeepEqual(&grid, want) {
 		t.Errorf("the sweep isn't what verdict says of the same firings:\n got %+v\nwant %+v", rep, want)
 	}
 	// What it says: the rule as it is, firing as often as the rule did,
@@ -178,6 +182,30 @@ func TestSweepRuleLikeTheCLI(t *testing.T) {
 	}
 	if cur.Checked == nil || cur.CheckedVsNow != "same" {
 		t.Errorf("the last 7 days: %+v %q", cur.Checked, cur.CheckedVsNow)
+	}
+}
+
+// The sweep of a rule in effect has its keep_firing_fors too, beside the
+// rows and in no way changing them (TestSweepRuleLikeTheCLI): the rule with
+// its own number and "for" and each keep, its own marked now; a rule whose
+// source has none to set has none and says why.
+func TestSweepKeepsInServe(t *testing.T) {
+	parallel(t)
+	s := sweepServer(t, nil)
+	rep, r, err := s.sweepRule(context.Background(), "Errors", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Keeps) != 6 || rep.KeepWhyNot != "" {
+		t.Fatalf("keeps: %+v, why %q", rep.Keeps, rep.KeepWhyNot)
+	}
+	now := sweepRowAt(t, rep, 5, 2*time.Minute)
+	if !rep.Keeps[0].Now || !reflect.DeepEqual(rep.Keeps[0].Chosen, now.Chosen) {
+		t.Errorf("the rule's own keep: %+v, the row of the rule as it is: %+v", rep.Keeps[0], now)
+	}
+	v := sweepViewOf(rep, r)
+	if len(v.Keeps) != 6 || !v.Keeps[0].Now || v.Keeps[0].Keep != "0s" || v.Keeps[5].Keep != "1h" {
+		t.Errorf("the page's keeps: %+v", v.Keeps)
 	}
 }
 
@@ -280,7 +308,8 @@ func TestSweepTabAndAnswer(t *testing.T) {
 	if code != 200 || hd.Get("Cache-Control") != "no-store" {
 		t.Fatalf("sweeping: %d %v %.300s", code, hd, body)
 	}
-	for _, want := range []string{"What each would have done", "Numbers tried: &gt; 5 as it is", "the rule as it is", "Fewer than 5 incidents are about this rule", "Last 7 days: black stones", "It picks nothing"} {
+	for _, want := range []string{"What each would have done", "Numbers tried: &gt; 5 as it is", "the rule as it is", "Fewer than 5 incidents are about this rule", "Last 7 days: black stones", "It picks nothing",
+		"With each keep_firing_for, its number and &#34;for&#34; as they are:", "KEEP_FIRING_FOR", "<td>5m</td>", "<td>1h</td>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the answer lacks %q", want)
 		}
@@ -412,6 +441,9 @@ func TestSweepInEachLanguage(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), `<html lang="`+n.Code+`">`) || !strings.Contains(w.Body.String(), `id="sweep-rows"`) {
 			t.Errorf("%s: %d", n.Code, w.Code)
 		}
+		if n.Code == "ko" && !strings.Contains(w.Body.String(), "각 keep_firing_for에서 임계값과 &#34;for&#34;는 지금 그대로예요:") {
+			t.Errorf("ko: no keep_firing_for table in %s", w.Body.String())
+		}
 	}
 	missing.Lock()
 	for k := range missing.m {
@@ -458,6 +490,11 @@ func TestSweepMCP(t *testing.T) {
 	}
 	if out.Rule != "Errors" || !out.NumberSwept || len(out.Rows) != len(want.Rows) || len(out.Rows) < 10 {
 		t.Errorf("sweep: %d rows, want %d: %+v", len(out.Rows), len(want.Rows), out)
+	}
+	// Its keep_firing_fors are in the answer, beside the rows: the rule's own
+	// marked now, shortest first.
+	if len(out.Keeps) != 6 || !out.Keeps[0].Now || out.Keeps[5].Keep != time.Hour || out.Keeps[1].Keep != 5*time.Minute || out.Keeps[0].OnFront {
+		t.Errorf("sweep's keep_firing_for: %+v", out.Keeps)
 	}
 	if failed, text := call(t, edit, "sweep", map[string]any{"rule": "Nope"}, &out); !failed || !strings.Contains(text, `no rule in effect is called "Nope"`) {
 		t.Errorf("an unknown rule: %s", text)

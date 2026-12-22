@@ -449,7 +449,10 @@ rule's as a cross of its own `for` with each number and its own numbers with
 each `for`, said so on the tab with the replays it took; a box beside "Sweep
 it" asks for every number with every `for`, and a condition with several
 numbers has each moved alone; 50 replays at most), each pair judged against the ledger's incidents, the record around them and what people
-said of its firings, with the last 7 days kept apart. One comparison runs at a
+said of its firings, with the last 7 days kept apart. Under the rows, a table
+tries the rule's own number and `for` with each `keep_firing_for`, the rule's
+own marked (none, with a note why, for a rule whose source has none to set).
+One comparison runs at a
 time, as for a proposal's backtest: asking while another runs is told to try
 again in a minute, and a sweep that runs past `--timeout`, or 90 seconds (the
 page has two minutes to answer), is refused, or, of a Grafana rule, answers

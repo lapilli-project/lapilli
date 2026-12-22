@@ -218,3 +218,37 @@ func TestBacktestSweepCutWhenTimeIsShort(t *testing.T) {
 		t.Errorf("the comment doesn't say it was cut:\n%s", md)
 	}
 }
+
+// A change to a rule's keep_firing_for alone is swept by its keeps: the
+// comment's table has KEEP_FIRING_FOR first, the keep before the change
+// marked, and the report's sweep has keep_firing_for rows and no grid.
+func TestBacktestSweepKeepAlone(t *testing.T) {
+	parallel(t)
+	b := btServing(t, rulesOf(errorsRule))
+	kept := strings.Replace(errorsRule, "for: 2m\n", "for: 2m\n        keep_firing_for: 10m\n", 1)
+	md, rep := b.done(t, b.plain, btBody(rulesOf(errorsRule), rulesOf(kept), map[string]any{"days": 3, "sweep": true}))
+	for _, w := range []string{"#### Around the changed rules", "\n\nAround `Errors`'s change\n\n", "| KEEP_FIRING_FOR | Firings |", "← the change", "← before the change", "1 rule swept around its change"} {
+		if !strings.Contains(md, w) {
+			t.Errorf("no %q in the comment:\n%s", w, md)
+		}
+	}
+	sweeps, _ := rep["sweeps"].([]any)
+	if len(sweeps) != 1 {
+		t.Fatalf("sweeps: %v", rep["sweeps"])
+	}
+	sw, _ := sweeps[0].(map[string]any)
+	keeps, _ := sw["keep_firing_for"].([]any)
+	var now, before int
+	for _, x := range keeps {
+		r, _ := x.(map[string]any)
+		if r["now"] == true && r["keep_firing_for_ns"] == float64(10*time.Minute) {
+			now++
+		}
+		if r["before"] == true && r["keep_firing_for_ns"] == nil {
+			before++
+		}
+	}
+	if len(keeps) < 5 || now != 1 || before != 1 || len(sweepRows(rep)["Errors"]) != 0 {
+		t.Errorf("keep rows %d, the change %d, before it %d, grid rows %d: %v", len(keeps), now, before, len(sweepRows(rep)["Errors"]), sw)
+	}
+}

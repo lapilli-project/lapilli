@@ -1,8 +1,8 @@
 # A keep_firing_for backtested
 
-Status: step 1 (`lapilli verdict`) and step 2 (`lapilli serve`) are built;
-step 3 (`--sweep`, a pull request's `--sweep-changed`, and a proposal that
-sets it) comes after.
+Status: step 1 (`lapilli verdict`), step 2 (`lapilli serve`) and step 3
+(`--sweep` and a pull request's `--sweep-changed`) are built. A proposal that
+sets a keep is left for later.
 
 ## Why
 
@@ -113,13 +113,58 @@ Step 2, `lapilli serve`:
   refired 2. The board's crash loop in `serve`'s test fixture is a ledger
   seeded with firings, with no history to replay a keep over.
 
-Step 3, after:
+Step 3, the sweep:
 
-- `--sweep RULE` gets a table of keeps beside its numbers and `for`s.
-- A pull request that changes a rule's `keep_firing_for` alone is swept
-  around it (`--sweep-changed`), as one that changes its number or `for` is.
-- A proposal that sets a keep (`ledger.KindKeep`), on each way rules are
-  changed.
+- `--sweep RULE`, and serve's sweep (the rule's page and MCP's `sweep`, which
+  share `replay.SweepRule`), try the rule with its own number and `for` and
+  each `keep_firing_for`: its own, each of `verdict.KeepSteps` that is at
+  least one evaluation (`replay.Every`) and not its own, and, with
+  `--sweep-changed`, the one it had before the change.
+  `replay.WithKeepFiringFor` replays them after the grid, within the same
+  context: one more question to the history for a PromQL rule, a replay each
+  for a Grafana rule.
+- They are judged as the grid's pairs are, by the same `SweepPart`s (on the
+  days chosen on and, when the last 7 days are kept apart, on those, with
+  `checked_vs_now` against the rule's own keep), into `SweepReport.Keeps`
+  (`keep_firing_for` in the JSON), shortest first, each a `SweepRow` with
+  `keep_firing_for_ns` (absent for none), `now` on the rule's own and `before`
+  on the keep before a change. They are a list of their own: not on the front,
+  and the grid's rows, `max_pairs` and `left_out` are what they were. The
+  judge counts them apart (`SweepJudge.AddKeep`): their own label sets and
+  catches don't change which incidents are about the rule for the grid's
+  rows, so those are byte for byte what they were without.
+- A rule that isn't `KeepSettable`, and a Datadog monitor, has no rows and
+  `keep_firing_for_why_not` says why (its source has no `keep_firing_for` to
+  set; it is resolved by hand). Out of time the grid's report stands, and
+  the why says the time ran out; a Grafana sweep that is `Partial` keeps the
+  keeps judged so far (its own first, then the others), and says so.
+- The text has a second table under the grid's, "With each keep_firing_for,
+  its number and "for" as they are:", with KEEP_FIRING_FOR first and the
+  grid's other columns but its number and `for`, which are the rule's own.
+  `SweepTextIn` says it, and the line that says why there is none, in each
+  language. Serve's sweep page has the same table.
+- A pull request's `--sweep-changed` sweeps a rule whose `keep_firing_for`
+  alone differs (`verdict.Tuning.Keep`, `BeforeKeep`) by its keeps alone:
+  its number and `for` didn't move, so there is no grid, and the keep
+  before the change is a row, marked. The table is in the comment as a
+  grid's rows are, with KEEP_FIRING_FOR first, and the line under it names
+  the keeps that do better than the change and hold (`keep_firing_for 30m`).
+  It counts in `swept`, and in `better` by the comparison the grid uses.
+  A rule whose keep changed together with its number or `for` is still not
+  swept: the rule before, replayed with the rule after's keep, would not be
+  the rule that was. A sweep of a rule that moved its number or `for` leaves
+  the keeps out (`SweepInput.NoKeep`), so the comment and the report of
+  such a change are as they were.
+- Not counted in the 50 rules a backtest through serve replays: a keep
+  sweep of a PromQL rule is one question to the history, and of a Grafana
+  rule up to 6 replays.
+
+## Left for later
+
+- A proposal that sets a keep (`ledger.KindKeep`), across every way rules
+  are changed: Git files, Grafana's API, cloud alarms, rendered charts, undo
+  and outcomes. The sweep says which keep to try; making it a change is
+  another design.
 
 ## Not done, on purpose
 

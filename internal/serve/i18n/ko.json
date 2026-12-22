@@ -4542,5 +4542,17 @@
  "%s, keep_firing_for %s → %s (%d → %d firings)": "%s, keep_firing_for %s → %s (알림 %d건 → %d건)",
  "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.": "keep_firing_for를 두면 곧 다시 울린 알림을 하나로 묶고도 같은 것을 탐지했을 규칙: %s.",
  "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "지난주 백테스트: %[1]s에 keep_firing_for를 %[2]s → %[3]s로 두면 알림 %[4]d → %[5]d, 탐지하던 %[6]d건은 그대로예요.",
- "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "지난주 백테스트: %[1]s에 keep_firing_for를 %[2]s → %[3]s로 두면 알림이 %[4]d건 → %[5]d건이에요."
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "지난주 백테스트: %[1]s에 keep_firing_for를 %[2]s → %[3]s로 두면 알림이 %[4]d건 → %[5]d건이에요.",
+ "With each keep_firing_for, its number and \"for\" as they are:": "각 keep_firing_for에서 임계값과 \"for\"는 지금 그대로예요:",
+ "keep_firing_for not swept: %s.": "keep_firing_for는 훑어보지 않았어요: %s.",
+ "keep_firing_for swept in part: %s.": "keep_firing_for를 일부만 훑어봤어요: %s.",
+ "its source has no keep_firing_for to set": "이 규칙은 keep_firing_for를 설정할 수 없는 종류예요",
+ "it is resolved by hand, with no keep_firing_for to set": "사람이 직접 해소하는 규칙이라 설정할 keep_firing_for가 없어요",
+ "the time ran out before they were tried": "시간이 모자라 시도하지 못했어요",
+ "the time ran out before the others were tried": "시간이 모자라 나머지는 시도하지 못했어요",
+ "the history couldn't be read for them": "이력을 읽지 못해 시도하지 못했어요",
+ "black": "오탐",
+ "delay": "지연",
+ "last 7: black": "마지막 7일: 오탐",
+ "vs now": "지금 규칙과 비교"
 }

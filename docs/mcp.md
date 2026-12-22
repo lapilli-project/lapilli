@@ -62,7 +62,8 @@ again, within the time `compare` has. Without it, the answer has none.
 
 With `sweep: true`, `compare` also sweeps the numbers around each rule the
 change tunes ([compare.md](compare.md#the-numbers-around-a-change)): a rule that
-moves its number, its `for` or both and nothing else of its condition, three at
+moves its number, its `for` or both and nothing else of its condition, or its
+`keep_firing_for` alone (tried with each `keep_firing_for`), three at
 most, tried as `sweep` tries a rule, with the rule before (`before: true`) and
 the change (`now: true`) among the rows; `sweep_grid: true` tries every pair of
 a Grafana rule. The answer has `sweeps`, each as
@@ -130,6 +131,10 @@ firings, black stones, those with no record, the incidents about the rule, how
 many it caught and the median delay; with a period of 14 days or more, the last
 7 days kept apart (`checked`) and whether the pair holds, is the same or is worse
 there than the rule as it is (`checked_vs_now`). `now` marks the rule as it is.
+`keep_firing_for` lists the rule with its own number and `for` and each
+`keep_firing_for` (`keep_firing_for_ns`: its own, 5m to 1h), shortest first,
+judged the same way and not on the front; `keep_firing_for_why_not` says why
+there are none (the rule's source has none to set) or that time ran out.
 A rule whose number isn't swept (`number_swept` false, `why_not` says why) has
 its `for` swept alone. A Grafana rule's pairs are each a replay of its own
 (`replays`), so they are a cross (`grid` is `cross`, `grid_replays` what every

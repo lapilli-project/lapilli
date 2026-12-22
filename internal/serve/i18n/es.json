@@ -4542,5 +4542,17 @@
  "%s, keep_firing_for %s → %s (%d → %d firings)": "%s, keep_firing_for %s → %s (%d → %d disparos)",
  "A keep_firing_for would have held firings that came again soon as one alert, still catching the same: %s.": "Un keep_firing_for habría mantenido como una sola alerta los disparos que volvieron enseguida, y seguiría detectando lo mismo: %s.",
  "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d, still catching %[6]d.": "Backtest de la semana pasada: %[1]s con keep_firing_for %[2]s → %[3]s se disparó %[4]d → %[5]d, y sigue detectando %[6]d.",
- "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "Backtest de la semana pasada: %[1]s con keep_firing_for %[2]s → %[3]s se disparó %[4]d → %[5]d."
+ "Last week's backtest: %[1]s with keep_firing_for %[2]s → %[3]s fired %[4]d → %[5]d.": "Backtest de la semana pasada: %[1]s con keep_firing_for %[2]s → %[3]s se disparó %[4]d → %[5]d.",
+ "With each keep_firing_for, its number and \"for\" as they are:": "Con cada keep_firing_for, su umbral y su \"for\" como están:",
+ "keep_firing_for not swept: %s.": "keep_firing_for no se probó: %s.",
+ "keep_firing_for swept in part: %s.": "keep_firing_for se probó solo en parte: %s.",
+ "its source has no keep_firing_for to set": "su origen no tiene un keep_firing_for que configurar",
+ "it is resolved by hand, with no keep_firing_for to set": "se resuelve a mano, sin keep_firing_for que configurar",
+ "the time ran out before they were tried": "se acabó el tiempo antes de probarlos",
+ "the time ran out before the others were tried": "se acabó el tiempo antes de probar los demás",
+ "the history couldn't be read for them": "no se pudo leer el historial para probarlos",
+ "black": "sin detectar nada",
+ "delay": "retraso",
+ "last 7: black": "últimos 7 días: sin detectar nada",
+ "vs now": "frente a la regla como está"
 }
