@@ -270,9 +270,11 @@
 - Datadog's metric monitors are replayed by `lapilli verdict --datadog` and by
   `lapilli serve` (those it reads with `--alarms`, one source), not by a pull
   request's recipe or MCP, with no proposals of a change and no writes to
-  Datadog. Only the plain query form is replayed, and no count metric. That a
-  metric is a count is learnt as it is asked, so such a monitor's copied
-  history isn't tied to it. An answer with two series whose tags come to
+  Datadog. Only the plain query form is replayed, with `.as_count()` or
+  `.as_rate()` or neither. Each monitor is evaluated at a second of the minute
+  that Datadog doesn't say, and a replay on whole minutes: a firing may start
+  or end a minute apart, and a short one, of a window of a minute or two that
+  holds a part of a group's first or last minute, may be missed. An answer with two series whose tags come to
   the same labels fails the rule, as they can't be told apart. With
   `--compare`, a pull request's monitors decide how many requests a run makes:
   they are paced by `--datadog-max-rate`, by default half the rate limit
@@ -284,7 +286,8 @@
   is `new_host_delay`. Downtimes, mutes and a person resolving a group aren't
   replayed (**a monitor under a downtime writes no events, so what the replay
   fires then isn't in its history**), and a group that stops reporting while
-  firing stays firing, and the report says so: Datadog drops it from the
+  firing stays firing unless its `on_missing_data` ends it, and the report says
+  so: Datadog drops it from the
   monitor after 24 hours without data, or sooner for monitors with many groups,
   and whether that sends a recovery needs a real account
   ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).

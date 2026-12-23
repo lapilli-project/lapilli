@@ -1,6 +1,7 @@
 package replay
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -28,10 +29,14 @@ type filled struct {
 	own    map[string][]int
 	times  []int
 	max    int
+	kind   string // the metric's type, a gauge when ""
 }
 
-func (d *filled) MetricType(context.Context, string) (string, error) { return "gauge", nil }
-func (d *filled) MaxSamples() int                                    { return d.max }
+func (d *filled) MetricType(context.Context, string) (string, error) {
+	return cmp.Or(d.kind, "gauge"), nil
+}
+
+func (d *filled) MaxSamples() int { return d.max }
 
 func newFilled(groups map[string]map[int]float64) *filled {
 	d := &filled{groups: groups, steps: map[time.Duration]int{}, own: map[string][]int{}}
@@ -123,7 +128,8 @@ func (d *filled) QueryRange(_ context.Context, expr string, start, end time.Time
 				put(t, d.groups[host][t])
 				continue
 			}
-			for x := t - t%w; x < t-t%w+w; x += 10 {
+			b := t - (t%w+w)%w
+			for x := b; x < b+w; x += 10 {
 				if v, ok := d.value(host, x, math.MaxInt); ok {
 					put(x, v)
 				}

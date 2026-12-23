@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -148,6 +149,9 @@ type monitorGroup struct {
 	// point.
 	resolved bool
 	out      []prom.Sample
+	// assumed says it starts firing for another's sake (held0), until an
+	// evaluation of its own: one gone before any was never seen to.
+	assumed bool
 }
 
 // window holds the points of the last window, aggregated as they come and
@@ -376,9 +380,11 @@ func nextState(m *rules.Monitor, s monitorState, v float64) monitorState {
 
 // monitorRun is a replay of a monitor's evaluations.
 type monitorRun struct {
-	m             *rules.Monitor
-	every, delay  time.Duration
-	values        bool
+	m            *rules.Monitor
+	every, delay time.Duration
+	values       bool
+	// zero says an evaluation with no point is one of 0.
+	zero          bool
 	groups        map[string]*monitorGroup
 	held, maxHeld int
 	// let are the firings, or values, of groups let go of (evaluate), by
@@ -398,6 +404,10 @@ type monitorRun struct {
 	// those of groups with no point to evaluate yet, by their key.
 	ownTo time.Time
 	ahead map[string][]time.Time
+	// held0 are the notified tags (notify_by) firing before the replay, by
+	// their key: a group of theirs with a point before heldTill starts so.
+	held0    map[string]bool
+	heldTill time.Time
 }
 
 // fillFor is how long after a group's own point Datadog fills in for it, at
@@ -564,8 +574,23 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 				g.state = stateNoData // a firing stays until OK
 			}
 		}
-		full := !m.RequireFullWindow || g.win.full(start, end, every, held)
+		// Counts make a full window however few: an interval without one is a
+		// count of none.
+		full := !m.RequireFullWindow || m.Query.Counted() || g.win.full(start, end, every, held)
 		v, some := g.win.value(len(held), g.value)
+		if g.assumed && !some {
+			g.state, g.firing, g.assumed = stateOK, false, false
+		}
+		switch {
+		case some:
+		case mr.zero:
+			v, some, full = 0, true, true
+		case mr.values:
+		case m.OnMissing == "resolve":
+			g.state, g.firing = stateOK, false
+		case m.OnMissing == "show_no_data":
+			g.state = stateNoData // a firing stays until OK
+		}
 		if some && full && !g.resolved && !(delay > 0 && end.Sub(g.since) < delay) {
 			if mr.values {
 				if emit && !math.IsNaN(v) && !math.IsInf(v, 0) {
@@ -574,7 +599,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 				}
 			} else {
 				s := nextState(m, g.state, v)
-				g.state, g.firing = s, s != stateOK
+				g.state, g.firing, g.assumed = s, s != stateOK, false
 			}
 		}
 		if emit && !mr.values && g.firing {
@@ -676,6 +701,9 @@ func (mr *monitorRun) add(series []prom.Series) error {
 		if g == nil {
 			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg, bucket: mr.m.Bucket()}}
 			mr.groups[k] = g
+			if len(s.Samples) > 0 && s.Samples[0].T.Before(mr.heldTill) && mr.held0[sse.PairKey(mr.m.Notified(s.Labels))] {
+				g.state, g.firing, g.assumed = stateAlert, true, true
+			}
 		}
 		g.slow = mr.slow[k]
 		for _, p := range s.Samples {
@@ -705,6 +733,9 @@ func monitorHours(every time.Duration, pieces [][2]time.Time) (r [2]time.Time, o
 // intervals each group had a point of its own in, by the hour, and how many
 // any had, when it isn't of one group.
 func hourly(m *rules.Monitor) []string {
+	if m.Query.Unfilled() {
+		return nil // nothing is filled in, so there is nothing to know
+	}
 	own := m.Query.OwnByHour()
 	if all := rules.Ungrouped(own); all != own {
 		return []string{own, all}
@@ -770,7 +801,7 @@ func slowGroups(m *rules.Monitor, own, all []prom.Series, every time.Duration, e
 // judge finds the slow groups of what the pieces read.
 func (mr *monitorRun) judge(ctx context.Context, h History, pieces [][2]time.Time) error {
 	r, ok := monitorHours(mr.every, pieces)
-	if !ok {
+	if !ok || mr.m.Query.Unfilled() {
 		return nil
 	}
 	var got [2][]prom.Series
@@ -885,13 +916,11 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	if err != nil {
 		return nil, err
 	}
-	if kind == "count" {
-		return nil, &notReplayed{"its metric " + m.Query.Metric + " is a count, whose empty windows Datadog may read as zero: not replayed"}
-	}
 	every, pieces := monitorPieces(r, from, to)
 	delay, _ := m.Delay(r.Late)
 	first, last := monitorEvals(m, from, to)
 	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
+		zero:   m.OnMissing == "default" && (m.Query.Mod != "" || kind == "count"),
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}
 	if mr.maxHeld <= 0 {
 		mr.maxHeld = prom.DefaultMaxSamples
@@ -960,7 +989,70 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	if mr.quiet && !values {
 		noteVanished(ctx)
 	}
-	return mr.series(), nil
+	return notified(m, mr.series(), values), nil
+}
+
+// notified are the series as the monitor notifies (notify_by): those of the
+// groups whose notified tags are alike as one, which fires while any of them
+// does. With values, for near misses and room, it is at each evaluation the
+// one nearest to firing, or furthest past it.
+func notified(m *rules.Monitor, series []prom.Series, values bool) []prom.Series {
+	if len(m.NotifyBy) == 0 {
+		return series
+	}
+	type merged struct {
+		labels map[string]string
+		vals   map[time.Time]float64
+		spans  [][2]time.Time
+	}
+	below := strings.HasPrefix(m.Query.Op, "<")
+	gap := m.Frequency() + m.Frequency()/2
+	all := map[string]*merged{}
+	for _, s := range series {
+		l := m.Notified(s.Labels)
+		k := sse.PairKey(l)
+		g := all[k]
+		if g == nil {
+			g = &merged{labels: l, vals: map[time.Time]float64{}}
+			all[k] = g
+		}
+		for i, x := range s.Samples {
+			if values {
+				if v, ok := g.vals[x.T]; !ok || below && x.V < v || !below && x.V > v {
+					g.vals[x.T] = x.V
+				}
+				continue
+			}
+			if n := len(g.spans) - 1; i > 0 && (x.V == heldSince || x.T.Sub(g.spans[n][1]) <= gap) {
+				g.spans[n][1] = x.T
+			} else {
+				g.spans = append(g.spans, [2]time.Time{x.T, x.T})
+			}
+		}
+	}
+	out := make([]prom.Series, 0, len(all))
+	for _, k := range slices.Sorted(maps.Keys(all)) {
+		g := all[k]
+		s := prom.Series{Labels: g.labels}
+		for _, t := range slices.SortedFunc(maps.Keys(g.vals), time.Time.Compare) {
+			s.Samples = append(s.Samples, prom.Sample{T: t, V: g.vals[t]})
+		}
+		slices.SortFunc(g.spans, func(a, b [2]time.Time) int { return a[0].Compare(b[0]) })
+		for i := 0; i < len(g.spans); {
+			a, b := g.spans[i][0], g.spans[i][1]
+			for i++; i < len(g.spans) && g.spans[i][0].Sub(b) <= gap; i++ {
+				if g.spans[i][1].After(b) {
+					b = g.spans[i][1]
+				}
+			}
+			s.Samples = append(s.Samples, prom.Sample{T: a, V: 1})
+			if b.After(a) {
+				s.Samples = append(s.Samples, prom.Sample{T: b, V: heldSince})
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 type firingKey struct{}
@@ -994,6 +1086,18 @@ func (mr *monitorRun) holdFiring(r rules.Rule, on []firing.Firing, lo, warm, fir
 			if v, ok := f.Labels[k]; ok {
 				group[k] = v
 			}
+		}
+		if len(r.Monitor.NotifyBy) > 0 {
+			// Which of its groups fired isn't said: each there from the start
+			// is taken to, and one that has recovered does at once. One silent
+			// since before what is read isn't seen.
+			if group = r.Monitor.Notified(group); maps.Equal(r.FiringLabels(group), f.Labels) {
+				if mr.held0 == nil {
+					mr.held0 = map[string]bool{}
+				}
+				mr.held0[sse.PairKey(group)], mr.heldTill = true, warm
+			}
+			continue
 		}
 		// Its labels may not say its group: a tag another label hides.
 		if len(group) != len(r.Monitor.Query.By) || !maps.Equal(r.FiringLabels(group), f.Labels) {

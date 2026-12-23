@@ -44,7 +44,7 @@ func MonitorDefinition(doc map[string]any) map[string]any {
 	out := only(doc, "id", "name", "type", "query", "message", "tags", "priority", "multi", "draft_status")
 	o, _ := doc["options"].(map[string]any)
 	kept := only(o, "variables", "notify_by", "require_full_window", "evaluation_delay", "new_group_delay",
-		"new_host_delay", "notify_no_data", "no_data_timeframe", "timeout_h")
+		"new_host_delay", "notify_no_data", "no_data_timeframe", "on_missing_data", "timeout_h")
 	if th, ok := o["thresholds"].(map[string]any); ok {
 		kept["thresholds"] = only(th, "critical", "warning", "critical_recovery", "warning_recovery", "critical_query", "critical_recovery_query")
 	}
@@ -96,13 +96,23 @@ type Monitor struct {
 	// NoData is how long a group with no points goes to No Data; 0 when it
 	// never does (notify_no_data false).
 	NoData time.Duration `json:"noData,omitempty"`
+	// OnMissing is on_missing_data, what an evaluation with no point does to a
+	// group: "resolve", "show_no_data" (that which notifies of it is alike
+	// here), "default", which has a count's come to zero, or "" where the
+	// monitor doesn't say, whose groups keep their last state, as
+	// "default" has a gauge's.
+	OnMissing string `json:"onMissing,omitempty"`
 	// Timeout is how long without data before a firing group resolves
 	// (timeout_h); 0 for never.
 	Timeout time.Duration `json:"timeout,omitempty"`
+	// NotifyBy are the keys, fewer than the query's, whose groups notify, or
+	// "*" alone for the monitor as one (notify_by); none when each of the
+	// query's groups does.
+	NotifyBy []string `json:"notifyBy,omitempty"`
 }
 
 // MonitorQuery is time_aggr(window):space_aggr:metric{scope} [by {keys}]
-// operator threshold.
+// [.as_count()|.as_rate()] operator threshold.
 type MonitorQuery struct {
 	TimeAgg string        `json:"timeAgg"`
 	Window  time.Duration `json:"window"`
@@ -116,6 +126,8 @@ type MonitorQuery struct {
 	By        []string `json:"by,omitempty"`
 	Op        string   `json:"op"`
 	Threshold float64  `json:"threshold"`
+	// Mod is as_count or as_rate, or "" for neither.
+	Mod string `json:"mod,omitempty"`
 }
 
 // Finest is the interval a gauge's points are read at before the window's
@@ -132,8 +144,19 @@ const Finest = 10 * time.Second
 // than the monitor ever saw. Datadog fills the intervals between a slower
 // source's points, as its evaluation does: a sum counts them.
 func (q MonitorQuery) Inner(every time.Duration) string {
+	if q.Unfilled() {
+		return q.rolled(ownFill, q.TimeAgg, every)
+	}
 	return q.rolled("", q.TimeAgg, every)
 }
+
+// Unfilled reports whether a group has its own points alone: Datadog fills
+// nothing in for .as_count() and .as_rate(), as it does for any other query,
+// a count's among them.
+func (q MonitorQuery) Unfilled() bool { return q.Mod != "" }
+
+// Counted reports whether the query is evaluated as counts, .as_count().
+func (q MonitorQuery) Counted() bool { return q.Mod == "as_count" }
 
 // OwnByHour is how many of the finest intervals each group had a point of its
 // own in, by the hour: how often it reports.
@@ -144,8 +167,12 @@ func (q MonitorQuery) OwnByHour() string {
 // ownFill has Datadog fill nothing in.
 const ownFill = ".fill(null)"
 
-// rolledFinest brings a group's sources together at the finest interval.
-var rolledFinest = fmt.Sprintf(".rollup(avg, %d)", Finest/time.Second)
+// rolledFinest brings a group's sources together at the finest interval;
+// countedFinest does counts'.
+var (
+	rolledFinest  = fmt.Sprintf(".rollup(avg, %d)", Finest/time.Second)
+	countedFinest = fmt.Sprintf(".rollup(sum, %d)", Finest/time.Second)
+)
 
 func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 	var b strings.Builder
@@ -153,8 +180,14 @@ func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 	if len(q.By) > 0 {
 		b.WriteString(" by {" + strings.Join(q.By, ",") + "}")
 	}
-	return fmt.Sprintf("rollup(%s%s%s, '%s', %d)",
-		b.String(), fill, rolledFinest, agg, every/time.Second)
+	finest := rolledFinest
+	if q.Mod != "" {
+		b.WriteString("." + q.Mod + "()")
+		if q.Counted() {
+			finest = countedFinest
+		}
+	}
+	return fmt.Sprintf("rollup(%s%s%s, '%s', %d)", b.String(), fill, finest, agg, every/time.Second)
 }
 
 // OwnPoints is an Inner asked for each group's own points alone. Without it
@@ -174,6 +207,21 @@ func Ungrouped(inner string) string {
 	}
 	_, tail, _ = strings.Cut(tail, "}")
 	return head + "}" + tail
+}
+
+// Notified are the tags the monitor's notifications name of a group's: those of
+// notify_by, or all.
+func (m *Monitor) Notified(group map[string]string) map[string]string {
+	if len(m.NotifyBy) == 0 {
+		return group
+	}
+	out := map[string]string{}
+	for _, k := range m.NotifyBy {
+		if v, ok := group[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // Frequency is how often Datadog evaluates a monitor of this window.
@@ -207,9 +255,13 @@ func (m *Monitor) Delay(late time.Duration) (delay time.Duration, rounded bool) 
 }
 
 // baseStep is the interval the metric's points are asked at: fine when
-// given, else a minute under a day's window and ten minutes from a day on.
+// given, else a minute under a day's window and ten minutes from a day on. An
+// average with nothing filled in is asked at the finest: its intervals don't
+// hold as many points each, and are not to weigh alike.
 func (m *Monitor) baseStep(fine time.Duration) time.Duration {
 	switch {
+	case m.Query.Unfilled() && m.Query.TimeAgg == "avg":
+		return Finest
 	case fine > 0:
 		return fine
 	case m.Query.Window < 24*time.Hour:
@@ -502,10 +554,17 @@ func monitorOptions(m *Monitor, doc, o map[string]any, refuse func(string, ...an
 			keys[i] = str(v)
 		}
 		slices.Sort(keys)
-		want := slices.Clone(m.Query.By)
-		slices.Sort(want)
-		if !slices.Equal(keys, want) {
-			refuse("notify_by is not the query's own by keys, so its events can't be tied to groups")
+		keys = slices.Compact(keys)
+		all := len(keys) == 1 && keys[0] == "*"
+		switch {
+		case !all && slices.ContainsFunc(keys, func(k string) bool { return !slices.Contains(m.Query.By, k) }):
+			refuse("notify_by has a key that isn't one the query is grouped by")
+		case len(m.Query.By) == 0 || len(keys) == len(m.Query.By) && !all:
+			// Every group notifies, or there is only one.
+		case m.Query.Op == "==" || m.Query.Op == "!=":
+			refuse("notify_by with %s isn't replayed: the value that stands for several groups isn't known", m.Query.Op)
+		default:
+			m.NotifyBy = keys
 		}
 	}
 	if v, ok := doc["multi"].(bool); ok && v != (len(m.Query.By) > 0) {
@@ -554,6 +613,15 @@ func monitorOptions(m *Monitor, doc, o map[string]any, refuse func(string, ...an
 			timeframe = 2 * m.Query.Window
 		}
 		m.NoData = timeframe
+	}
+	switch v := o["on_missing_data"]; v {
+	case nil, "":
+	case "default", "resolve", "show_no_data":
+		m.OnMissing = str(v)
+	case "show_and_notify_no_data":
+		m.OnMissing = "show_no_data"
+	default:
+		refuse("its on_missing_data isn't one Lapilli knows")
 	}
 	m.Timeout, _ = span("timeout_h", time.Hour, 24*time.Hour)
 }
@@ -703,13 +771,14 @@ var (
 	monitorMetric = regexp.MustCompile(`^[A-Za-z0-9_.]+`)
 	monitorByKey  = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 	monitorBy     = regexp.MustCompile(`^ +by +\{([^{}]*)\}`)
+	monitorMod    = regexp.MustCompile(`^\.(as_count|as_rate)\(\)`)
 	monitorTail   = regexp.MustCompile(`^ *(<=|>=|==|!=|<|>) *([^ ]+) *$`)
 	monitorNumber = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]{1,3})?$`)
 	percentileAgg = regexp.MustCompile(`(^|[:(, ])(p[0-9]{2,3}|percentile)[:(]`)
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count() or .as_rate() or neither, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -789,6 +858,13 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 		}
 		rest = rest[len(by[0]):]
 	}
+	if mod := monitorMod.FindStringSubmatch(rest); mod != nil {
+		q.Mod = mod[1]
+		if q.Counted() && q.TimeAgg != "sum" {
+			return q, errors.New("Datadog takes as_count with the time aggregation sum alone")
+		}
+		rest = rest[len(mod[0]):]
+	}
 	tail := monitorTail.FindStringSubmatch(rest)
 	if tail == nil {
 		if after := strings.TrimSpace(rest); after != "" && strings.ContainsRune("+-*/", rune(after[0])) {
@@ -838,8 +914,6 @@ func unreplayed(s string) error {
 		return errors.New("a percentile isn't replayed: distribution metrics are a later step")
 	case strings.Contains(out, ".rollup(") || strings.Contains(out, "moving_rollup("):
 		return errors.New("a rollup isn't replayed: a monitor aligns its intervals to the clock, not to the window")
-	case strings.Contains(out, ".as_count(") || strings.Contains(out, ".as_rate("):
-		return errors.New("as_count and as_rate aren't replayed")
 	}
 	calls := functionCall.FindAllStringSubmatch(out, 8)
 	for i, m := range calls {
