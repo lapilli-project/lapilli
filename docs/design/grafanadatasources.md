@@ -1,6 +1,6 @@
 # Grafana's rules on Elasticsearch and OpenSearch, replayed through Grafana's query API
 
-Status: built (step 1). Accepted on 2026-12-14. It changes how a Grafana
+Status: built (step 1, and `lapilli verdict --compare` of step 2). Accepted on 2026-12-14. It changes how a Grafana
 rule whose condition reads an Elasticsearch or OpenSearch data source is
 judged: replayed, as a Prometheus or Loki rule is, instead of judged only
 from Grafana's alert state history ([grafanajudged.md](grafanajudged.md)).
@@ -548,7 +548,8 @@ from history.
   metrics in one query**, and rules that mix Elasticsearch or OpenSearch
   with PromQL or LogQL. Listed, with the reason.
 - **Cutting one long answer** into evaluations: approximate (above).
-- **`serve` and backtests** (`--compare`, the backtest action): step 2.
+- **`serve` and the backtest action**: step 2 (`lapilli verdict --compare`
+  is built).
 - **Anything written**: this reads. Lapilli still writes only alert rules
   and the expectations file, after a person's approval.
 
@@ -624,11 +625,16 @@ as it was (the "replayed in part" mark), and no data before a query's first
 document. Not replayed, and listed: everything in
 [What stays out](#what-stays-out).
 
-**Step 2**: `serve` (each day's new evaluations, a cap a day; no schema
-expected, as firings are kept as now), `--compare` and the backtest action
-reading the run's cache for a changed number or `for`, rules that mix
-these data sources with PromQL or LogQL, and the sampled `/api/v1/eval`
-check below if taken.
+**Step 2**: `--compare` (built) and the backtest action reading the run's
+cache for a changed number or `for`, `serve`, rules that mix these data
+sources with PromQL or LogQL, and the sampled `/api/v1/eval` check below if
+taken.
+
+`lapilli serve` keeps judging these rules by Grafana's own history, which is
+what really fired, and will search only when a change is backtested:
+replaying each hour would cost the cluster more than twice what Grafana's own
+evaluations do (an hourly run replays 2h15m: the hour, `--settle` 1h and 15m
+of look-back; 3,240 searches a day against 1,440 for a rule every minute).
 
 **Step 3**: InfluxDB and Graphite through the same path, each with its
 semantics read and a test against a real server.
@@ -670,6 +676,18 @@ Where the build differs from the above, or says more:
 - The check, the halves of a failed batch and the day-before probe are taken
   from `--grafana-searches`; the probe also from what
   `--grafana-searches-per-rule` leaves the rule.
+
+### As built: `--compare`
+
+- With `--compare` and `--grafana-searches`, `--grafana` is read for its data
+  sources' types and scrape intervals, asked once for both sets of files,
+  and searched. No rule, state history or notification policy is read of it.
+- Both sides are replayed at once. An evaluation (query, window, reducers)
+  is taken from `--grafana-searches` once however many rules ask it, and one
+  that another is asking is waited for. Each rule's own total still counts
+  toward `--grafana-searches-per-rule`.
+- A rule replayed by searching on one side and not on the other is left out
+  of both.
 
 ## Questions
 

@@ -26,7 +26,7 @@ import (
 // the alert manager's configuration, or a Grafana whose policies say where
 // its alerts go, and --notifications-worked-out=false didn't turn it off.
 func (f *verdictFlags) notifies() bool {
-	return !f.noNotifications && !f.checkContent && !f.checkReplay && (f.amConfig != "" || f.grafana != "")
+	return !f.noNotifications && !f.checkContent && !f.checkReplay && (f.amConfig != "" || f.readsGrafanaRules())
 }
 
 // validNotifications checks the flags of the notifications against the rest.
@@ -53,6 +53,8 @@ func (f *verdictFlags) validNotifications() error {
 		return fmt.Errorf("%s works out who a firing reached, which the content check and the replay check don't: leave it out, or the check", what)
 	case f.checkContent:
 		return nil
+	case f.searchesCompare() && f.amConfig == "" && (given != "" || f.notificationsSet && !f.noNotifications):
+		return errors.New("who a firing reached is worked out from --alertmanager-config: with --compare, --grafana's data sources are searched, and its notification policies aren't read")
 	case f.notificationsSet && !f.noNotifications && f.amConfig == "" && f.grafana == "":
 		return errors.New("--notifications-worked-out works out who a firing reached from the alert manager's configuration: give --alertmanager-config, or --grafana")
 	case given != "" && f.amConfig == "" && f.grafana == "":

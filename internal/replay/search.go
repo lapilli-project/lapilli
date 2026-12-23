@@ -63,6 +63,12 @@ type Searches struct {
 	left                  int
 	cache                 map[searchKey]searchKept
 	held                  int
+	// prepaid are the evaluations admit has taken from the cap and none has
+	// asked yet, and flights those being asked, each closed when its search
+	// is done. Both by windowKey of what the answers are reduced by
+	// (reducedBy).
+	prepaid map[searchKey]bool
+	flights map[searchKey]chan struct{}
 }
 
 // NewSearches is s under a run's caps: run evaluations in all, perRule for
@@ -71,7 +77,8 @@ func NewSearches(s Searcher, run, perRule, maxKept int) *Searches {
 	if maxKept <= 0 {
 		maxKept = prom.DefaultMaxSamples
 	}
-	return &Searches{s: s, run: run, perRule: perRule, maxKept: maxKept, left: run, cache: map[searchKey]searchKept{}}
+	return &Searches{s: s, run: run, perRule: perRule, maxKept: maxKept, left: run, cache: map[searchKey]searchKept{},
+		prepaid: map[searchKey]bool{}, flights: map[searchKey]chan struct{}{}}
 }
 
 type searchesKey struct{}
@@ -125,6 +132,13 @@ func windowKey(h [sha256.Size]byte, w SearchWindow, spec string) searchKey {
 	return searchKey{h, w.From.UnixMilli(), w.To.UnixMilli(), spec}
 }
 
+// reducedBy is specs as one text, however they are ordered or repeated:
+// what tells apart two askings of one window.
+func reducedBy(specs []string) string {
+	sorted := slices.Sorted(slices.Values(specs))
+	return strings.Join(slices.Compact(sorted), "\x01")
+}
+
 // has reports whether every one of the specs is kept for the window. s.mu is
 // held.
 func (s *Searches) has(h [sha256.Size]byte, w SearchWindow, specs []string) bool {
@@ -136,10 +150,10 @@ func (s *Searches) has(h [sha256.Size]byte, w SearchWindow, specs []string) bool
 	return true
 }
 
-// A searchRule is what one run of a rule has reserved of the run's cap, and
-// the numbers it has had reduced.
+// A searchRule is the numbers one run of a rule has had reduced, and what
+// is left of its own cap.
 type searchRule struct {
-	reserved, kept int
+	kept int
 	// spare is what --grafana-searches-per-rule leaves the rule beyond its
 	// evaluations, for asking whether a query returned anything the day
 	// before.
@@ -153,25 +167,24 @@ type searchLeft struct{ why string }
 
 func (e *searchLeft) Error() string { return e.why }
 
-// charge takes n evaluations from what the run reserved for the rule, and
-// the rest from the run's cap; false when there aren't that many.
-func (s *Searches) charge(ctx context.Context, n int) bool {
-	r, _ := ctx.Value(searchRuleKey{}).(*searchRule)
+// charge takes from the run's cap those of the evaluations keys that admit
+// didn't take from it already; false when there aren't that many left.
+func (s *Searches) charge(keys []searchKey) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if r != nil {
-		take := min(n, r.reserved)
-		if n-take > s.left {
-			return false
+	n := 0
+	for _, k := range keys {
+		if !s.prepaid[k] {
+			n++
 		}
-		r.reserved -= take
-		s.left -= n - take
-		return true
 	}
 	if n > s.left {
 		return false
 	}
 	s.left -= n
+	for _, k := range keys {
+		delete(s.prepaid, k)
+	}
 	return true
 }
 
@@ -201,38 +214,94 @@ type searched struct {
 }
 
 // fetch is, at each window, what q's answer comes to under each of asks,
-// asking the searches not kept from before.
+// asking the searches not kept from before. A window another is asking the
+// same of right now is waited for and read from what it kept, so that rules
+// asking one query at once search it once; what that one didn't keep, its
+// search having failed, is asked here, within the cap. Nothing is waited for
+// while windows of this call's own are being asked.
 func (s *Searches) fetch(ctx context.Context, q rules.Search, asks []rules.Ask, windows []SearchWindow) ([]searched, error) {
 	h := queryHash(q)
 	specs := make([]string, len(asks))
 	for i, a := range asks {
 		specs[i] = askSpec(a)
 	}
+	by := reducedBy(specs)
 	out := make([]searched, len(windows))
-	var miss []SearchWindow
-	at := map[SearchWindow][]int{}
-	s.mu.Lock()
-	for i, w := range windows {
-		if s.has(h, w, specs) {
-			meta := s.cache[windowKey(h, w, "")]
-			out[i] = searched{series: meta.series, documents: meta.documents, sets: make([]sse.Set, len(specs))}
-			for n, spec := range specs {
-				out[i].sets[n] = s.cache[windowKey(h, w, spec)].set
+	todo := make([]int, len(windows))
+	for i := range todo {
+		todo[i] = i
+	}
+	for len(todo) > 0 {
+		var miss []SearchWindow
+		var keys []searchKey
+		var again []int
+		var others []chan struct{}
+		at := map[SearchWindow][]int{}
+		mine := make(chan struct{})
+		s.mu.Lock()
+		for _, i := range todo {
+			w := windows[i]
+			if at[w] != nil {
+				at[w] = append(at[w], i)
+				continue
 			}
-			continue
-		}
-		if at[w] == nil {
+			if s.has(h, w, specs) {
+				meta := s.cache[windowKey(h, w, "")]
+				out[i] = searched{series: meta.series, documents: meta.documents, sets: make([]sse.Set, len(specs))}
+				for n, spec := range specs {
+					out[i].sets[n] = s.cache[windowKey(h, w, spec)].set
+				}
+				continue
+			}
+			k := windowKey(h, w, by)
+			if other := s.flights[k]; other != nil {
+				again = append(again, i)
+				if !slices.Contains(others, other) {
+					others = append(others, other)
+				}
+				continue
+			}
+			s.flights[k] = mine
+			keys = append(keys, k)
 			miss = append(miss, w)
+			at[w] = []int{i}
 		}
-		at[w] = append(at[w], i)
+		s.mu.Unlock()
+		if len(miss) > 0 {
+			err := func() error {
+				defer func() {
+					s.mu.Lock()
+					for _, k := range keys {
+						delete(s.flights, k)
+					}
+					s.mu.Unlock()
+					close(mine)
+				}()
+				if !s.charge(keys) {
+					return &searchLeft{fmt.Sprintf("the run's --grafana-searches %s was spent", count(s.run))}
+				}
+				return s.search(ctx, q, h, asks, specs, miss, at, out)
+			}()
+			if err != nil {
+				return nil, err
+			}
+		}
+		for _, other := range others {
+			select {
+			case <-other:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		todo = again
 	}
-	s.mu.Unlock()
-	if len(miss) == 0 {
-		return out, nil
-	}
-	if !s.charge(ctx, len(miss)) {
-		return nil, &searchLeft{fmt.Sprintf("the run's --grafana-searches %s was spent", count(s.run))}
-	}
+	return out, nil
+}
+
+// search asks q at each of miss, puts what each of asks reduces the answer
+// to in out, at each index at has for the window, and keeps it for the run.
+func (s *Searches) search(ctx context.Context, q rules.Search, h [sha256.Size]byte, asks []rules.Ask, specs []string,
+	miss []SearchWindow, at map[SearchWindow][]int, out []searched) error {
 	rule, _ := ctx.Value(searchRuleKey{}).(*searchRule)
 	// The labels of a series are the same map at every evaluation.
 	labels := map[string]map[string]string{}
@@ -287,16 +356,16 @@ func (s *Searches) fetch(ctx context.Context, q rules.Search, asks []rules.Ask, 
 	switch {
 	case err == nil:
 	case ctx.Err() != nil || errors.Is(err, prom.ErrPastDeadline) || errors.As(err, &left):
-		return nil, err
+		return err
 	default:
-		return nil, &searchLeft{err.Error()}
+		return &searchLeft{err.Error()}
 	}
 	for _, w := range miss {
 		if out[at[w][0]].sets == nil {
-			return nil, &searchLeft{"Grafana answered fewer evaluations than were asked"}
+			return &searchLeft{"Grafana answered fewer evaluations than were asked"}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // searchReduced is a series as an ask reduces it: a number set's number is
@@ -350,10 +419,11 @@ func searchTimes(r rules.Rule, from, to time.Time, step time.Duration, warm bool
 }
 
 // A searchNeed is the evaluations one run of a searched rule asks: in all,
-// and of them not kept from before.
+// and, as ask, those of them not kept from before.
 type searchNeed struct {
-	i, total, miss int
-	name, kind     string
+	i, total   int
+	ask        []searchKey
+	name, kind string
 }
 
 // need counts what a run asks, or ok false for a run of no searched rule.
@@ -392,7 +462,7 @@ func (s *Searches) need(run []stint, step time.Duration) (searchNeed, bool) {
 				n.total++
 				s.mu.Lock()
 				if !s.has(h, k.w, specs) {
-					n.miss++
+					n.ask = append(n.ask, windowKey(h, k.w, reducedBy(specs)))
 				}
 				s.mu.Unlock()
 			}
@@ -403,7 +473,10 @@ func (s *Searches) need(run []stint, step time.Duration) (searchNeed, bool) {
 
 // admit leaves out, before anything is searched, the searched rules that
 // would go past a cap, the rest taken in order of fewest evaluations, then
-// name; and returns what each run has reserved.
+// name; and returns what is kept of each run it takes. An evaluation two
+// runs ask alike, as a rule before and after a change of its number or
+// "for", is taken from the run's cap once; each counts it toward its own
+// --grafana-searches-per-rule.
 func admit(ctx context.Context, runs [][]stint, ran []rules.Rule, step time.Duration) map[int]*searchRule {
 	s := searchesOf(ctx)
 	var needs []searchNeed
@@ -433,16 +506,20 @@ func admit(ctx context.Context, runs [][]stint, ran []rules.Rule, step time.Dura
 			continue
 		}
 		s.mu.Lock()
-		ok := n.miss <= s.left
+		miss := slices.DeleteFunc(n.ask, func(k searchKey) bool { return s.prepaid[k] })
+		ok := len(miss) <= s.left
 		if ok {
-			s.left -= n.miss
+			s.left -= len(miss)
+			for _, k := range miss {
+				s.prepaid[k] = true
+			}
 		}
 		s.mu.Unlock()
 		if !ok {
-			leaveOut(runs[n.i], &ran[n.i], fmt.Sprintf("would search %s %s times over the period, and the run's --grafana-searches %s was spent", n.kind, count(n.miss), count(s.run)))
+			leaveOut(runs[n.i], &ran[n.i], fmt.Sprintf("would search %s %s times over the period, and the run's --grafana-searches %s was spent", n.kind, count(len(miss)), count(s.run)))
 			continue
 		}
-		out[n.i] = &searchRule{reserved: n.miss, spare: s.perRule - n.total}
+		out[n.i] = &searchRule{spare: s.perRule - n.total}
 	}
 	return out
 }

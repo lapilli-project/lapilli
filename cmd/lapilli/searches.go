@@ -64,14 +64,54 @@ func (f *verdictFlags) readSearchInfo(ctx context.Context, stderr io.Writer) {
 	f.searchInfo = info
 }
 
+// searchesCompare reports whether --grafana names only the Grafana whose
+// data sources are read and searched for --compare: the rules are the two
+// sets of files, and nothing is read of that Grafana's rules, their state
+// history or its notification policies.
+func (f *verdictFlags) searchesCompare() bool {
+	return len(f.compare) > 0 && f.grafanaSearches > 0 && f.grafana != ""
+}
+
+// readsGrafanaRules reports whether the rules are read from --grafana.
+func (f *verdictFlags) readsGrafanaRules() bool {
+	return f.grafana != "" && !f.searchesCompare()
+}
+
+// readComparedSources asks, for searchesCompare, the Grafana what the data
+// sources of the rules of both sides are, once, and only then reads each
+// side as replayable (loadVersions and --compare's loading leave that to
+// here), as readRules does for the rules it reads.
+func (f *verdictFlags) readComparedSources(ctx context.Context, stderr io.Writer, sides ...[]rules.Rule) {
+	f.dataSources, f.kinds = grafanaDataSources(ctx, f, slices.Concat(sides...), stderr)
+	f.readSearchInfo(ctx, stderr)
+	for _, rs := range sides {
+		f.replaying().Apply(rs)
+	}
+	f.noteSearchedBy(stderr, sides...)
+}
+
+// applyRead reads rules just read from files as replayable, unless the
+// data sources of both sides are to be read first (readComparedSources).
+func (f *verdictFlags) applyRead(rs []rules.Rule) {
+	if !f.searchesCompare() {
+		f.replaying().Apply(rs)
+	}
+}
+
 // noteSearchedBy says, of each rule replayed by searching, what it is
 // searched with: the data source's plugin and its version.
-func (f *verdictFlags) noteSearchedBy(rs []rules.Rule, stderr io.Writer) {
+func (f *verdictFlags) noteSearchedBy(stderr io.Writer, sets ...[]rules.Rule) {
 	said := map[string]bool{}
 	var by []string
-	for i := range rs {
-		g := rs[i].Graph
-		if g == nil || rs[i].Unsupported != "" {
+	var every []*rules.Rule
+	for _, rs := range sets {
+		for i := range rs {
+			every = append(every, &rs[i])
+		}
+	}
+	for _, r := range every {
+		g := r.Graph
+		if g == nil || r.Unsupported != "" {
 			continue
 		}
 		var of []string
@@ -89,7 +129,7 @@ func (f *verdictFlags) noteSearchedBy(rs []rules.Rule, stderr io.Writer) {
 				by = append(by, line)
 			}
 		}
-		rs[i].SearchedBy = strings.Join(of, ", ")
+		r.SearchedBy = strings.Join(of, ", ")
 	}
 	if len(by) > 0 {
 		slices.Sort(by)
@@ -99,4 +139,25 @@ func (f *verdictFlags) noteSearchedBy(rs []rules.Rule, stderr io.Writer) {
 		}
 		fmt.Fprintf(stderr, "lapilli verdict: Elasticsearch and OpenSearch rules are searched through Grafana %s: %s\n", verdict.Clean(version), verdict.Clean(strings.Join(by, "; ")))
 	}
+}
+
+// comparedBothWays is before and after without the searched rules the
+// comparison c couldn't replay, which aren't swept: a sweep would search
+// what was left out.
+func (f *verdictFlags) comparedBothWays(c *verdict.Comparison, before, after []rules.Rule) (gone, came []rules.Rule) {
+	if !f.searchesCompare() {
+		return before, after
+	}
+	left := map[string]bool{}
+	for _, rc := range c.Rules {
+		left[rc.Rule] = rc.Before != nil && rc.Before.Unsupported != "" || rc.After != nil && rc.After.Unsupported != ""
+	}
+	searched := map[string]bool{}
+	for _, r := range slices.Concat(before, after) {
+		if len(r.Graph.SearchedRefs()) > 0 {
+			searched[r.Name] = true
+		}
+	}
+	out := func(r rules.Rule) bool { return left[r.Name] && searched[r.Name] }
+	return slices.DeleteFunc(slices.Clone(before), out), slices.DeleteFunc(slices.Clone(after), out)
 }

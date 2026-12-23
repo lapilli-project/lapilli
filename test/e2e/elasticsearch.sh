@@ -225,6 +225,27 @@ for u in Es Os; do
   done
 done
 
+# A change backtested: the two CountLast thresholds past any count, set beside
+# the provisioned file over the same period. The before side fires as a replay
+# of Grafana's rules does, the after side not at all, and no rule is left out.
+printf 'incidents: []\n' >"$work/none.yaml"
+plain=$("$work/lapilli" verdict --json --incidents "$work/none.yaml" "${searching[@]}" --prometheus "$pu" --from "$from" --to "$to" --step 10s)
+jq '(.groups[].rules[] | select(.uid == "EsCountLast" or .uid == "OsCountLast") | .data[] | select(.refId == "C") | .model.conditions[0].evaluator.params) = [1000000]' \
+  "$work/prov/alerting/rules.json" >"$work/proposed.json"
+cmp=$("$work/lapilli" verdict --json --rules "$work/proposed.json" --compare "$work/prov/alerting/rules.json" \
+  "${searching[@]}" --prometheus "$pu" --from "$from" --to "$to" --step 10s 2>"$work/said-compare")
+cat "$work/said-compare"
+for name in EsCountLast OsCountLast; do
+  want=$(jq --arg n "$name" '.rules[] | select(.rule == $n) | .firings' <<<"$plain")
+  got=$(jq -r --arg n "$name" '.rules[] | select(.rule == $n) | "\(.before.firings) \(.after.firings)"' <<<"$cmp")
+  if [ "$got" = "$want 0" ] && [ "$want" -gt 0 ]; then echo "ok: compare $name $got"; else
+    echo "FAILED: compare $name: before and after fired $got, the replay $want"
+    fail=1
+  fi
+done
+left=$(jq -c '(.unreplayed // [])' <<<"$cmp")
+if [ "$left" = "[]" ]; then echo "ok: compare left no rule out"; else echo "FAILED: compare left out $left"; fail=1; fi
+
 # A week (verdict's --since) of rules every 10s: caps past what it asks.
 pre=$("$work/lapilli" preflight --json --queries --grafana "$gf" --grafana-token-file "$work/viewer" \
   --grafana-searches 2000000 --grafana-searches-per-rule 100000 --prometheus "$pu" --step 10s || true)

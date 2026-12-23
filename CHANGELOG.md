@@ -4,6 +4,10 @@
 
 ### Added
 
+- `lapilli verdict --compare` backtests a change to Grafana's rules on
+  Elasticsearch and OpenSearch with `--grafana-searches`: `--grafana` is then
+  only searched, no rule is read of it, a changed number or `for` searches as
+  much as one replay, and a rule left out on one side is compared on neither.
 - `--client-cert-file` and `--client-key-file` (`verdict`, `serve`,
   `preflight`, `impact suggest`; the chart's `clientCertSecret`) give a
   client certificate to a server that asks for one (mTLS).
