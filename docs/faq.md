@@ -58,8 +58,9 @@ feeds they name, and to what those need in turn: a cloud's credential
 chain, an OpenID Connect provider's endpoints, the keys a sign-in in front
 signs with (`--proxy-jwt google-iap` fetches Google's from
 `www.gstatic.com`, `aws-alb` the load balancer's from
-`public-keys.auth.elb.REGION.amazonaws.com`), an SNS subscription to
-confirm. There is no telemetry and no update check. What is written for
+`public-keys.auth.elb.REGION.amazonaws.com`, or in GovCloud, China and the
+European Sovereign Cloud from AWS's S3 bucket for them), an SNS
+subscription to confirm. There is no telemetry and no update check. What is written for
 people to read goes only to a destination a flag names:
 
 - `lapilli verdict`: the report to the Slack webhook in

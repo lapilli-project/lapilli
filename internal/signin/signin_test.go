@@ -629,6 +629,11 @@ func (t toServer) RoundTrip(r *http.Request) (*http.Response, error) {
 // albServer serves keys as AWS does for eu-west-1, by id; asked is each
 // path asked for, with its host.
 func albServer(t *testing.T, keys map[string]*ecdsa.PrivateKey) (*http.Client, *[]string) {
+	return albServerAt(t, "public-keys.auth.elb.eu-west-1.amazonaws.com", keys)
+}
+
+// albServerAt is albServer for the region whose keys are at host.
+func albServerAt(t *testing.T, host string, keys map[string]*ecdsa.PrivateKey) (*http.Client, *[]string) {
 	var asked []string
 	var mu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -636,7 +641,7 @@ func albServer(t *testing.T, keys map[string]*ecdsa.PrivateKey) (*http.Client, *
 		asked = append(asked, r.Header.Get("X-Asked-Host")+r.URL.Path)
 		mu.Unlock()
 		k, ok := keys[strings.TrimPrefix(r.URL.Path, "/")]
-		if !ok || r.Header.Get("X-Asked-Host") != "public-keys.auth.elb.eu-west-1.amazonaws.com" {
+		if !ok || r.Header.Get("X-Asked-Host") != host {
 			http.NotFound(w, r)
 			return
 		}
@@ -708,12 +713,52 @@ func TestAWSALB(t *testing.T) {
 	// nothing else does.
 	for _, c := range []struct{ partition, region, want string }{
 		{"aws", "eu-west-1", "https://public-keys.auth.elb.eu-west-1.amazonaws.com/k"},
-		{"aws-cn", "cn-north-1", "https://public-keys.auth.elb.cn-north-1.amazonaws.com.cn/k"},
+		{"aws-cn", "cn-north-1", "https://aws-elb-public-keys-prod-cn-north-1.s3.cn-north-1.amazonaws.com.cn/k"},
+		{"aws-eusc", "eusc-de-east-1", "https://aws-elb-public-keys-prod-eusc-de-east-1.s3.eusc-de-east-1.amazonaws.eu/k"},
+		// AWS documents no keys for these: no host is guessed.
+		{"aws-cn", "cn-northwest-1", ""}, {"aws-cn", "eu-west-1", ""}, {"aws-eusc", "eu-west-1", ""}, {"aws-eusc", "eusc-de-east-2", ""},
 		{"aws-us-gov", "us-gov-west-1", "https://s3-us-gov-west-1.amazonaws.com/aws-elb-public-keys-prod-us-gov-west-1/k"},
 		{"aws", "evil.example/x", ""}, {"other", "eu-west-1", ""},
 	} {
 		if got, _ := albKeyURL(c.partition, c.region, "k"); got != c.want {
 			t.Errorf("%s %s: %q", c.partition, c.region, got)
+		}
+	}
+}
+
+// A load balancer of China or of the European Sovereign Cloud signs in with
+// the key in the bucket AWS documents for its region; one of a region with
+// none documented is refused at start, not at each sign-in.
+func TestAWSALBPartitions(t *testing.T) {
+	c := &clock{t0}
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	for _, x := range []struct{ partition, region, host string }{
+		{"aws-cn", "cn-north-1", "aws-elb-public-keys-prod-cn-north-1.s3.cn-north-1.amazonaws.com.cn"},
+		{"aws-eusc", "eusc-de-east-1", "aws-elb-public-keys-prod-eusc-de-east-1.s3.eusc-de-east-1.amazonaws.eu"},
+		{"aws-cn", "cn-northwest-1", ""},
+		{"aws-eusc", "eu-west-1", ""},
+	} {
+		arn := "arn:" + x.partition + ":elasticloadbalancing:" + x.region + ":123456789012:loadbalancer/app/lapilli/0123456789abcdef"
+		client, asked := albServerAt(t, x.host, map[string]*ecdsa.PrivateKey{"kid-1": key})
+		p, err := NewProxy(Proxy{Kind: AWSALB, ALBArn: arn, Client: client, Now: c.now, Claims: Claims{UserClaim: "email"}})
+		if x.host == "" {
+			if err == nil || !strings.Contains(err.Error(), "doesn't document") || !strings.Contains(err.Error(), x.region) {
+				t.Errorf("%s: %v, want it refused, saying why", arn, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", arn, err)
+			continue
+		}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("X-Amzn-Oidc-Data", albToken(key, "kid-1", map[string]any{"signer": arn},
+			map[string]any{"email": "ana@example.com", "exp": t0.Add(time.Minute).Unix()}))
+		if id, err := p.Identify(r); err != nil || id.User != "ana@example.com" {
+			t.Errorf("%s: %+v %v", arn, id, err)
+		}
+		if len(*asked) != 1 || (*asked)[0] != x.host+"/kid-1" {
+			t.Errorf("%s: keys fetched %v", arn, *asked)
 		}
 	}
 }

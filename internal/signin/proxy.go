@@ -67,7 +67,7 @@ const (
 )
 
 // albARN is an Application Load Balancer's ARN: partition, region.
-var albARN = regexp.MustCompile(`^arn:(aws|aws-cn|aws-us-gov):elasticloadbalancing:([a-z]{2}(?:-[a-z]+)+-\d):\d{12}:loadbalancer/app/[A-Za-z0-9-]{1,32}/[0-9a-f]{16}$`)
+var albARN = regexp.MustCompile(`^arn:(aws|aws-cn|aws-us-gov|aws-eusc):elasticloadbalancing:((?:[a-z]{2}|eusc)(?:-[a-z]+)+-\d):\d{12}:loadbalancer/app/[A-Za-z0-9-]{1,32}/[0-9a-f]{16}$`)
 
 // CheckProxy says what's wrong with a proxy's settings, if anything.
 func CheckProxy(p Proxy) error {
@@ -77,8 +77,12 @@ func CheckProxy(p Proxy) error {
 			return errors.New("--proxy-jwt google-iap needs --proxy-jwt-audience, the backend service's, like /projects/123456789012/global/backendServices/1234567890123456789")
 		}
 	case AWSALB:
-		if !albARN.MatchString(p.ALBArn) {
+		m := albARN.FindStringSubmatch(p.ALBArn)
+		if m == nil {
 			return errors.New("--proxy-jwt aws-alb needs --proxy-jwt-alb-arn, the load balancer's ARN, like arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/lapilli/0123456789abcdef")
+		}
+		if _, ok := albKeyURL(m[1], m[2], "k"); !ok {
+			return fmt.Errorf("--proxy-jwt-alb-arn: AWS doesn't document where a load balancer's keys are in %s (partition %s), so its sign-ins can't be checked", m[2], m[1])
 		}
 	case JWKS:
 		switch {
@@ -281,7 +285,9 @@ func (p *Proxy) albClaims(ctx context.Context, raw string) (map[string]any, erro
 
 // albKeyURL is where a load balancer's public key is, by its partition,
 // its region and the key's id, from AWS's fixed hosts alone: nothing a
-// token says can steer it elsewhere. ok is false for what isn't one.
+// token says can steer it elsewhere. ok is false for what isn't one, and
+// for a region of China or the European Sovereign Cloud whose bucket AWS
+// doesn't document: a bucket's name guessed at could be anyone's.
 func albKeyURL(partition, region, kid string) (u string, ok bool) {
 	if !albKid.MatchString(kid) || !albRegion.MatchString(region) {
 		return "", false
@@ -290,7 +296,13 @@ func albKeyURL(partition, region, kid string) (u string, ok bool) {
 	case "aws":
 		return "https://public-keys.auth.elb." + region + ".amazonaws.com/" + kid, true
 	case "aws-cn":
-		return "https://public-keys.auth.elb." + region + ".amazonaws.com.cn/" + kid, true
+		if region == "cn-north-1" {
+			return "https://aws-elb-public-keys-prod-cn-north-1.s3.cn-north-1.amazonaws.com.cn/" + kid, true
+		}
+	case "aws-eusc":
+		if region == "eusc-de-east-1" {
+			return "https://aws-elb-public-keys-prod-eusc-de-east-1.s3.eusc-de-east-1.amazonaws.eu/" + kid, true
+		}
 	case "aws-us-gov":
 		return "https://s3-" + region + ".amazonaws.com/aws-elb-public-keys-prod-" + region + "/" + kid, true
 	}
@@ -298,7 +310,7 @@ func albKeyURL(partition, region, kid string) (u string, ok bool) {
 }
 
 // albRegion is an AWS region's name.
-var albRegion = regexp.MustCompile(`^[a-z]{2}(?:-[a-z]+)+-\d$`)
+var albRegion = regexp.MustCompile(`^(?:[a-z]{2}|eusc)(?:-[a-z]+)+-\d$`)
 
 // albKeys are a load balancer's public keys, by id, each fetched once.
 // Keys not held are fetched from a budget of their own, a few at once and

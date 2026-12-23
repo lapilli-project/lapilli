@@ -129,6 +129,14 @@
 
 ### Fixed
 
+- `--proxy-jwt aws-alb` takes a load balancer of the European Sovereign
+  Cloud (`arn:aws-eusc:`), whose ARN was refused, and one of China
+  (Beijing), whose keys were asked of a host that doesn't exist, so that no
+  one could sign in. Their keys are read from the S3 buckets AWS documents;
+  a load balancer of a region with none documented, such as China (Ningxia),
+  is refused at start, saying so, where each sign-in failed. The buckets
+  answer, but no sign-in through a real load balancer there has been tried
+  ([docs/design/signin.md](docs/design/signin.md)).
 - `lapilli verdict --datadog` replays Datadog's monitors as a real account
   evaluated them ([design](docs/design/datadog.md#checked-on-an-account)). A
   group of several sources has them brought together before the window is
