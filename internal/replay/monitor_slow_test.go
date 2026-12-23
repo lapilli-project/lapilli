@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 )
@@ -244,8 +245,8 @@ func TestMonitorSlowGroups(t *testing.T) {
 	}
 }
 
-// Groups that report every ten seconds but for a pause aren't slow, nor, but
-// for a sum, are those of every fifteen, nor any that report every minute beside
+// Of a group that reports every ten seconds, the hours it paused in are asked
+// again, and those it began or ended in aren't. It isn't slow, nor, but for a sum, are those of every fifteen, nor any that report every minute beside
 // others that together do every ten seconds: they cost the two requests that
 // say so.
 func TestMonitorNotSlow(t *testing.T) {
@@ -258,9 +259,11 @@ func TestMonitorNotSlow(t *testing.T) {
 		agg  string
 		fine bool
 	}{
-		{often, "avg", false}, {often, "max", false}, {often, "sum", false},
+		{often, "avg", true}, {often, "max", true}, {often, "sum", true},
+		{slowly(1, 5000, 10, 24), "avg", false}, {paused(1, 21, 20*3600+2000, 21*3600), "avg", false}, {paused(1, 24, 0, 21*3600+2000), "max", false}, {slowly(1, 0, 10, 20), "sum", false},
 		{slowly(1, 0, 15, 24), "avg", false}, {slowly(1, 0, 15, 24), "sum", true},
 		{slowly(1, 0, 60, 24), "max", true}, {nil, "sum", false}, {nil, "max", false},
+		{paused(1, 24, 3600, 4500, 20000, 21000, 40000, 42000, 60000, 60900, 80000, 81000), "max", true},
 	} {
 		groups := map[string]map[int]float64{"a": c.pts}
 		if c.pts == nil {
@@ -274,7 +277,10 @@ func TestMonitorNotSlow(t *testing.T) {
 		if _, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, ddT0.Add(20*time.Hour), ddT0.Add(24*time.Hour), false, true); err != nil {
 			t.Fatal(err)
 		}
-		if d.steps[time.Hour] != 2 || (d.steps[rules.Finest] > 0) != c.fine {
+		if d.steps[rules.Finest] > 2*d.steps[time.Minute] {
+			t.Errorf("%s: asked %v", c.agg, d.steps)
+		}
+		if d.steps[5*time.Minute] != 2 || (d.steps[rules.Finest] > 0) != c.fine {
 			t.Errorf("%s: asked %v", c.agg, d.steps)
 		}
 	}
@@ -397,7 +403,7 @@ func TestMonitorSlowInParts(t *testing.T) {
 	groups := map[string]map[int]float64{"a": slowly(1, 20, 240, 6), "b": slowly(2, 7210, 300, 6), "fast": slowly(9, 0, 10, 6)}
 	for _, delay := range []int{0, 900} {
 		var want []prom.Series
-		for _, max := range []int{0, 12000, 8000} {
+		for _, max := range []int{0, 8000, 6000} {
 			d := newFilled(groups)
 			d.max = max
 			r := monitor(t, "avg(last_5m):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50), "evaluation_delay": delay})
@@ -489,7 +495,7 @@ func TestMonitorSlowGroupStops(t *testing.T) {
 		if len(mr.slow) != 1 {
 			t.Fatalf("slow %v", mr.slow)
 		}
-		if err := mr.addSlow(context.Background(), d, p); err != nil {
+		if err := mr.addSlow(context.Background(), d, p, nil); err != nil {
 			t.Fatal(err)
 		}
 		evaluateMinutes(t, mr, 1, 3*day)
@@ -510,5 +516,164 @@ func TestMonitorSlowShared(t *testing.T) {
 	_, fs := Run(context.Background(), WithDatadog(noHistory{}, newFilled(groups)), []Version{{Rules: []rules.Rule{a, b, a}}}, ddT0.Add(time.Hour), ddT0.Add(4*time.Hour), time.Minute, 1)
 	if len(fs) != 6 {
 		t.Errorf("%d firings: %+v", len(fs), fs)
+	}
+}
+
+// paused is every ten seconds for hours, but for pauses: a from and a to each.
+func paused(seed uint64, hours int, pauses ...int) map[int]float64 {
+	pts := slowly(seed, 0, 10, hours)
+	for i := 0; i < len(pauses); i += 2 {
+		for s := pauses[i]; s < pauses[i+1]; s += 10 {
+			delete(pts, s)
+		}
+	}
+	return pts
+}
+
+// A group that pauses and comes back is held, not on the line to a point no
+// evaluation knew yet, and by as much whatever period is read.
+func TestMonitorPaused(t *testing.T) {
+	const h = 3600
+	groups := map[string]map[int]float64{
+		"fast": slowly(9, 0, 10, 40),
+		"a":    paused(1, 40, 30*h+600, 30*h+1500, 33*h+3000, 34*h+500), // 15 minutes, and 18 across the hour
+		"b":    paused(2, 40, 29*h+1800, 32*h+900),                      // hours
+		"c":    paused(3, 40, 31*h-240, 31*h+240, 35*h+3590, 36*h+590),  // eight minutes, half in each hour
+		"d":    paused(4, 35, 34*h+1000, 34*h+1700),                     // in its last hour
+		"e":    paused(5, 40, 0, 30*h+900, 30*h+1800, 30*h+2700),        // and in its first
+		"f":    paused(6, 33, 32*h+2400, 33*h),                          // one that only ends
+	}
+	for _, agg := range []string{"max", "avg", "sum"} {
+		for _, window := range []int{1, 5, 30} {
+			at := func(from, to int) map[string]map[time.Time]float64 {
+				r := monitor(t, fmt.Sprintf("%s(last_%dm):avg:m{*} by {node} > 50", agg, window), map[string]any{"thresholds": th(50)})
+				got, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, newFilled(groups)), r, ddT0.Add(time.Duration(from)*time.Hour), ddT0.Add(time.Duration(to)*time.Hour), true, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out := map[string]map[time.Time]float64{}
+				for _, s := range got {
+					out[s.Labels["node"]] = map[time.Time]float64{}
+					for _, p := range s.Samples {
+						out[s.Labels["node"]][p.T] = p.V
+					}
+				}
+				return out
+			}
+			d, long, wrong := newFilled(groups), at(27, 38), 0
+			for host := range groups {
+				for e := 27 * h; e <= 38*h; e += 60 {
+					all := d.in(host, e-window*60, e, e+60)
+					v, ok := long[host][ddT0.Add(time.Duration(e)*time.Second)]
+					if ok != (len(all) > 0) || ok && math.Abs(v-aggregate(agg, all)) > 1e-6 {
+						if wrong++; wrong < 4 {
+							t.Errorf("%s(last_%dm) of %s at %dh%dm: %v %v, want %v of %d points", agg, window, host, e/h, e%h/60, v, ok, aggregate(agg, all), len(all))
+						}
+					}
+				}
+			}
+			for _, p := range [][2]int{{29, 33}, {30, 34}, {31, 37}, {35, 36}} {
+				for host, vs := range at(p[0], p[1]) {
+					for x, v := range vs {
+						if x.Before(ddT0.Add(time.Duration(p[1])*time.Hour-10*time.Minute)) && math.Abs(v-long[host][x]) > 1e-6 {
+							t.Fatalf("%s(last_%dm) of %s at %v: %v over %v, %v over all", agg, window, host, x, v, p, long[host][x])
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// What a review found: a firing carried into a stretch before any point of its
+// group's, a sum's first interval, and periods that end or begin within an hour.
+func TestMonitorStretchEdges(t *testing.T) {
+	run := func(groups map[string]map[int]float64, query string, options map[string]any, from, to time.Duration) (*filled, map[string][]prom.Sample) {
+		t.Helper()
+		d := newFilled(groups)
+		got, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), monitor(t, query, options), ddT0.Add(from), ddT0.Add(to), true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][]prom.Sample{}
+		for _, s := range got {
+			out[s.Labels["node"]] = s.Samples
+		}
+		return d, out
+	}
+	steadily := map[string]map[int]float64{"a": slowly(1, 0, 10, 40), "b": slowly(2, 0, 10, 40)}
+	for _, end := range []time.Duration{30 * time.Hour, 30*time.Hour + 20*time.Minute, 30*time.Hour + 26*time.Minute, 30*time.Hour + 28*time.Minute, 30*time.Hour + 50*time.Minute} {
+		for _, delay := range []int{0, 60, 900} {
+			d, _ := run(steadily, "avg(last_5m):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50), "evaluation_delay": delay}, 27*time.Hour, end)
+			if d.steps[rules.Finest] != 0 {
+				t.Errorf("to %v, delay %d: asked %v", end, delay, d.steps)
+			}
+		}
+	}
+
+	_, sums := run(map[string]map[int]float64{"a": high(0, 240, 60*3600)}, "sum(last_1d):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50)}, 30*time.Hour+10*time.Minute, 32*time.Hour)
+	for _, p := range sums["a"] {
+		if math.Abs(p.V-32400) > 100 {
+			t.Fatalf("a day's sum at %v: %v", p.T, p.V)
+		}
+	}
+
+	lo := 24 * 3600
+	for _, first := range []int{120, 300, 500, 900, 1500} {
+		groups := map[string]map[int]float64{"fast": slowly(9, 0, 10, 30), "a": {}}
+		for s := lo + first; s < 30*3600; s += 240 {
+			groups["a"][s] = 45
+		}
+		r := monitor(t, "max(last_1m):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50, "critical_recovery", 40)})
+		from := ddT0.Add(48 * time.Hour)
+		for _, p := range groups {
+			for s, v := range maps.Clone(p) {
+				p[s+24*3600] = v
+			}
+		}
+		_, ps := monitorPieces(r, from, from.Add(time.Hour))
+		for s := range maps.Clone(groups["a"]) {
+			if ddT0.Add(time.Duration(s) * time.Second).Before(ps[0][0].Add(time.Duration(first) * time.Second)) {
+				delete(groups["a"], s)
+			}
+		}
+		ctx := WithFiring(context.Background(), map[string][]firing.Firing{r.Name: {{Rule: r.Name, Labels: map[string]string{"node": "a"}, Start: ddT0}}})
+		_, fs := Run(ctx, WithDatadog(noHistory{}, newFilled(groups)), []Version{{Rules: []rules.Rule{r}}}, from, from.Add(time.Hour), time.Minute, 1)
+		held := false
+		for _, f := range fs {
+			held = held || f.Labels["node"] == "a" && f.Start.Equal(from) && f.End.IsZero()
+		}
+		if !held {
+			t.Errorf("first point %ds in: %+v", first, fs)
+		}
+	}
+
+	// Two minutes without a point, then a stretch that begins in them.
+	for _, gap := range []int{70, 120, 150} {
+		for off := -300; off <= 300; off += 60 {
+			at := 29*3600 + off
+			a := high(0, 10, 31*3600)
+			for s := range a {
+				a[s] = 10
+				if s >= at && s < at+gap || s >= 29*3600+900 && s < 30*3600 {
+					delete(a, s)
+				}
+			}
+			_, got := run(map[string]map[int]float64{"a": a, "fast": slowly(9, 0, 10, 31)}, "sum(last_1m):avg:m{*} by {node} > 100", map[string]any{"thresholds": th(100)}, 29*time.Hour, 30*time.Hour+10*time.Minute)
+			for _, p := range got["a"] {
+				if p.V > 60.01 {
+					t.Fatalf("gap %d at %d: %v at %v", gap, off, p.V, p.T)
+				}
+			}
+		}
+	}
+
+	w := &window{agg: "avg", bucket: time.Minute}
+	for i := range 60 {
+		w.add(prom.Sample{T: ddT0.Add(time.Duration(i) * time.Minute), V: map[int]float64{0: 0.1, 1: 0.2, 2: 0.3}[i]})
+		w.drop(ddT0.Add(time.Duration(i-4) * time.Minute))
+		if v, _ := w.value(0, 0); i > 7 && v != 0 {
+			t.Fatalf("%v left of nothing at %d", v, i)
+		}
 	}
 }

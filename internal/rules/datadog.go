@@ -158,10 +158,10 @@ func (q MonitorQuery) Unfilled() bool { return q.Mod != "" }
 // Counted reports whether the query is evaluated as counts, .as_count().
 func (q MonitorQuery) Counted() bool { return q.Mod == "as_count" }
 
-// OwnByHour is how many of the finest intervals each group had a point of its
-// own in, by the hour: how often it reports.
-func (q MonitorQuery) OwnByHour() string {
-	return q.rolled(ownFill, "count", time.Hour)
+// OwnCounts is how many of the finest intervals each group had a point of its
+// own in, by each: how often it reports.
+func (q MonitorQuery) OwnCounts(each time.Duration) string {
+	return q.rolled(ownFill, "count", each)
 }
 
 // ownFill has Datadog fill nothing in.

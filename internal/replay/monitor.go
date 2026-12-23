@@ -106,8 +106,8 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 		out[i] = askedRange{expr: expr, start: p[0], end: p[1], step: every}
 	}
 	if h, ok := monitorHours(every, pieces); ok {
-		for _, expr := range hourly(r.Monitor) {
-			out = append(out, askedRange{expr: expr, start: h[0], end: h[1], step: time.Hour})
+		for _, expr := range counts(r.Monitor, every) {
+			out = append(out, askedRange{expr: expr, start: h[0], end: h[1], step: tally(every)})
 		}
 	}
 	return out
@@ -131,10 +131,13 @@ type monitorGroup struct {
 	points []prom.Sample
 	next   int
 	win    window
-	// slow says it is read at rules.Finest (slowGroups); own are then the
-	// times of its own points, the others' being filled in: those from
+	// slow are when it is read at rules.Finest (slowTimes); own are then
+	// the times of its own points, the others' being filled in: those from
 	// known on, the newest an evaluation has known, whose value is value.
-	slow  bool
+	// fine says the last evaluation was in one.
+	slow  stretches
+	fine  bool
+	fed   bool // a point of its own has been
 	own   []time.Time
 	known time.Time
 	value float64
@@ -171,6 +174,20 @@ type window struct {
 	bucket  time.Duration
 	counts  []bucketCount
 	scanned int
+	// weigh says how many of the finest intervals a point is of, where they
+	// aren't alike: an average's points weigh so, and of is their sum.
+	weigh func(time.Time) float64
+	of    float64
+}
+
+// put adds v, of a point at t, to the sum, or with by -1 takes it out.
+func (w *window) put(t time.Time, v, by float64) {
+	if w.weigh != nil && w.agg == "avg" {
+		n := w.weigh(t)
+		w.of += by * n
+		v *= n
+	}
+	w.sum += by * v
 }
 
 // bucketCount is how many buckets have a point, of buckets that start phase
@@ -193,7 +210,7 @@ func (w *window) add(p prom.Sample) {
 		}
 	}
 	w.vals = append(w.vals, p)
-	w.sum += p.V
+	w.put(p.T, p.V, 1)
 	w.moved++
 	if w.agg == "min" || w.agg == "max" {
 		for len(w.best) > 0 && !w.beats(w.best[len(w.best)-1].V, p.V) {
@@ -213,8 +230,10 @@ func (w *window) beats(a, b float64) bool {
 
 // drop takes out the points before from.
 func (w *window) drop(from time.Time) {
+	most := 0.0
 	for w.head < len(w.vals) && w.vals[w.head].T.Before(from) {
-		w.sum -= w.vals[w.head].V
+		most = max(most, math.Abs(w.vals[w.head].V))
+		w.put(w.vals[w.head].T, w.vals[w.head].V, -1)
 		for i := range w.counts {
 			// The last point of its bucket to go.
 			c := &w.counts[i]
@@ -232,12 +251,18 @@ func (w *window) drop(from time.Time) {
 		w.vals = append(w.vals[:0:0], w.vals[w.head:]...)
 		w.head = 0
 	}
-	// A running sum drifts: added again from its points now and then.
-	if w.moved > 4*len(w.vals)+1024 {
-		w.sum, w.moved = 0, 0
-		for _, p := range w.vals[w.head:] {
-			w.sum += p.V
-		}
+	// A running sum drifts: added again from its points now and then, and where
+	// what is left may be no more than that.
+	if w.moved > 4*len(w.vals)+1024 || most > 0 && math.Abs(w.sum) <= 1e-9*most {
+		w.resum()
+	}
+}
+
+// resum adds the sum up again from its points.
+func (w *window) resum() {
+	w.sum, w.of, w.moved = 0, 0, 0
+	for _, p := range w.vals[w.head:] {
+		w.put(p.T, p.V, 1)
 	}
 }
 
@@ -251,6 +276,8 @@ func (w *window) value(held int, v float64) (float64, bool) {
 		return 0, false
 	case w.agg == "sum":
 		return w.sum + v*float64(held), true
+	case w.agg == "avg" && w.weigh != nil:
+		return (w.sum + v*float64(held)) / (w.of + float64(held)), true
 	case w.agg == "avg":
 		return (w.sum + v*float64(held)) / float64(w.len()+held), true
 	case len(w.best) == 0:
@@ -265,7 +292,7 @@ func (w *window) value(held int, v float64) (float64, bool) {
 // of that time and no other but those held after them, is full: its first
 // bucket with a point and no more than three without one.
 func (w *window) full(from, to time.Time, every time.Duration, held []time.Time) bool {
-	if w.len()+len(held) == int(to.Sub(from)/every) {
+	if w.weigh == nil && w.len()+len(held) == int(to.Sub(from)/every) {
 		return true // a point at every interval
 	}
 	if w.len()+len(held) == 0 {
@@ -396,9 +423,9 @@ type monitorRun struct {
 	parked map[string]*monitorGroup
 	at     time.Time
 	quiet  bool
-	// slow are the groups read at rules.Finest, by their key, and times,
+	// slow are when groups are read at rules.Finest, by their key, and times,
 	// with any, those at which a group of the query has a point.
-	slow  map[string]bool
+	slow  map[string]stretches
 	times []time.Time
 	// ownTo is how far the slow groups' own points are read, and ahead are
 	// those of groups with no point to evaluate yet, by their key.
@@ -506,9 +533,22 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 	for key, g := range mr.groups {
 		every := mr.every
 		var held []time.Time
-		if g.slow {
+		slow := g.slow.has(end.Add(-1))
+		switch {
+		case slow:
+			if !g.fine && g.fed && g.known.Before(g.last) {
+				// From an interval of every's: known to its end.
+				g.known = g.last
+				if !g.slow.has(g.last) {
+					g.known = g.last.Add(mr.every - rules.Finest)
+				}
+			}
 			every, held = rules.Finest, mr.known(g, e, start, end)
+		case len(g.own) > 0:
+			i, _ := slices.BinarySearchFunc(g.own, end, time.Time.Compare)
+			g.own = g.own[i:]
 		}
+		g.fine = slow
 		newest := func(t time.Time) {
 			if g.last.IsZero() || t.Sub(g.last) >= newGroupAfter {
 				g.since = t
@@ -517,10 +557,13 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 				g.last, g.resolved = t, false
 			}
 		}
-		for g.next < len(g.points) && g.points[g.next].T.Before(end) && !(g.slow && g.points[g.next].T.After(g.known)) {
+		for g.next < len(g.points) && g.points[g.next].T.Before(end) && !(slow && g.points[g.next].T.After(g.known)) {
 			p := g.points[g.next]
 			newest(p.T)
-			g.value = p.V
+			g.value, g.fed = p.V, true
+			if m.Query.TimeAgg == "sum" && !g.slow.has(p.T) {
+				g.value *= float64(rules.Finest) / float64(mr.every) // one of those it adds up
+			}
 			g.win.add(p)
 			g.next++
 		}
@@ -528,14 +571,14 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			newest(held[len(held)-1])
 		}
 		// Filled in after the newest known, and no window's any more.
-		for g.slow && g.next < len(g.points) && g.points[g.next].T.Before(start) {
+		for slow && g.next < len(g.points) && g.points[g.next].T.Before(start) {
 			g.next++
 		}
 		g.win.drop(start)
 		// An empty window holds nothing, and points all fed nothing: freed,
 		// so that a group gone quiet costs no more than its labels.
 		if g.win.len() == 0 {
-			g.win = window{agg: g.win.agg, bucket: g.win.bucket}
+			g.win = window{agg: g.win.agg, bucket: g.win.bucket, weigh: g.win.weigh}
 		}
 		switch {
 		case g.next == len(g.points):
@@ -565,6 +608,9 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			continue // nothing of it yet
 		}
 		// Since the data stopped: from the end of the newest interval.
+		if g.slow.has(g.last) {
+			every = rules.Finest
+		}
 		silent := end.Sub(g.last.Add(every))
 		if !mr.values {
 			if m.Timeout > 0 && silent >= m.Timeout && g.firing {
@@ -705,7 +751,7 @@ func (mr *monitorRun) add(series []prom.Series) error {
 				g.state, g.firing, g.assumed = stateAlert, true, true
 			}
 		}
-		g.slow = mr.slow[k]
+		mr.readSlow(g, k)
 		for _, p := range s.Samples {
 			if !p.T.After(g.read) {
 				return &notReplayed{"its metric's points for one group don't come in time order"}
@@ -724,90 +770,209 @@ func monitorHours(every time.Duration, pieces [][2]time.Time) (r [2]time.Time, o
 	if len(pieces) == 0 {
 		return r, false
 	}
-	r[0] = pieces[0][0].Add(time.Hour - 1).Truncate(time.Hour)
+	r[0] = pieces[0][0].Truncate(time.Hour)
 	r[1] = pieces[len(pieces)-1][1].Add(time.Hour - 1).Truncate(time.Hour)
 	return r, r[0].Before(r[1])
 }
 
-// hourly are the queries monitorHours is asked: how many of the finest
-// intervals each group had a point of its own in, by the hour, and how many
+// counts are the queries monitorHours is asked: how many of the finest
+// intervals each group had a point of its own in, by tally, and how many
 // any had, when it isn't of one group.
-func hourly(m *rules.Monitor) []string {
+func counts(m *rules.Monitor, every time.Duration) []string {
 	if m.Query.Unfilled() {
 		return nil // nothing is filled in, so there is nothing to know
 	}
-	own := m.Query.OwnByHour()
+	own := m.Query.OwnCounts(tally(every))
 	if all := rules.Ungrouped(own); all != own {
 		return []string{own, all}
 	}
 	return []string{own}
 }
 
-// slowGroups are, by their key, the groups to read at rules.Finest, from what
-// hourly's queries answer. Datadog fills a group in where any other has a
-// point, but within an interval of every, at every ten seconds. Where the
-// groups' points together are every ten seconds that is the same, and slow is
-// a group that reports less often than an evaluation knows ahead (knows), as
-// its value is held where the interval's is on the line to its next. Where
-// they aren't, slow is one with a point in half of the finest intervals or
-// fewer: a 0 before a 100 came as 12.5. A sum counts each point filled in, so
-// it has one with any missing but for a few. An interval over a minute is of
-// a window of a day or more, whose edges are little of it: but for a sum,
-// slow is one with no point in a quarter of them. Two such hours are let
-// pass, as a group's first and last are, unless it has no other, they are its
-// last two, or one is the hour the reading ends in, at end, and it is judged by
-// as much of that as had passed.
-func slowGroups(m *rules.Monitor, own, all []prom.Series, every time.Duration, end time.Time) map[string]bool {
-	const hour = float64(time.Hour / rules.Finest)
-	// passed is how much of the hour from t had, by the reading's end.
-	passed := func(t time.Time) float64 { return min(1, float64(end.Sub(t))/float64(time.Hour)) }
+// stretches are times apart from one another, in order: each from its first to
+// before its second.
+type stretches [][2]time.Time
+
+// has reports whether t is in one of them.
+func (ss stretches) has(t time.Time) bool {
+	i, found := slices.BinarySearchFunc(ss, t, func(s [2]time.Time, t time.Time) int { return s[0].Compare(t) })
+	return found || i > 0 && t.Before(ss[i-1][1])
+}
+
+// and is ss with [a, b), which begins no earlier than the last of them.
+func (ss stretches) and(a, b time.Time) stretches {
+	if n := len(ss); n > 0 && !a.After(ss[n-1][1]) {
+		if b.After(ss[n-1][1]) {
+			ss[n-1][1] = b
+		}
+		return ss
+	}
+	return append(ss, [2]time.Time{a, b})
+}
+
+// readSlow has g, of key k, read as mr.slow says.
+func (mr *monitorRun) readSlow(g *monitorGroup, k string) {
+	g.slow = mr.slow[k]
+	if len(g.slow) > 0 && mr.every > rules.Finest && g.win.weigh == nil {
+		g.win.weigh = func(t time.Time) float64 {
+			if g.slow.has(t) {
+				return 1
+			}
+			return float64(mr.every / rules.Finest)
+		}
+		g.win.resum() // of points already in it
+	}
+}
+
+// tally is the interval a monitor's groups' points are counted by, to tell when
+// they are slow: short enough to show a pause, but for a window of a day or
+// more, whose edges are little of it.
+func tally(every time.Duration) time.Duration {
+	if every > time.Minute {
+		return time.Hour
+	}
+	return 5 * time.Minute
+}
+
+// slowTimes are, by their key, the intervals of tally in which groups are to be
+// read at rules.Finest, from what counts' queries answer: each judged by itself
+// and those beside it, so that it comes out the same whatever period is read.
+// Datadog fills a group in where any other has a point, but within an interval
+// of every, at every ten seconds. Where the groups' points together are every
+// ten seconds that is the same, and a group is slow while it reports less often
+// than an evaluation knows ahead (knows), as its value is held where the
+// interval's is on the line to its next. Where they aren't, it is with a point
+// in half of the finest intervals or fewer: a 0 before a 100 came as 12.5. A sum
+// counts each point filled in, so there it is with any missing but for a few. An
+// interval over a minute is of a window of a day or more: but for a sum, it is
+// slow with no point in a quarter of them.
+//
+// And a group is slow where it paused, in the intervals it stopped and came back
+// in: those with none between them, and those with half the points of one
+// beside, or two together short of as much and a little. The interval it began
+// in and the one it ended in have fewer of themselves, and are as those beside
+// them are, but for such a sum; but not one the reading ends in, at end, which is
+// judged by as much of it as had passed.
+func slowTimes(m *rules.Monitor, own, all []prom.Series, every time.Duration, end time.Time) map[string][]time.Time {
+	each := tally(every)
+	most := float64(each / rules.Finest)
+	// passed is how much of the interval from t had, by the reading's end.
+	passed := func(t time.Time) float64 { return min(1, float64(end.Sub(t))/float64(each)) }
+	// about is, of ps, the share of the finest intervals with a point in the
+	// i-th and, of short ones, those beside it, as one alone holds few.
+	about := func(ps []prom.Sample, i int, whole func(int) bool) float64 {
+		n, of := 0.0, 0.0
+		for j := max(i-1, 0); j <= min(i+1, len(ps)-1); j++ {
+			d := ps[j].T.Sub(ps[i].T).Abs()
+			if d > each || !whole(j) || j != i && each == time.Hour && whole(i) {
+				continue
+			}
+			n, of = n+ps[j].V, of+most*passed(ps[j].T)
+		}
+		if of == 0 {
+			return ps[i].V / (most * passed(ps[i].T))
+		}
+		return n / of
+	}
 	dense := map[time.Time]bool{}
 	for _, s := range all {
-		for _, p := range s.Samples {
-			dense[p.T] = p.V >= 0.95*hour*passed(p.T)
+		ps := upTo(s.Samples, end)
+		for i, p := range ps {
+			dense[p.T] = about(ps, i, func(int) bool { return true }) >= 0.95
 		}
 	}
-	slow := map[string]bool{}
+	slow := map[string][]time.Time{}
 	for _, s := range own {
-		n, last := 0, 0
-		for i, p := range s.Samples {
-			most := hour / 2
+		ps := upTo(s.Samples, end)
+		is := make([]bool, len(ps))
+		whole := func(i int) bool {
+			if i == len(ps)-1 {
+				return !ps[i].T.Add(each).Before(end) && end.Sub(ps[i].T) >= min(each/2, 10*time.Minute)
+			}
+			return i > 0
+		}
+		next := func(i int) bool { return i >= 0 && i+1 < len(ps) && ps[i+1].T.Sub(ps[i].T) == each }
+		lost := func(i int) float64 {
+			if !whole(i) {
+				return 0
+			}
+			v := ps[i].V / passed(ps[i].T)
+			best := v
+			if next(i-1) && whole(i-1) {
+				best = max(best, ps[i-1].V)
+			}
+			if next(i) && whole(i+1) {
+				best = max(best, ps[i+1].V) // more than had passed may be in it
+			}
+			return 1 - v/best
+		}
+		for i, p := range ps {
+			few, share := 0.5, about(ps, i, whole)
 			switch {
 			case m.Query.TimeAgg == "sum" && !dense[p.T]:
-				most = 0.95 * hour
+				// Those it began and ended in too: filled in to a whole one.
+				few, share = 0.95, min(share, p.V/(most*passed(p.T)))
 			case every > time.Minute:
-				most = 0.75 * float64(time.Hour/every)
+				few = 0.75 * float64(rules.Finest) / float64(every)
 			case dense[p.T]:
-				most = 0.9 * float64(time.Hour/knows)
+				few = 0.9 * float64(rules.Finest) / float64(knows)
 			}
-			ended := !p.T.Add(time.Hour).Before(end)
-			if p.V <= most*passed(p.T) {
-				n++
-				if i >= len(s.Samples)-2 {
-					last++
-				}
-				if ended && end.Sub(p.T) >= 10*time.Minute {
-					last = 2
+			if share <= few {
+				is[i] = true
+			}
+			if i+1 < len(ps) && !next(i) {
+				is[i], is[i+1] = true, true // none in those between
+			}
+			if every > time.Minute {
+				continue
+			}
+			if l := lost(i); l >= 0.5 {
+				is[i] = true
+			} else if next(i) && l > 0 {
+				if n := lost(i + 1); n > 0 && l+n >= 0.6 {
+					is[i], is[i+1] = true, true
 				}
 			}
 		}
-		if n > 2 || last == 2 || n > 0 && n == len(s.Samples) {
-			slow[sse.PairKey(s.Labels)] = true
+		for i, p := range ps {
+			if is[i] {
+				k := sse.PairKey(s.Labels)
+				slow[k] = append(slow[k], p.T)
+				if i+1 == len(ps) || every > time.Minute {
+					continue
+				}
+				// What was held after the last point before a pause is, in every
+				// window that has it, until the next is known.
+				for t := p.T.Add(each); t.Before(ps[i+1].T) && t.Sub(p.T) < each+fillFor+m.Query.Window; t = t.Add(each) {
+					slow[k] = append(slow[k], t)
+				}
+			}
 		}
 	}
 	return slow
 }
 
-// judge finds the slow groups of what the pieces read.
+// upTo are the points before end, of points in time order.
+func upTo(ps []prom.Sample, end time.Time) []prom.Sample {
+	i, _ := slices.BinarySearchFunc(ps, end, func(p prom.Sample, t time.Time) int { return p.T.Compare(t) })
+	return ps[:i]
+}
+
+// around is how long before and after a slow interval is read as it is: a pause
+// may begin at the end of the one before, and what is filled in goes on for
+// fillFor.
+const around = 10 * time.Minute
+
+// judge finds when groups are slow, in what the pieces read.
 func (mr *monitorRun) judge(ctx context.Context, h History, pieces [][2]time.Time) error {
 	r, ok := monitorHours(mr.every, pieces)
 	if !ok || mr.m.Query.Unfilled() {
 		return nil
 	}
 	var got [2][]prom.Series
-	for i, expr := range hourly(mr.m) {
+	for i, expr := range counts(mr.m, mr.every) {
 		var err error
-		if got[i], err = h.QueryRange(ctx, expr, r[0], r[1], time.Hour); err != nil {
+		if got[i], err = h.QueryRange(ctx, expr, r[0], r[1], tally(mr.every)); err != nil {
 			return err
 		}
 	}
@@ -815,7 +980,27 @@ func (mr *monitorRun) judge(ctx context.Context, h History, pieces [][2]time.Tim
 	if all == nil {
 		all = got[0]
 	}
-	mr.slow = slowGroups(mr.m, got[0], all, mr.every, pieces[len(pieces)-1][1])
+	lo, hi := pieces[0][0], pieces[len(pieces)-1][1]
+	mr.slow = map[string]stretches{}
+	each := tally(mr.every)
+	for k, at := range slowTimes(mr.m, got[0], all, mr.every, hi) {
+		var ss stretches
+		for _, t := range at {
+			a, b := t.Add(-around).Truncate(mr.every), t.Add(each+around+mr.every-1).Truncate(mr.every)
+			if a.Before(lo) {
+				a = lo
+			}
+			if b.After(hi) {
+				b = hi
+			}
+			if a.Before(b) {
+				ss = ss.and(a, b)
+			}
+		}
+		if len(ss) > 0 {
+			mr.slow[k] = ss
+		}
+	}
 	return nil
 }
 
@@ -839,18 +1024,101 @@ func (mr *monitorRun) parts(groups int, p [2]time.Time) [][2]time.Time {
 	return out
 }
 
-// addSlow reads the slow groups' points in p at rules.Finest, with what
-// Datadog fills in, and the times of their own, as far on as an evaluation in
-// p knows.
-func (mr *monitorRun) addSlow(ctx context.Context, h History, p [2]time.Time) error {
+// slowParts are p cut where the first of series begins being read at
+// rules.Finest and the last ends, each with whether it is between them: read at
+// once, however many groups pause however often, as each request counts against
+// the rate limit and a point asked for nothing doesn't.
+func (mr *monitorRun) slowParts(series []prom.Series, p [2]time.Time) (parts [][2]time.Time, slow []bool) {
+	a, b := p[1], p[0]
+	for _, s := range series {
+		for _, x := range mr.slow[sse.PairKey(s.Labels)] {
+			if !x[0].Before(p[1]) || !x[1].After(p[0]) {
+				continue
+			}
+			if x[0].Before(a) {
+				a = x[0]
+			}
+			if x[1].After(b) {
+				b = x[1]
+			}
+		}
+	}
+	if !a.Before(b) {
+		return [][2]time.Time{p}, []bool{false}
+	}
+	if a.Before(p[0]) {
+		a = p[0]
+	}
+	if b.After(p[1]) {
+		b = p[1]
+	}
+	if p[0].Before(a) {
+		parts, slow = append(parts, [2]time.Time{p[0], a}), append(slow, false)
+	}
+	for _, x := range mr.parts(len(series), [2]time.Time{a, b}) {
+		parts, slow = append(parts, x), append(slow, true)
+	}
+	if b.Before(p[1]) {
+		parts, slow = append(parts, [2]time.Time{b, p[1]}), append(slow, false)
+	}
+	return parts, slow
+}
+
+// within are the points of series in p.
+func within(series []prom.Series, p [2]time.Time) []prom.Series {
+	var out []prom.Series
+	for _, s := range series {
+		at := func(t time.Time) int {
+			i, _ := slices.BinarySearchFunc(s.Samples, t, func(p prom.Sample, t time.Time) int { return p.T.Compare(t) })
+			return i
+		}
+		if a, b := at(p[0]), at(p[1]); a < b {
+			out = append(out, prom.Series{Labels: s.Labels, Samples: s.Samples[a:b]})
+		}
+	}
+	return out
+}
+
+// addSlow reads the points in p at rules.Finest of the groups that are slow
+// then, with what Datadog fills in, and the times of their own, as far on as an
+// evaluation in p knows. Of the others, and of those when they aren't, it adds
+// series, what is read of p at every.
+func (mr *monitorRun) addSlow(ctx context.Context, h History, p [2]time.Time, series []prom.Series) error {
 	inner := mr.m.Query.Inner(rules.Finest)
 	got, err := h.QueryRange(ctx, inner, p[0], p[1], rules.Finest)
 	if err != nil {
 		return err
 	}
 	mr.times = append(mr.times, timesOf(got, int(p[1].Sub(p[0])/rules.Finest))...)
-	got = slices.DeleteFunc(slices.Clone(got), func(s prom.Series) bool { return !mr.slow[sse.PairKey(s.Labels)] })
-	if err := mr.add(got); err != nil {
+	all := map[string]*prom.Series{}
+	take := func(from []prom.Series, slow bool) {
+		for _, s := range from {
+			k := sse.PairKey(s.Labels)
+			ss := mr.slow[k]
+			if !slow && len(ss) == 0 {
+				all[k] = &prom.Series{Labels: s.Labels, Samples: s.Samples}
+				continue
+			}
+			for _, x := range s.Samples {
+				if ss.has(x.T) == slow {
+					if all[k] == nil {
+						all[k] = &prom.Series{Labels: s.Labels}
+					}
+					all[k].Samples = append(all[k].Samples, x)
+				}
+			}
+		}
+	}
+	take(series, false)
+	take(got, true)
+	both := make([]prom.Series, 0, len(all))
+	for k, s := range all {
+		if len(mr.slow[k]) > 0 {
+			slices.SortStableFunc(s.Samples, func(a, b prom.Sample) int { return a.T.Compare(b.T) })
+		}
+		both = append(both, *s)
+	}
+	if err := mr.add(both); err != nil {
 		return err
 	}
 	from, to := p[0], p[1].Add(mr.delay+knows)
@@ -866,9 +1134,12 @@ func (mr *monitorRun) addSlow(ctx context.Context, h History, p [2]time.Time) er
 		mr.ahead = map[string][]time.Time{}
 	}
 	for _, s := range own {
-		if k := sse.PairKey(s.Labels); mr.slow[k] {
+		k := sse.PairKey(s.Labels)
+		if ss := mr.slow[k]; len(ss) > 0 {
 			for _, x := range s.Samples {
-				mr.ahead[k] = append(mr.ahead[k], x.T)
+				if ss.has(x.T) || ss.has(x.T.Add(-mr.delay-knows)) {
+					mr.ahead[k] = append(mr.ahead[k], x.T)
+				}
 			}
 		}
 	}
@@ -945,20 +1216,18 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 		if err != nil {
 			return nil, err
 		}
-		isSlow := func(s prom.Series) bool { return mr.slow[sse.PairKey(s.Labels)] }
-		parts, slow := [][2]time.Time{p}, len(mr.slow) > 0 && slices.ContainsFunc(series, isSlow)
-		if slow {
-			parts = mr.parts(len(series), p)
-			series = slices.DeleteFunc(slices.Clone(series), isSlow)
-		}
-		if err := mr.add(series); err != nil {
-			return nil, err
-		}
-		for _, p := range parts {
-			if slow {
-				if err := mr.addSlow(ctx, target, p); err != nil {
-					return nil, err
-				}
+		parts, slow := mr.slowParts(series, p)
+		for i, p := range parts {
+			switch {
+			case len(parts) == 1 && !slow[i]:
+				err = mr.add(series)
+			case slow[i]:
+				err = mr.addSlow(ctx, target, p, within(series, p))
+			default:
+				err = mr.add(within(series, p))
+			}
+			if err != nil {
+				return nil, err
 			}
 			if err := mr.within(); err != nil {
 				return nil, err
@@ -1107,8 +1376,10 @@ func (mr *monitorRun) holdFiring(r rules.Rule, on []firing.Firing, lo, warm, fir
 		if mr.groups[k] != nil {
 			continue
 		}
-		mr.groups[k] = &monitorGroup{labels: group, win: window{agg: r.Monitor.Query.TimeAgg, bucket: r.Monitor.Bucket()},
-			slow: mr.slow[k], last: lo, state: stateAlert, firing: true}
+		g := &monitorGroup{labels: group, win: window{agg: r.Monitor.Query.TimeAgg, bucket: r.Monitor.Bucket()},
+			last: lo, state: stateAlert, firing: true}
+		mr.readSlow(g, k)
+		mr.groups[k] = g
 	}
 }
 
