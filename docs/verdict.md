@@ -668,6 +668,33 @@ without a proxy. It is read
 once, at start, so restart `serve` after it changes. Postgres takes its
 CA in its connection string (`sslrootcert`). No option skips the check.
 
+A server that asks for a client certificate (mTLS) is given one with
+`--client-cert-file FILE` and `--client-key-file FILE`, PEM files, the key
+unencrypted. Both are read again for each new connection, so a rotated pair
+is picked up, and the certificate is sent only to a server whose request it
+answers (its CAs and signature schemes). It is for the HTTPS requests
+`--ca-file` is for. Postgres takes its own in its connection string
+(`sslcert`, `sslkey`).
+
+A gateway before a server may want headers of its own.
+`--header-file URL=NAME=FILE`, given once for each header, sends `NAME` with
+`FILE`'s text on each request to `URL`'s origin (scheme, host and port) and
+no other. `URL` must be the origin of a server a flag names, such as
+`--prometheus`; its path is ignored, and it takes no query. The file is read
+for each request. Cloudflare Access's service tokens, for one, are two
+headers:
+
+```sh
+lapilli verdict ... --prometheus https://prometheus.example.com \
+  --header-file https://prometheus.example.com=CF-Access-Client-Id=./access-id \
+  --header-file https://prometheus.example.com=CF-Access-Client-Secret=./access-secret
+```
+
+The headers are added after a cloud's request is signed, and are not part of
+the signature. `Authorization`, `X-Scope-OrgID` and the headers lapilli sets
+itself can't be given. A value of 8 characters or more is taken out of what a
+server answers before it is shown, as a token is.
+
 For a cloud's,
 `--auth` sends the credentials it wants, taken from those the machine or
 pod already has (environment, workload identity, instance or managed

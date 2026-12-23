@@ -189,6 +189,20 @@ private one as a rule. Give its certificates, in PEM, with `--ca-file`
 the CA's certificate, not the server's key. A string to Postgres takes
 `sslrootcert` instead.
 
+A server that asks for a client certificate fails with
+`remote error: tls: certificate required; give one with --client-cert-file and
+--client-key-file`. Over TLS 1.2 a server may answer with another alert, such
+as `tls: handshake failure`, which lapilli says as it is: give the pair there
+too.
+
+### `HTTP 302` or `HTTP 403` from a gateway
+
+A sign-in gateway in front of the server, not the server itself, may answer
+so: a redirect to its sign-in page, which lapilli doesn't follow, or a
+refusal. If the gateway takes headers from a program, give them with
+`--header-file URL=NAME=FILE` (the chart's `requestHeaders`), `URL` being the
+origin lapilli asks ([Use `lapilli verdict`](verdict.md)).
+
 ### `not a Prometheus API response`
 
 ```

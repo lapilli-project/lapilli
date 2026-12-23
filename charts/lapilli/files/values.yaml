@@ -73,6 +73,22 @@ caBundle:
     name: ""
     key: ca.crt
 
+# A client certificate and its key, PEM, for a server that asks for one
+# (--client-cert-file, --client-key-file): these two keys of the Secret,
+# mounted at /var/run/lapilli/client-cert in lapilli's own containers, and
+# read again for each new connection. The recipes' jobs don't use it.
+clientCertSecret:
+  name: ""
+  certKey: tls.crt
+  keyKey: tls.key
+
+# Headers of your own, as a gateway before a server may want
+# (--header-file): each {url, name, secret: {name, key}} sends the header
+# name, its value the Secret's key, to url's origin and no other. url is a
+# server given elsewhere here, such as prometheus.url, with no query. The
+# recipes' jobs don't use them.
+requestHeaders: []
+
 # Alertmanager's configuration (--alertmanager-config, docs/check-content.md),
 # in both modes. It is read for the notification templates the rules sent by
 # Alertmanager are checked against (serve, unless serve.checkContent.enabled is

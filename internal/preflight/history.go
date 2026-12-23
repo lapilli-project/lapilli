@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"lapilli.dev/internal/egress"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/serve"
@@ -81,6 +82,8 @@ func (p *run) signedFor() string {
 		return "with --prometheus-user and --prometheus-token-file"
 	case h.TokenFile != "":
 		return "with --prometheus-token-file"
+	case egress.Carries(p.historyBase()):
+		return "with --header-file's headers"
 	}
 	return "with no credentials"
 }

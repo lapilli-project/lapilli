@@ -15,6 +15,8 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+
+	"lapilli.dev/internal/egress"
 )
 
 // OIDC is an OpenID Connect provider lapilli signs people in with: the
@@ -218,7 +220,8 @@ func (o *OIDC) Finish(ctx context.Context, st Start, code string) (Identity, err
 	defer cancel()
 	tok, err := c.Exchange(context.WithValue(ctx, oauth2.HTTPClient, o.Client), code, oauth2.VerifierOption(st.Verifier))
 	if err != nil {
-		return Identity{}, fmt.Errorf("the identity provider didn't take the code: %w", err)
+		// What it answered may repeat a header sent to it (--header-file).
+		return Identity{}, fmt.Errorf("the identity provider didn't take the code: %w", egress.Cleaned(err))
 	}
 	raw, _ := tok.Extra("id_token").(string)
 	if raw == "" {

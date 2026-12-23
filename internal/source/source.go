@@ -175,6 +175,9 @@ func Grafana(ctx context.Context, base, tokenFile, agent string, warn io.Writer)
 	if tokenFile != "" && strings.HasPrefix(base, "http://") && warn != nil {
 		fmt.Fprintln(warn, "lapilli: --grafana is plain http: the token goes unencrypted")
 	}
+	if egress.Carries(base) && strings.HasPrefix(base, "http://") && warn != nil {
+		fmt.Fprintln(warn, "lapilli: --grafana is plain http: --header-file's headers go unencrypted")
+	}
 	if tokenFile != "" {
 		b, err := os.ReadFile(tokenFile)
 		if err != nil {

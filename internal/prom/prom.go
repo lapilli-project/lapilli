@@ -471,10 +471,13 @@ func shownURL(raw string) string {
 // Datadog's API and application keys, and a password in its URL, which net/http sends as Basic; the longest
 // first, so that none is left in part.
 func sent(req *http.Request) []string {
+	// --header-file's values go on a copy of the request, and egress keeps
+	// them: every answer is cleared of each.
+	mine := egress.Sent()
 	if req == nil {
-		return nil
+		return mine
 	}
-	var out []string
+	out := mine
 	add := func(s string) {
 		if s = strings.Trim(strings.TrimSpace(s), `"`); len(s) >= 8 {
 			out = append(out, s)

@@ -70,32 +70,50 @@ func Bundle(b []byte) ([]*x509.Certificate, error) {
 	return certs, nil
 }
 
-// Trust has the default transport trust the bundle's certificates beside
-// the system's, keeping its other settings. Call it once, at start, before
-// any request: the bundle isn't read again.
-func Trust(bundle []byte) error {
-	certs, err := Bundle(bundle)
-	if err != nil {
-		return err
+// Trust is Private with a bundle alone.
+func Trust(bundle []byte) error { return Private(bundle, "", "") }
+
+// Private has the default transport trust the bundle's certificates beside
+// the system's, when a bundle is given, and give the client certificate of
+// certFile and keyFile to a server that asks, when those are, keeping its
+// other settings. Call it once, at start, before any request: the bundle
+// isn't read again, the pair is, for each handshake.
+func Private(bundle []byte, certFile, keyFile string) error {
+	var certs []*x509.Certificate
+	if bundle != nil {
+		var err error
+		if certs, err = Bundle(bundle); err != nil {
+			return err
+		}
 	}
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return errors.New("the default transport can't be given certificates")
 	}
-	pool, err := x509.SystemCertPool()
-	if err != nil {
-		pool = x509.NewCertPool()
-	}
-	for _, c := range certs {
-		pool.AddCert(c)
-	}
 	t := base.Clone()
 	if t.TLSClientConfig == nil {
 		t.TLSClientConfig = &tls.Config{}
 	}
-	t.TLSClientConfig.RootCAs = pool
+	if certs != nil {
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			pool = x509.NewCertPool()
+		}
+		for _, c := range certs {
+			pool.AddCert(c)
+		}
+		t.TLSClientConfig.RootCAs = pool
+	}
+	if certFile != "" {
+		t.TLSClientConfig.GetClientCertificate = presented(certFile, keyFile)
+	}
 	http.DefaultTransport = t
-	trusting.Store(t)
+	if certs != nil {
+		trusting.Store(t)
+	}
+	if certFile != "" {
+		pairing.Store(t)
+	}
 	return nil
 }
 

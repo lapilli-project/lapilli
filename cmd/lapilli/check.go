@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"lapilli.dev/internal/egress"
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
@@ -83,6 +84,9 @@ func runCheck(ctx context.Context, f *verdictFlags, versions []replay.Version, s
 		gh = f.grafanaHistory()
 		if f.checkGrafana != "" && f.grafanaTk != "" && plainHTTP(f.checkGrafana) {
 			fmt.Fprintln(stderr, "lapilli: --check-grafana is plain http: the token goes unencrypted")
+		}
+		if egress.Carries(f.checkGrafana) && plainHTTP(f.checkGrafana) {
+			fmt.Fprintln(stderr, "lapilli: --check-grafana is plain http: --header-file's headers go unencrypted")
 		}
 		if hw, err = gh.Where(ctx); err != nil {
 			fmt.Fprintf(stderr, "lapilli verdict: %s: what Grafana's rules really fired is read from GRAFANA_ALERTS.\n", verdict.Clean(err.Error()))

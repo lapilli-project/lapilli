@@ -157,8 +157,12 @@ func send(req *http.Request, to string) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return fmt.Errorf("sending to %s: HTTP %d: %s", to, resp.StatusCode, verdict.Clean(strings.TrimSpace(string(msg))))
+		// Read past what is said, so that no header's value echoed
+		// (--header-file) is cut in two before it is taken out.
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<17))
+		msg := egress.Redact(string(b))
+		msg = strings.ToValidUTF8(msg[:min(len(msg), 200)], "")
+		return fmt.Errorf("sending to %s: HTTP %d: %s", to, resp.StatusCode, verdict.Clean(strings.TrimSpace(msg)))
 	}
 	return nil
 }
