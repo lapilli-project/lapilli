@@ -1314,7 +1314,8 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	expr := m.Query.Inner(every)
 	for _, p := range pieces {
 		var series []prom.Series
-		parts, slow := [][2]time.Time{p}, []bool{false}
+		var parts [][2]time.Time
+		var slow []bool
 		if mr.math == nil {
 			if series, err = target.QueryRange(ctx, expr, p[0], p[1], every); err != nil {
 				return nil, err
