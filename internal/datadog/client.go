@@ -35,9 +35,11 @@ var (
 )
 
 const (
-	// pointsAsk is how many intervals one request covers at most: under the
-	// 1,500 points a series Datadog's rollup documents.
-	pointsAsk = 1440
+	// pointsAsk is how many intervals one request covers at most: a day at
+	// the finest, and some more. Datadog's rollup documents 1,500 points a series, and an
+	// account answered 43,200 (docs/design/datadog.md); one that answers
+	// fewer answers coarser, and is asked again for half.
+	pointsAsk = 10000
 	// floor is the shortest range an answer too large or too coarse is
 	// asked for again.
 	floor = time.Hour
@@ -87,6 +89,15 @@ type Client struct {
 	sent  time.Time
 	regap chan struct{}
 	types map[string]*metricType
+	// kept are, by query and step, the ranges Datadog showed it answers at
+	// the step (gridded).
+	kept map[string]kept
+}
+
+// kept is a range answered at the step asked: from a on, any no longer.
+type kept struct {
+	a    time.Time
+	span time.Duration
 }
 
 type metricType struct {
@@ -102,7 +113,7 @@ func New(o Options) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{keys: o.Keys, max: o.MaxSamples, now: o.Now, perHour: o.PerHour,
-		gaps: map[string]time.Duration{}, regap: make(chan struct{}), types: map[string]*metricType{}}
+		gaps: map[string]time.Duration{}, regap: make(chan struct{}), types: map[string]*metricType{}, kept: map[string]kept{}}
 	if c.max <= 0 {
 		c.max = prom.DefaultMaxSamples
 	}
@@ -350,6 +361,10 @@ func (c *Client) QueryRange(ctx context.Context, expr string, start, end time.Ti
 		return nil, fmt.Errorf("Datadog keeps metrics for %d months, and the period's first window, with the day read before it, starts earlier (%s): replay a later period (--since)",
 			retentionMonths, start.UTC().Format(time.RFC3339))
 	}
+	// Nothing is to be had past now, not even by gridded.
+	if t := c.now().Add(step - 1).Truncate(step); end.After(t) {
+		end = t
+	}
 	tally := prom.NewTally(c.max)
 	out := map[string]*prom.Series{}
 	for a := start; a.Before(end); a = a.Add(pointsAsk * step) {
@@ -377,7 +392,7 @@ func (e *tooLarge) Error() string { return "Datadog's answer is too large: " + e
 type coarse struct{ got, asked time.Duration }
 
 func (e *coarse) Error() string {
-	return fmt.Sprintf("Datadog answered at %s where %s was asked (it keeps no finer points there, or the metric reports no more often, which isn't replayed yet)", short(e.got), short(e.asked))
+	return fmt.Sprintf("Datadog answered at %s where %s was asked (it keeps no finer points there)", short(e.got), short(e.asked))
 }
 
 func short(d time.Duration) string {
@@ -421,8 +436,69 @@ func (c *Client) ask(ctx context.Context, expr string, a, b time.Time, step time
 	return nil
 }
 
-// askOnce asks for [a, b) once.
+// askOnce asks for [a, b) once. An answer whose times are whole steps apart,
+// but more than one, is either coarser than asked or a metric's that reports
+// less often, as Datadog leaves out an interval in which no group has a
+// point: gridded tells which.
 func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step time.Duration) ([]prom.Series, error) {
+	ans, err := c.post(ctx, expr, a, b, step)
+	if err != nil {
+		return nil, err
+	}
+	err = ans.spaced(step)
+	if err == nil && len(ans.times) == 1 && b.Sub(a) > step {
+		err = &coarse{b.Sub(a), step} // one time says nothing of the interval
+	}
+	if err != nil {
+		var far *coarse
+		if !errors.As(err, &far) || far.got%step != 0 {
+			return nil, err
+		}
+		ok, gerr := c.gridded(ctx, expr, a, b, step)
+		if gerr != nil {
+			return nil, gerr
+		}
+		if !ok {
+			return nil, err
+		}
+	}
+	return ans.over(a, b)
+}
+
+// gridded reports whether Datadog answers expr over [a, b) at step, whatever
+// points it has there: with default_zero an answer has every interval, and so
+// shows its own. What it keeps gets coarser with age if at all, so a range
+// that was answered at the step answers for later ones no longer than it.
+func (c *Client) gridded(ctx context.Context, expr string, a, b time.Time, step time.Duration) (bool, error) {
+	key := step.String() + " " + expr
+	c.mu.Lock()
+	k, ok := c.kept[key]
+	c.mu.Unlock()
+	if ok && !a.Before(k.a) && b.Sub(a) <= k.span {
+		return true, nil
+	}
+	ans, err := c.post(ctx, "default_zero("+rules.Ungrouped(expr)+")", a, b, step)
+	if err != nil {
+		return false, err
+	}
+	for i := 1; i < len(ans.times); i++ {
+		if ans.times[i]-ans.times[i-1] != step.Milliseconds() {
+			return false, nil
+		}
+	}
+	// Every interval of the range, but for one cut at either end, or the
+	// newest minute's.
+	if len(ans.times) < int(b.Sub(a)/step)-max(1, int(time.Minute/step)) {
+		return false, nil
+	}
+	c.mu.Lock()
+	c.kept[key] = kept{a, b.Sub(a)}
+	c.mu.Unlock()
+	return true, nil
+}
+
+// post asks for [a, b) and reads the answer.
+func (c *Client) post(ctx context.Context, expr string, a, b time.Time, step time.Duration) (*answer, error) {
 	body, err := json.Marshal(map[string]any{"data": map[string]any{
 		"type": "timeseries_request",
 		"attributes": map[string]any{
@@ -452,7 +528,7 @@ func (c *Client) askOnce(ctx context.Context, expr string, a, b time.Time, step 
 	if ans.errors != "" {
 		return nil, fmt.Errorf("Datadog answered an error: %s", said(ans.errors, sent))
 	}
-	return ans.over(a, b, step)
+	return ans, nil
 }
 
 // said is Datadog's text as an error says it: without the keys the request
@@ -682,34 +758,39 @@ func orForm(err error) error {
 	return errForm
 }
 
-// over are the answer's series over [from, to), asked every step.
-func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, error) {
-	if len(a.values) != len(a.series) {
-		return nil, errForm
-	}
-	// The times are on the interval asked: each a whole number of it after
-	// the one before (one with no point in any group may be left out), and
-	// two at least one apart. A coarser answer is none of these.
+// spaced refuses times that aren't on the interval asked: each a whole
+// number of it after the one before (one with no point in any group is left
+// out), and two at least one apart. A coarser answer is none of these.
+func (a *answer) spaced(step time.Duration) error {
 	ms := step.Milliseconds()
 	least := int64(0)
 	for i := 1; i < len(a.times); i++ {
 		d := a.times[i] - a.times[i-1]
 		if d <= 0 {
-			return nil, errForm
+			return errForm
 		}
 		if d%ms != 0 {
-			return nil, &coarse{time.Duration(d) * time.Millisecond, step}
+			return &coarse{time.Duration(d) * time.Millisecond, step}
 		}
 		if least == 0 || d < least {
 			least = d
 		}
 	}
 	if least > ms {
-		return nil, &coarse{time.Duration(least) * time.Millisecond, step}
+		return &coarse{time.Duration(least) * time.Millisecond, step}
+	}
+	return nil
+}
+
+// over are the answer's series over [from, to).
+func (a *answer) over(from, to time.Time) ([]prom.Series, error) {
+	if len(a.values) != len(a.series) {
+		return nil, errForm
 	}
 	var out []prom.Series
 	seen := map[string]bool{}
 	for i, l := range a.series {
+		k := sse.PairKey(l)
 		vs := a.values[i]
 		if len(vs) != len(a.times) {
 			return nil, errForm
@@ -723,7 +804,6 @@ func (a *answer) over(from, to time.Time, step time.Duration) ([]prom.Series, er
 			samples = append(samples, prom.Sample{T: t, V: v})
 		}
 		if len(samples) > 0 {
-			k := sse.PairKey(l)
 			if seen[k] {
 				return nil, errOneGroup
 			}

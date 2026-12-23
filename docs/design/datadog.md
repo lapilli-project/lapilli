@@ -453,8 +453,9 @@ first window (with the day read before it) starts earlier than 15 months
 ago is refused, saying so, rather than read as no data, which would send
 every group to No Data or its last state. A request is at most 1,440
 intervals (a day at 60 seconds, ten days at 10 minutes), under the 1,500
-points "Rollup" names. Whether v2 holds to the same number isn't
-documented **(account)**; the spacing check above catches it if not.
+points "Rollup" names, or 8,640 at 10 seconds, a day, for a group that
+reports seldom. An account answered 43,200; the spacing check above catches
+one that doesn't.
 
 ### Requests and memory, against the rate limit
 
@@ -468,7 +469,9 @@ only documented figure, so it is the figure used here.
 A monitor costs, for its query, one request a day for a window under 24
 hours at 60 seconds, and one per ten days for a window of 24 hours or
 more. A run adds one day before its period (two weeks for `last_1w`),
-once, and one metric metadata request per distinct metric. Requests that
+once, two requests of how often its groups report, and one metric metadata
+request per distinct metric. A metric with groups that report seldom
+("Metrics that report seldom") costs about three times as many. Requests that
 are the same query over the same day are asked once and shared
 (internal/replay/shared.go's `request` key: the query, range and step).
 Monitors that differ only in their thresholds, which is common, share
@@ -477,10 +480,10 @@ instead of one.
 
 | Monitors (under 24h windows) | Days | Requests | At 600/hour | At 1,600/hour |
 |---|---|---|---|---|
-| 50 | 28 | 1,450 | 2.4 h | 55 min |
-| 200 | 28 | 5,800 | 9.7 h | 3.6 h |
-| 200 | 7 | 1,600 | 2.7 h | 1 h |
-| 1,000 | 7 | 8,000 | 13.3 h | 5 h |
+| 50 | 28 | 1,550 | 2.6 h | 58 min |
+| 200 | 28 | 6,200 | 10.3 h | 3.9 h |
+| 200 | 7 | 2,000 | 3.3 h | 1.3 h |
+| 1,000 | 7 | 10,000 | 16.7 h | 6.3 h |
 
 That is slow for a first run over many monitors and many days. Step 1
 keeps it inside the limit and says how long it will take:
@@ -973,19 +976,15 @@ reasons, both below: 9 firings under a downtime were only in the replay, and
 6 on metrics new to Datadog started two and a half to four minutes later in
 the history. The other 96 firings agreed. The six
 monitors not replayed were two on a count, one with `notify_by: ["*"]` and
-three on a metric that reports every 4 minutes.
+three on a metric that reports every 4 minutes, which are replayed since and
+agree (next section).
 
 It took these changes:
 
 - **A group's sources are brought together first**, every 10 seconds, and
   then the window is aggregated. The replay had each source's own maximum
   first, and fired where two sources peaked in turn.
-- **A slow source's points are filled in between**, so a sum over five
-  minutes of a source that reports every 60 seconds came to that of one that
-  reports every 10. After a source's last point nothing is filled, and
-  between a point before the window and one in it neither: a metric that
-  reports every 4 minutes went from Alert to OK as its points alone would
-  have it, and never filled a full window.
+- **What Datadog fills in**: see "Metrics that report seldom", below.
 - **`N/A` groups**, of points without the tag, are left out, as the
   documentation says. The API answers them as `key:N/A`, which the replay
   took for a group.
@@ -1009,16 +1008,67 @@ What else it showed:
   differ.
 - `new_host_delay: 300` held a new host back 300 seconds, as the replay
   does.
-- **A metric that reports less often than the interval asked isn't
-  replayed.** The answer leaves out an interval in which no group has a
-  point, so one every 4 minutes looks as an answer at 4 minutes does, and is
-  refused as a coarse one: "Datadog answered at 4m where 1m was asked".
-  Telling the two apart is still to do.
-
 What it didn't: whether dropping a group after 24 hours without data writes
 a recovery, dynamic retention, groups of several keys, windows of a day or
 more, how long old data keeps its resolution, and any monitor on an
 integration's or an agent's own metrics.
+
+### Metrics that report seldom
+
+On 2026-12-23 the same account was given gauges that report every 2 to 9
+minutes, alone and beside one that reports every 10 seconds, with monitors at
+many thresholds, whose events say the value as each was crossed. The replay
+fired as they did: 83 of 83, and 25 of the values are a test
+(`TestMonitorSlowAsRecorded`).
+
+What Datadog does:
+
+- **A group has a value wherever any group of the query has a point**: on the
+  straight line from its own last point to its next, or its last value where
+  there is no next, for 300 seconds after its own point and no longer.
+  Before its first point it has none. So what a group comes to depends on
+  the groups beside it: a source that sent 0, 0 and 90 averaged 30 alone, and
+  less beside others.
+- **An evaluation reads the same**, points outside its window among those the
+  line is drawn to: a `max(last_1m)` with none of the group's points in its
+  window recovered at 25, on the line from 90 down to 0. A full window counts
+  what is filled in.
+- **It knows about a minute past its own time**: events are written some 75
+  seconds after the time they give, and a point 49 seconds after an
+  evaluation's time was known to it, one 109 seconds after wasn't. Where the
+  next point isn't known, the last value is held.
+- An interval over 10 seconds is filled in at every 10 seconds in it, whether
+  or not any group has a point then. A 0 before a 100 came as 12.5 at 60
+  seconds, and the `sum` of a source alone, 90 every 4 minutes, as 484.
+- `.fill(null)` answers a group's own points alone, but then its sources
+  aren't filled in either before they are brought together.
+- An answer's times leave out an interval in which no group has a point, so
+  a metric that reports every 4 minutes looks like an answer at 4 minutes.
+  With `default_zero` every interval is answered, and the two are told
+  apart.
+- One answer held 43,200 intervals; a request here asks 10,000 at most.
+
+What the replay does with it:
+
+- An answer whose times are further apart than was asked is checked once with
+  `default_zero`, for that range and the later ones: refused when the interval
+  itself is coarser, as before, and read when the metric is only slow.
+- How often the groups report, each and together, is asked first, two
+  requests for the whole period: in how many of an hour's 10 second
+  intervals there was a point.
+- Where the groups together have a point every 10 seconds, an interval holds
+  what an evaluation reads, but for a group that reports less often than once
+  a minute, whose next point isn't known yet. Where they don't, it doesn't
+  for a group with a point in half of the 10 second intervals or fewer, nor,
+  for a `sum`, for one with any missing. Those groups are asked again at 10
+  seconds, with what is filled in and without: two requests a day, more
+  where the answer would hold more than half of `--max-samples`. Each
+  evaluation then reads what was known a minute after it. A window of days
+  over many such groups holds more points than it did, and meets
+  `--max-samples` sooner.
+- For a window of a day or more, read every 10 minutes, only a group with no
+  point in a quarter of those is asked again, but for a `sum`: the window's
+  edges are little of it.
 
 ## Sources
 

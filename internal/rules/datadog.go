@@ -85,10 +85,10 @@ type MonitorQuery struct {
 	Threshold float64  `json:"threshold"`
 }
 
-// finest is the interval a gauge's points are read at before the window's
+// Finest is the interval a gauge's points are read at before the window's
 // aggregator, and what every interval asked is a multiple of: the finest
 // Datadog keeps. At a shorter one it fills in between, and a sum doubles.
-const finest = 10 * time.Second
+const Finest = 10 * time.Second
 
 // Inner is the query without its window and threshold, rolled up by the
 // window's own aggregator at every: what the history is asked. Datadog
@@ -99,13 +99,48 @@ const finest = 10 * time.Second
 // than the monitor ever saw. Datadog fills the intervals between a slower
 // source's points, as its evaluation does: a sum counts them.
 func (q MonitorQuery) Inner(every time.Duration) string {
+	return q.rolled("", q.TimeAgg, every)
+}
+
+// OwnByHour is how many of the finest intervals each group had a point of its
+// own in, by the hour: how often it reports.
+func (q MonitorQuery) OwnByHour() string {
+	return q.rolled(ownFill, "count", time.Hour)
+}
+
+// ownFill has Datadog fill nothing in.
+const ownFill = ".fill(null)"
+
+// rolledFinest brings a group's sources together at the finest interval.
+var rolledFinest = fmt.Sprintf(".rollup(avg, %d)", Finest/time.Second)
+
+func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 	var b strings.Builder
 	b.WriteString(q.SpaceAgg + ":" + q.Metric + "{" + q.Scope + "}")
 	if len(q.By) > 0 {
 		b.WriteString(" by {" + strings.Join(q.By, ",") + "}")
 	}
-	return fmt.Sprintf("rollup(%s.rollup(avg, %d), '%s', %d)",
-		b.String(), finest/time.Second, q.TimeAgg, every/time.Second)
+	return fmt.Sprintf("rollup(%s%s%s, '%s', %d)",
+		b.String(), fill, rolledFinest, agg, every/time.Second)
+}
+
+// OwnPoints is an Inner asked for each group's own points alone. Without it
+// Datadog gives each group a value wherever any has a point, up to five
+// minutes after its own last. A group's sources aren't brought together then,
+// so it says where the points are, and not what they come to.
+func OwnPoints(inner string) string {
+	return strings.Replace(inner, rolledFinest, ownFill+rolledFinest, 1)
+}
+
+// Ungrouped is an Inner without its groups: one series where it had one
+// each. A scope holds no brace, so its first is its end.
+func Ungrouped(inner string) string {
+	head, tail, ok := strings.Cut(inner, "} by {")
+	if !ok {
+		return inner
+	}
+	_, tail, _ = strings.Cut(tail, "}")
+	return head + "}" + tail
 }
 
 // Frequency is how often Datadog evaluates a monitor of this window.
@@ -132,10 +167,10 @@ func (m *Monitor) Bucket() time.Duration {
 
 // Delay is how long before an evaluation its window ends, with metrics
 // taken to arrive late late: the longer of the two, down to a whole number
-// of finest (rounded, when that changes it).
+// of Finest (rounded, when that changes it).
 func (m *Monitor) Delay(late time.Duration) (delay time.Duration, rounded bool) {
 	delay = max(m.EvaluationDelay, late)
-	return delay / finest * finest, delay%finest != 0
+	return delay / Finest * Finest, delay%Finest != 0
 }
 
 // baseStep is the interval the metric's points are asked at: fine when
@@ -161,7 +196,7 @@ func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 	if delay, _ := m.Delay(late); delay > 0 {
 		step = gcd(step, delay)
 	}
-	return max(step, finest)
+	return max(step, Finest)
 }
 
 // HostDelayed reports whether the deprecated new_host_delay applies to the

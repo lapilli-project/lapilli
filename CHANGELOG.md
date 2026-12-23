@@ -144,6 +144,14 @@
   slower source's points are filled in between, so a `sum` counts them; a
   group whose tag has no value (`N/A`) is left out; and a monitor that sets
   no `new_group_delay` has none, where the replay waited 60 seconds.
+- `lapilli verdict --datadog` replays monitors on metrics that report less
+  often than once a minute, which were refused ("Datadog answered at 4m where
+  1m was asked"). Groups that report seldom are read every ten seconds, for
+  about three times the requests, and evaluated on what Datadog knew at the
+  time: 83 of a real account's 83 firings agreed. The `sum` of a metric that
+  reports every 20 seconds or more seldom no longer comes to several times what
+  the monitor saw
+  ([design](docs/design/datadog.md#metrics-that-report-seldom)).
 - `recipes/firings/datadog.sh` no longer takes a No Data event for a firing,
   and gives no `severity` to a monitor that has no priority.
 - New Relic: a condition on `apdex` is replayed, its score held to the
