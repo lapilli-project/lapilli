@@ -676,7 +676,8 @@ Name the labels with `--severity-labels severity,priority` (the chart's
 `severityLabels`): the first with a value is read, and `severity` last when
 the list doesn't have it. With `lapilli serve`, `--critical-severities
 critical,P1` (`serve.criticalSeverities`) says which of them the summary and
-goals count as critical. Rules copied in are still told apart by `severity`
+goals count as critical, and `--severity-order P1,P2,P3` (`severityOrder`)
+which is louder than which, for the rules called spare. Rules copied in are still told apart by `severity`
 itself, and a rule's severity kept in the ledger follows the flag from its
 next run. With `--redact`, the values of the labels named are shown, as
 `severity`'s are.

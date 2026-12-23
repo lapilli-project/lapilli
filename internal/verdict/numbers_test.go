@@ -20,7 +20,7 @@ import (
 var stableFields = map[string][]string{
 	"":                                {"from", "to", "noisy_at", "no_record", "unjudged", "unjudged_no_record_signal", "white_own_metric", "some_rules", "rules", "incidents", "firings", "settings", "responses", "notifications"},
 	"noisy_at":                        {"firings", "precision"},
-	"settings":                        {"lead_ns", "match", "linked_only", "refire_ns", "unknown_length_ns", "record_lookback_ns", "impact_from", "impact_no_data", "record_by", "record_by_week", "impact_signals", "impact_rules", "depends", "zone", "noisy_by", "routine", "severity_labels"},
+	"settings":                        {"lead_ns", "match", "linked_only", "refire_ns", "unknown_length_ns", "record_lookback_ns", "impact_from", "impact_no_data", "record_by", "record_by_week", "impact_signals", "impact_rules", "depends", "zone", "noisy_by", "routine", "severity_labels", "severity_order"},
 	"settings.depends":                {"label", "depth", "direction", "edges", "too_many", "over"},
 	"settings.impact_signals[]":       {"name", "for_ns", "match", "record", "start", "lead_ns"},
 	"settings.impact_rules[]":         {"rules", "labels", "signals", "match", "lead_ns", "require", "judged"},
@@ -56,7 +56,7 @@ func fullReport() *Report {
 			ImpactRules: []RuleEntry{{Rules: "^BackendMissing$", Labels: incident.Labels{"team": {"platform"}}, Signals: []string{"probe"}, Match: []string{"backend"},
 				Lead: &lead, Require: []string{"backend"}, Judged: &no}}, Depends: &DependsSettings{Label: "service", Depth: 2, Direction: DependsBoth, Edges: 3, TooMany: true, Over: true},
 			Zone: "Asia/Seoul", NoisyBy: NoisyByUseful, Routine: 0.5,
-			SeverityLabels: []string{"severity", "priority"}},
+			SeverityLabels: []string{"severity", "priority"}, SeverityOrder: []string{"P1", "P2"}},
 		Rules: []RuleResult{{Rule: "ApiErrors", Severity: "critical", Firings: 3, White: 1, WhiteOwnMetric: 1, Black: 2, Refired: 1, Noisy: true, Unjudged: 1, UnjudgedNoRecordSignal: 1, NoRecord: true,
 			Replayed: true, Unsupported: "x", Incidents: 1, First: 1, Alone: 1, Spare: true, OffHours: 1, OffHoursBlack: 1, Asleep: 1, AsleepBlack: 1,
 			Excused: 1, DuringDeploys: 1, DeploysCaught: 1, DeploysUnjudged: 1, ImpactRule: 1,

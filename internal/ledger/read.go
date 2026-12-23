@@ -957,7 +957,7 @@ func (l *Ledger) ReportFor(ctx context.Context, from, to time.Time, o verdict.Op
 			return slices.Contains(names, rule) || byName[rule] != nil && byName[rule].Source != ""
 		}
 	}
-	rep.Credit(inEffect)
+	rep.Credit(inEffect, o.SeverityOrder)
 	if withResponses {
 		t := verdict.ResponseTotals{Rolled: inputs.Rollouts}
 		if t.Pages, err = l.CountPages(ctx, from, to); err != nil {

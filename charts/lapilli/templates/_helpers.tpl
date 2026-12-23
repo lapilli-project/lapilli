@@ -1106,6 +1106,12 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 - {{ printf "--severity-labels=%s" (join "," .) | quote }}
 {{- end }}
+{{- with .Values.severityOrder }}
+{{- if not (kindIs "slice" .) }}
+{{- fail (printf "severityOrder is a list of severities, such as [P1, P2, P3] (not %s %v)" (kindOf .) .) }}
+{{- end }}
+- {{ printf "--severity-order=%s" (join "," .) | quote }}
+{{- end }}
 {{- if .Values.depends }}
 - {{ printf "--depends=%s" .Values.depends | quote }}
 - {{ printf "--depends-labels=%s" .Values.dependsLabels | quote }}

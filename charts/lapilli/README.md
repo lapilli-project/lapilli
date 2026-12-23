@@ -1483,6 +1483,9 @@ and the digest, `/metrics` and `/api/v1/summary`. `serve.config`'s
 The top-level `severityLabels` (`--severity-labels`, in both modes) names the
 labels a severity is read from, the first with a value, such as
 `[severity, priority]`, and `severity` last when the list doesn't have it.
+`severityOrder` (`--severity-order`, in both modes) lists the severities from
+the loudest, such as `[P1, P2, P3]`, in place of `critical`, `warning`,
+`info`: a rule is called spare only for rules of its severity or louder.
 `serve.criticalSeverities` (`--critical-severities`) says which severities
 the summary, and a `critical.*` goal that names none, count as critical, such
 as `[critical, P1]` (`critical` when empty), and

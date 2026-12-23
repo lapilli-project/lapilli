@@ -235,7 +235,7 @@ func TestSpareTogether(t *testing.T) {
 				}
 				if !slices.ContainsFunc(in.CaughtBy, func(o Catch) bool {
 					k := byName[o.Rule]
-					return !k.Spare && !k.Noisy && o.Delay <= c.Delay && atLeast(k.Severity, byName[c.Rule].Severity)
+					return !k.Spare && !k.Noisy && o.Delay <= c.Delay && atLeast(k.Severity, byName[c.Rule].Severity, nil)
 				}) {
 					t.Fatalf("run %d: %s is spare, but nothing that stays covers it on incident %s: %+v of %+v", run, c.Rule, in.ID, in.CaughtBy, rs)
 				}

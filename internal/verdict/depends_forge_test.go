@@ -108,7 +108,7 @@ func TestSpareIgnoresDependencyCatch(t *testing.T) {
 		o := withGraph(opts(), g, 1, "")
 		o.Depends.CountCatches = count
 		r := Judge(nil, fs, ins, o)
-		r.Credit(nil)
+		r.Credit(nil, nil)
 		real := ruleOf(r, "CheckoutErrors")
 		if real.Spare == !count || (real.Alone == 2) == count {
 			t.Errorf("count %v: the real rule is spare %v, alone %d", count, real.Spare, real.Alone)

@@ -290,7 +290,8 @@ A rule with no firing in the weeks shown: the rules list's badge.
 
 A rule that caught two incidents or more, each of which a rule that isn't
 noisy, and can still fire, caught as soon or sooner, at the same severity
-or above. It is a question to ask, not a verdict. See
+or above (`critical`, `warning`, `info`, or the order `--severity-order`
+gives). It is a question to ask, not a verdict. See
 [How it judges](how-it-judges.md).
 
 ### Stand-in

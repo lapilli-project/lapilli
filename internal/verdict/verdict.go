@@ -47,6 +47,10 @@ type Options struct {
 	// SeverityLabels are the labels a severity is read from, in order
 	// (--severity-labels, rules.SeverityOf): nil for severity alone.
 	SeverityLabels []string
+	// SeverityOrder are the severities from the loudest
+	// (--severity-order), for which rule covers another: nil for critical,
+	// warning and info.
+	SeverityOrder []string
 	// RefireWithin is how soon after resolving a firing again counts as the
 	// alert flapping.
 	RefireWithin time.Duration
@@ -799,6 +803,9 @@ type Settings struct {
 	// SeverityLabels are the labels severities were read from, in order,
 	// when --severity-labels gave them; missing for severity alone.
 	SeverityLabels []string `json:"severity_labels,omitempty"`
+	// SeverityOrder are the severities from the loudest, when
+	// --severity-order gave them; missing for critical, warning and info.
+	SeverityOrder []string `json:"severity_order,omitempty"`
 	// Refire is how soon after the same alert resolved a firing re-fired.
 	Refire time.Duration `json:"refire_ns"`
 	// UnknownLength is how long an incident with no end is taken to last.
@@ -860,7 +867,7 @@ func (o Options) Settings() *Settings {
 	if match == nil {
 		match = []string{}
 	}
-	s := &Settings{SeverityLabels: slices.Clone(o.SeverityLabels), Lead: o.Lead, Match: match, MatchStrict: o.MatchStrict, LinkedOnly: o.LinkedOnly, Refire: o.RefireWithin, UnknownLength: o.UnknownLen,
+	s := &Settings{SeverityLabels: slices.Clone(o.SeverityLabels), SeverityOrder: slices.Clone(o.SeverityOrder), Lead: o.Lead, Match: match, MatchStrict: o.MatchStrict, LinkedOnly: o.LinkedOnly, Refire: o.RefireWithin, UnknownLength: o.UnknownLen,
 		RecordLookback: RecordLookback, ImpactFrom: o.ImpactFrom, ImpactNoData: o.ImpactNoData, ByWeek: o.RecordUnit != nil && !o.RecordDay,
 		Zone: o.zone().String(), Depends: o.Depends.settings()}
 	switch {
@@ -1236,7 +1243,7 @@ func Judge(known []rules.Rule, fs []firing.Firing, incs []incident.Incident, o O
 	})
 	rep.MarkNotKnown()
 	rep.countEpisodes(o, at)
-	rep.Credit(nil)
+	rep.Credit(nil, o.SeverityOrder)
 	return rep
 }
 

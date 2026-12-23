@@ -880,6 +880,10 @@ Rules copied in are still told apart by the `severity` label itself, whatever
 `--severity-labels` says, and the severity the ledger keeps for a rule
 follows the flag from the rule's next run.
 
+Which rules are spare (`rules[].spare`) goes by the severities' order:
+`critical`, `warning`, `info`, or with `--severity-order LIST`
+(`settings.severity_order`†), LIST's, from the loudest.
+
 ```jq
 # critical share caught: as the report has it
 [.rules[] | select((.severity // "") | split("/") | any(. == "critical"))]
@@ -1243,7 +1247,7 @@ added beside it.
 |---|---|
 | the report | `from`, `to`, `noisy_at`, `no_record`†, `unjudged`†, `unjudged_no_record_signal`†, `white_own_metric`†, `some_rules`†, `rules`, `incidents`, `firings`, `settings`, `responses`†, `notifications`† |
 | `noisy_at` | `firings`, `precision` |
-| `settings` | `lead_ns`, `match`, `linked_only`†, `refire_ns`, `unknown_length_ns`, `record_lookback_ns`, `impact_from`†, `impact_no_data`†, `record_by`†, `record_by_week`†, `impact_signals`†, `impact_rules`†, `depends`†, `zone`†, `noisy_by`†, `routine`†, `severity_labels`† |
+| `settings` | `lead_ns`, `match`, `linked_only`†, `refire_ns`, `unknown_length_ns`, `record_lookback_ns`, `impact_from`†, `impact_no_data`†, `record_by`†, `record_by_week`†, `impact_signals`†, `impact_rules`†, `depends`†, `zone`†, `noisy_by`†, `routine`†, `severity_labels`†, `severity_order`† |
 | `settings.depends` | `label`, `depth`, `direction`, `edges`, `too_many`†, `over`† |
 | `settings.impact_signals[]` | `name`, `for_ns`, `match`, `record`, `start`†, `lead_ns`† |
 | `settings.impact_rules[]` | `rules`†, `labels`†, `signals`, `match`, `lead_ns`†, `require`†, `judged`† |
