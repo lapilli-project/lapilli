@@ -51,7 +51,7 @@ func TestVerdictCompareGrafanaSearches(t *testing.T) {
 	compare := func(code int, proposed string, more ...string) (comparedSearches, string, string, int) {
 		t.Helper()
 		g.mu.Lock()
-		g.searches, g.others = 0, nil
+		g.searches, g.windows, g.others = 0, nil, nil
 		g.mu.Unlock()
 		args := append([]string{"verdict", "--rules", proposed, "--compare", current, "--incidents", incidents, "--prometheus", "http://p",
 			"--grafana", srv.URL, "--grafana-token-file", token, "--grafana-searches", "1000", "--tz", "UTC", "--since", "2h"}, more...)
@@ -99,8 +99,15 @@ func TestVerdictCompareGrafanaSearches(t *testing.T) {
 	if n <= one || n >= 2*one || c.Summary.Unreplayed != 0 {
 		t.Errorf("longer: %d searches, one replay %d, %+v", n, one, c.Summary)
 	}
-	if _, _, _, n := compare(0, other, "--json"); n != 2*one {
-		t.Errorf("another query: %d searches, one replay %d", n, one)
+	// Two queries are two replays' evaluations. The searches that check a
+	// data source's batches are shared by the two asked at once, so how many
+	// of them there are hangs on which ends first: not more than each alone.
+	evaluations := func() int { return len(g.windows) }
+	compare(0, higher)
+	each := evaluations()
+	two := func(n int) bool { return evaluations() == 2*each && n <= 2*one }
+	if _, _, _, n := compare(0, other, "--json"); !two(n) {
+		t.Errorf("another query: %d searches of %d evaluations, one replay %d of %d", n, evaluations(), one, each)
 	}
 	if _, redacted, _, _ := compare(0, other, "--json", "--redact"); strings.Contains(redacted, "status:50") || strings.Contains(redacted, "Errors logged") || strings.Contains(redacted, "12.9.7") {
 		t.Errorf("redacted:\n%s", redacted)
@@ -151,8 +158,8 @@ func TestVerdictCompareGrafanaSearches(t *testing.T) {
 	second = strings.Replace(strings.Replace(second, "errlog", "missing", 1), "Errors logged", "Pages missing", 1)
 	current = write(t, "two.yaml", searchedRules+second)
 	proposed := write(t, "two-after.yaml", strings.Replace(searchedRules, "params: [5]", "params: [100]", 1)+second)
-	if c, _, _, n := compare(0, proposed, "--json"); n != 2*one || c.Summary.FiringsBefore != 2 {
-		t.Errorf("both rules: %d searches, %+v", n, c.Summary)
+	if c, _, _, n := compare(0, proposed, "--json"); !two(n) || c.Summary.FiringsBefore != 2 {
+		t.Errorf("both rules: %d searches of %d evaluations, one replay %d of %d, %+v", n, evaluations(), one, each, c.Summary)
 	}
 	if c, _, _, n := compare(0, proposed, "--json", "--changed-only"); n != one || c.Summary.FiringsBefore != 1 {
 		t.Errorf("--changed-only: %d searches, %+v", n, c.Summary)

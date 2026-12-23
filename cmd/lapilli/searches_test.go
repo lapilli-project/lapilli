@@ -43,8 +43,11 @@ groups:
 type searchGrafana struct {
 	mu       sync.Mutex
 	searches int
-	others   []string
-	fail     bool
+	// windows are the evaluations searched, each once: a query and its
+	// window's end. The searches beyond them check the batches.
+	windows map[string]bool
+	others  []string
+	fail    bool
 	// failQuery is the query whose searches fail.
 	failQuery string
 	scopes    string
@@ -101,6 +104,12 @@ func (g *searchGrafana) search(w http.ResponseWriter, r *http.Request) {
 			to = q.TimeRange.To
 		}
 		at, _ := strconv.ParseInt(to, 10, 64)
+		g.mu.Lock()
+		if g.windows == nil {
+			g.windows = map[string]bool{}
+		}
+		g.windows[q.Query+" "+to] = true
+		g.mu.Unlock()
 		if fail || q.Query != "" && q.Query == g.failQuery {
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprintf(w, `{"results":{%q:{"status":400,"error":"cannot parse %s"}}}`, q.RefID, q.Query)
