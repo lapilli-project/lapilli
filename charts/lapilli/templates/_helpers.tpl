@@ -1196,6 +1196,19 @@ the rules and the incidents are, and how to judge. */}}
 {{- range .Values.rolloutMatch }}
 - {{ printf "--rollout-match=%s" . | quote }}
 {{- end }}
+{{- with .Values.rolloutLabels }}
+{{- if not (kindIs "map" .) }}
+{{- fail (printf "rolloutLabels is a map of names to labels, such as {namespace: exported_namespace} (not %s %v)" (kindOf .) .) }}
+{{- end }}
+{{- $pairs := list }}
+{{- range $name, $label := . }}
+{{- if not (kindIs "string" $label) }}
+{{- fail (printf "rolloutLabels.%s is a label's name (not %s %v)" $name (kindOf $label) $label) }}
+{{- end }}
+{{- $pairs = append $pairs (printf "%s=%s" $name $label) }}
+{{- end }}
+- {{ printf "--rollout-labels=%s" (join "," $pairs) | quote }}
+{{- end }}
 {{- with .Values.routine }}
 - {{ printf "--routine=%v" . | quote }}
 {{- end }}

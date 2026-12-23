@@ -87,6 +87,36 @@ workload owns. Teams whose `service` label is their Deployment's name add
 `--rollout-match service`, as often as they need (the Helm chart's
 `rolloutMatch`).
 
+### Labels under other names
+
+The reader asks for kube-state-metrics' series by `namespace`, `pod`,
+`replicaset`, `deployment`, `statefulset` and `daemonset`. A history may
+have them under other names: where the scrape target has a `namespace` or a
+`pod` label of its own and `honor_labels` isn't set, Prometheus keeps
+kube-state-metrics' as `exported_namespace` and `exported_pod`, and
+`namespace` and `pod` are then the target's. No change is found then. To see
+which you have, ask the history:
+
+```
+count by (namespace, exported_namespace) (kube_replicaset_owner)
+```
+
+If `exported_namespace` has your workloads' namespaces, give
+
+```
+--rollout-labels namespace=exported_namespace,pod=exported_pod
+```
+
+(the chart's `rolloutLabels`, a map). The same works for a relabelling to
+names of your own. A firing is read the same way: by the label given where
+it carries it, and by the plain name where it doesn't, as alerts on other
+metrics do. One case differs: a firing with `exported_namespace` and no
+`exported_pod`, whose `namespace` is another, has no pod read, since its
+`pod` is the scrape target's. Reports and the API still say `namespace`.
+
+Only the hours a run reads are read with it. Changing it judges the firings
+kept again, with the changes already read.
+
 The reader is checked against a real kube-state-metrics, scraped by a real
 Prometheus on a kind cluster, where a Deployment is restarted, scaled and
 rolled back, a StatefulSet and a DaemonSet are changed, an autoscaled

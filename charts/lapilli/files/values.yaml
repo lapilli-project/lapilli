@@ -291,6 +291,10 @@ severityOrder: []
 # can change.
 rollouts: false
 rolloutMatch: []
+# rolloutLabels is --rollout-labels, for a history that has
+# kube-state-metrics' labels under other names, as one scraped without
+# honor_labels does: {namespace: exported_namespace, pod: exported_pod}.
+rolloutLabels: {}
 routine: null
 noisyBy: ""
 # Which service depends on which (docs/dependencies.md), in both modes, each

@@ -28,6 +28,10 @@ func (f *verdictFlags) validResponses() error {
 		return errors.New("--noisy-by useful finds a rule noisy by what was done about its firings: give --responses, --rollouts or --deploys")
 	case len(f.rolloutMatch) > 0 && !f.rollouts:
 		return errors.New("--rollout-match names the label that ties a firing to the workload it is about: it goes with --rollouts")
+	case len(f.rolloutLabels) > 0 && !f.rollouts:
+		return errors.New("--rollout-labels names the labels kube-state-metrics is read by: it goes with --rollouts")
+	case f.rolloutLabels.Check() != nil:
+		return fmt.Errorf("--rollout-labels: %w", f.rolloutLabels.Check())
 	case f.routine != 0 && !f.usesResponses():
 		return errors.New("--routine is the chance a change was routine: it goes with --responses, --rollouts or --deploys")
 	case f.usesResponses() && (f.checkContent || f.checkReplay):
@@ -70,6 +74,7 @@ func (f *verdictFlags) readResponses(ctx context.Context, h history, fs []firing
 		ev.Pages = response.NewIndex(pages)
 	}
 	cs := response.NewChangeSet(f.opts.From, f.opts.To)
+	cs.Labels = f.rolloutLabels.Renamed()
 	if f.rollouts {
 		if h == nil {
 			return errors.New("--rollouts reads kube-state-metrics from the history: add --prometheus")
@@ -81,7 +86,7 @@ func (f *verdictFlags) readResponses(ctx context.Context, h history, fs []firing
 			if !x.Active(f.opts.From, f.opts.To) {
 				continue
 			}
-			ns := x.Labels["namespace"]
+			ns := cs.Labels.Namespace(x.Labels)
 			if ns == "" {
 				continue
 			}
@@ -89,7 +94,7 @@ func (f *verdictFlags) readResponses(ctx context.Context, h history, fs []firing
 				seen[ns] = true
 				namespaces = append(namespaces, ns)
 			}
-			if pod := x.Labels["pod"]; pod != "" {
+			if pod := cs.Labels.Pod(x.Labels); pod != "" {
 				pods = append(pods, response.Pod{Namespace: ns, Name: pod})
 			}
 		}
@@ -101,7 +106,7 @@ func (f *verdictFlags) readResponses(ctx context.Context, h history, fs []firing
 			return strings.Compare(a.Name, b.Name)
 		})
 		pods = slices.Compact(pods)
-		r, err := response.ReadRollouts(ctx, h, f.opts.From, f.opts.To, f.step, namespaces, pods)
+		r, err := cs.Labels.ReadRollouts(ctx, h, f.opts.From, f.opts.To, f.step, namespaces, pods)
 		if err != nil {
 			return err
 		}

@@ -147,8 +147,11 @@ type Options struct {
 	// from its firing a page may have been sent, by rule (two evaluations
 	// of it), where a ledger judges the firings it keeps by what was done
 	// about them: lapilli serve.
-	RolloutMatch []string                        `json:"-"`
-	Within       func(rule string) time.Duration `json:"-"`
+	RolloutMatch []string `json:"-"`
+	// RolloutLabels are the names --rollout-labels gives the labels of
+	// namespaces, pods and workloads.
+	RolloutLabels map[string]string               `json:"-"`
+	Within        func(rule string) time.Duration `json:"-"`
 	// OwnMetric, when not nil, says which metrics a rule and an impact
 	// signal both read, by the rule's name and the signal's ("" for the one
 	// impact signal with no name): the names, or none when they share none

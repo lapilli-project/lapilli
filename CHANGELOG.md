@@ -9,6 +9,10 @@
   place of `critical`, `warning`, `info`, so a P2 rule that a P1 rule always
   beats is called spare. The report's `settings` has `severity_order` when
   it is given.
+- `--rollout-labels NAME=LABEL,...` (`verdict`, `serve`, `preflight`; the
+  chart's `rolloutLabels`), for `--rollouts` on a history that has
+  kube-state-metrics' labels under other names, such as
+  `namespace=exported_namespace,pod=exported_pod`.
 - A private CA and Basic authentication. `--ca-file FILE` (`verdict`,
   `serve`, `preflight`, `impact suggest`; the chart's `caBundle`) trusts the
   CA's certificates beside the system's for the HTTPS requests lapilli makes,

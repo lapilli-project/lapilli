@@ -174,11 +174,12 @@ func (s *Server) rolloutsFor(parent context.Context, from, to time.Time, fs []fi
 	var namespaces []string
 	var pods []response.Pod
 	seen := map[string]bool{}
+	names := response.RolloutLabels(s.cfg.RolloutLabels)
 	for _, x := range fs {
 		if !x.Active(from, to) {
 			continue
 		}
-		ns := x.Labels["namespace"]
+		ns := names.Namespace(x.Labels)
 		if ns == "" {
 			continue
 		}
@@ -186,7 +187,7 @@ func (s *Server) rolloutsFor(parent context.Context, from, to time.Time, fs []fi
 			seen[ns] = true
 			namespaces = append(namespaces, ns)
 		}
-		if pod := x.Labels["pod"]; pod != "" {
+		if pod := names.Pod(x.Labels); pod != "" {
 			pods = append(pods, response.Pod{Namespace: ns, Name: pod})
 		}
 	}
@@ -203,7 +204,7 @@ func (s *Server) rolloutsFor(parent context.Context, from, to time.Time, fs []fi
 	pods = slices.Compact(pods)
 	ctx, cancel := context.WithTimeout(parent, s.cfg.Timeout)
 	defer cancel()
-	r, err := response.ReadRollouts(ctx, s.h, from, to, s.cfg.Step, namespaces, pods)
+	r, err := names.ReadRollouts(ctx, s.h, from, to, s.cfg.Step, namespaces, pods)
 	if err != nil {
 		return nil, fmt.Errorf("reading rollouts: %w", err)
 	}

@@ -103,6 +103,10 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
   --rollouts          also read, from the history at --prometheus, the
                       rollouts, rollbacks and scales kube-state-metrics
                       shows for the namespaces the firings are in, each run
+  --rollout-labels NAME=LABEL,...
+                      as lapilli verdict's: kube-state-metrics' labels under
+                      other names, such as namespace=exported_namespace
+                      (goes with --rollouts)
   --rollout-match LABEL
                       a label whose value is the workload's name, tying a
                       firing to it (repeatable; goes with --rollouts)
@@ -1640,6 +1644,10 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		err = fmt.Errorf("--noisy-by useful finds a rule noisy by what was done about its firings: give --responses, --responses-token-file, --rollouts or --deploys")
 	case len(f.rolloutMatch) > 0 && !f.rollouts:
 		err = fmt.Errorf("--rollout-match names the label that ties a firing to the workload it is about: it goes with --rollouts")
+	case len(f.rolloutLabels) > 0 && !f.rollouts:
+		err = fmt.Errorf("--rollout-labels names the labels kube-state-metrics is read by: it goes with --rollouts")
+	case f.rolloutLabels.Check() != nil:
+		err = fmt.Errorf("--rollout-labels: %w", f.rolloutLabels.Check())
 	case f.routine != 0 && !usesResponses:
 		err = fmt.Errorf("--routine is the chance a change was routine: it goes with --responses, --responses-token-file, --rollouts or --deploys")
 	case deployTimes && cfg.Deploys == "":
@@ -1740,6 +1748,8 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	// changes what rules are found noisy by, which this is the start of.
 	cfg.Responses, cfg.Rollouts, cfg.RolloutMatch = f.responses, f.rollouts, f.rolloutMatch
 	cfg.Options.Routine, cfg.Options.RolloutMatch = f.routine, f.rolloutMatch
+	cfg.RolloutLabels = f.rolloutLabels.Renamed()
+	cfg.Options.RolloutLabels = cfg.RolloutLabels
 	// Useful by default once pages or changes from the history are given;
 	// --deploys alone, which serve took before responses, keeps caught.
 	cfg.Options.NoisyBy = f.noisyBy

@@ -171,6 +171,9 @@ as a file; the jobs of `serve.jobsAPI.copy` run the `responses/` recipes
 (`recipe: responses/pagerduty`, with `source`); `rollouts`, `rolloutMatch`,
 `routine` and `noisyBy` are what `lapilli verdict` takes too (see
 `recipes/responses` and `docs/responses.md`).
+`rolloutLabels` is `--rollout-labels`, a map such as
+`{namespace: exported_namespace, pod: exported_pod}`, for a history that has
+kube-state-metrics' labels under other names.
 `depends`, `dependsLabels`, `dependsMatch`, `dependsDepth`, `dependsDirection`
 and `dependsStep` are `--depends` and what goes with it, in both modes (see
 `docs/dependencies.md`); in serve mode they are the start's values, which the

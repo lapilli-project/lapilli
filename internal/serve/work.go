@@ -89,15 +89,20 @@ func linkedText(o verdict.Options) string {
 	return v + responsesKey(o) + dependsKey(o)
 }
 
-// responsesKey is what --routine and --rollout-match, which decide what was
-// done about a firing, add to linkedText when they aren't the defaults:
+// responsesKey is what --routine, --rollout-match and --rollout-labels,
+// which decide what was done about a firing, add to linkedText when they aren't the defaults:
 // "R", then a digest of them in capital letters, which neither "1" nor "m"
 // is among. A ledger judged with others judges every firing again.
 func responsesKey(o verdict.Options) string {
-	if (o.Routine == 0 || o.Routine == response.DefaultRoutine) && len(o.RolloutMatch) == 0 {
+	if (o.Routine == 0 || o.Routine == response.DefaultRoutine) && len(o.RolloutMatch) == 0 && len(o.RolloutLabels) == 0 {
 		return ""
 	}
-	h := sha256.Sum256([]byte(fmt.Sprint(o.Routine, "\x00", strings.Join(o.RolloutMatch, "\x00"))))
+	said := fmt.Sprint(o.Routine, "\x00", strings.Join(o.RolloutMatch, "\x00"))
+	if len(o.RolloutLabels) > 0 {
+		// A map is printed in its keys' order.
+		said += fmt.Sprint("\x00\x00", o.RolloutLabels)
+	}
+	h := sha256.Sum256([]byte(said))
 	b := make([]byte, 8)
 	for i := range b {
 		b[i] = 'A' + h[i]%16
