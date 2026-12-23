@@ -32,6 +32,7 @@ import (
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/report"
+	"lapilli.dev/internal/response"
 	"lapilli.dev/internal/rules"
 	"lapilli.dev/internal/scenario"
 	"lapilli.dev/internal/source"
@@ -635,6 +636,12 @@ What people did when a rule fired (docs/responses.md):
   --deploys FILE      deploys, as lapilli serve reads them: each a change
                       to what its labels name, tied to the firings it
                       concerns
+  --rollout-labels NAME=LABEL,...
+                      the labels kube-state-metrics' history, and firings,
+                      have these under, such as
+                      namespace=exported_namespace,pod=exported_pod: NAME is
+                      namespace, pod, replicaset, deployment, statefulset or
+                      daemonset (goes with --rollouts)
   --rollout-match LABEL
                       a label whose value is the name of the workload a
                       firing is about, such as service (repeatable); a
@@ -1131,6 +1138,7 @@ type verdictFlags struct {
 	responses, deploys string
 	rollouts           bool
 	rolloutMatch       []string
+	rolloutLabels      response.RolloutLabels
 	routine            float64
 	noisyBy            string
 }
@@ -1662,6 +1670,28 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 				return nil, fmt.Errorf("--rollout-match %q: want a label's name, like service", val)
 			}
 			f.rolloutMatch = append(f.rolloutMatch, val)
+		case "--rollout-labels":
+			if f.rolloutLabels == nil {
+				f.rolloutLabels = response.RolloutLabels{}
+			}
+			n := 0
+			for _, e := range strings.Split(val, ",") {
+				if e = strings.TrimSpace(e); e == "" {
+					continue
+				}
+				name, label, ok := strings.Cut(e, "=")
+				name, label = strings.TrimSpace(name), strings.TrimSpace(label)
+				if !ok || !labelName.MatchString(label) {
+					return nil, fmt.Errorf("--rollout-labels %q: want NAME=LABEL, like namespace=exported_namespace", val)
+				}
+				if err := f.rolloutLabels.Add(name, label); err != nil {
+					return nil, fmt.Errorf("--rollout-labels %q: %w", val, err)
+				}
+				n++
+			}
+			if n == 0 {
+				return nil, fmt.Errorf("--rollout-labels %q: want NAME=LABEL, like namespace=exported_namespace", val)
+			}
 		case "--routine":
 			p, perr := strconv.ParseFloat(strings.TrimSuffix(val, "%"), 64)
 			if strings.HasSuffix(val, "%") {

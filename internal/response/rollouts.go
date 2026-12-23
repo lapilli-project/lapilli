@@ -49,7 +49,13 @@ type History interface {
 // (last_over_time), so those that were deleted before it are found too; the
 // replica, revision and generation series are asked at step.
 func ReadRollouts(ctx context.Context, h History, from, to time.Time, step time.Duration, namespaces []string, pods []Pod) (*Rollouts, error) {
-	out := &Rollouts{Coverage: map[Workload][]Span{}, Owners: map[Pod]Workload{}}
+	return RolloutLabels(nil).ReadRollouts(ctx, h, from, to, step, namespaces, pods)
+}
+
+// ReadRollouts is ReadRollouts of a history that has kube-state-metrics'
+// labels under the names n gives.
+func (n RolloutLabels) ReadRollouts(ctx context.Context, h History, from, to time.Time, step time.Duration, namespaces []string, pods []Pod) (*Rollouts, error) {
+	out := &Rollouts{Coverage: map[Workload][]Span{}, Owners: map[Pod]Workload{}, Labels: n}
 	if step <= 0 {
 		return nil, fmt.Errorf("reading rollouts: step must be positive")
 	}
@@ -66,7 +72,7 @@ func ReadRollouts(ctx context.Context, h History, from, to time.Time, step time.
 	if len(nsSet) == 0 {
 		return out, nil
 	}
-	r := &reader{h: h, from: from, to: to, step: step, out: out,
+	r := &reader{h: h, names: n, from: from, to: to, step: step, out: out,
 		window:  strconv.FormatInt(int64((to.Sub(from)+step)/time.Second), 10) + "s",
 		rsOwner: map[rsKey]string{}, hpa: map[Workload]bool{},
 		rsCover: map[Workload][]Span{}, depUp: map[Workload]map[time.Time]bool{},
@@ -74,7 +80,7 @@ func ReadRollouts(ctx context.Context, h History, from, to time.Time, step time.
 
 	nss := slices.Sorted(mapKeys(nsSet))
 	for _, chunk := range chunks(nss) {
-		if err := r.namespaces(ctx, "namespace=~"+matcher(chunk)); err != nil {
+		if err := r.namespaces(ctx, n.label("namespace")+"=~"+matcher(chunk)); err != nil {
 			return nil, err
 		}
 	}
@@ -89,7 +95,7 @@ func ReadRollouts(ctx context.Context, h History, from, to time.Time, step time.
 	}
 	out.AutoscalersKnown = r.hpaInfo
 	for _, chunk := range chunks(nss) {
-		if err := r.scales(ctx, "namespace=~"+matcher(chunk)); err != nil {
+		if err := r.scales(ctx, n.label("namespace")+"=~"+matcher(chunk)); err != nil {
 			return nil, err
 		}
 	}
@@ -116,7 +122,7 @@ func ReadRollouts(ctx context.Context, h History, from, to time.Time, step time.
 					pn = append(pn, p.Namespace)
 				}
 			}
-			if err := r.pods(ctx, "namespace=~"+matcher(pn)+",pod=~"+matcher(pp)); err != nil {
+			if err := r.pods(ctx, n.label("namespace")+"=~"+matcher(pn)+","+n.label("pod")+"=~"+matcher(pp)); err != nil {
 				return nil, err
 			}
 		}
@@ -226,6 +232,7 @@ func (r *reader) namedSeries(series []prom.Series, ns string, names ...string) [
 
 type reader struct {
 	h        History
+	names    RolloutLabels
 	from, to time.Time
 	step     time.Duration
 	window   string
@@ -247,17 +254,24 @@ type reader struct {
 
 // instant is what expr holds as of the period's end: one sample a series.
 func (r *reader) instant(ctx context.Context, what, expr string) ([]prom.Series, error) {
-	s, err := r.h.QueryRange(ctx, expr, r.to, r.to, r.step)
-	if err != nil {
-		return nil, fmt.Errorf("reading %s from kube-state-metrics: %w", what, err)
-	}
-	return s, nil
+	return r.query(ctx, what, expr, r.to)
 }
 
 func (r *reader) rangeOf(ctx context.Context, what, expr string) ([]prom.Series, error) {
-	s, err := r.h.QueryRange(ctx, expr, r.from, r.to, r.step)
+	return r.query(ctx, what, expr, r.from)
+}
+
+// query asks expr from from to the period's end. Each answer's labels are
+// read here alone, under the names the rest of the reader knows.
+func (r *reader) query(ctx context.Context, what, expr string, from time.Time) ([]prom.Series, error) {
+	s, err := r.h.QueryRange(ctx, expr, from, r.to, r.step)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s from kube-state-metrics: %w", what, err)
+	}
+	if len(r.names) > 0 {
+		for i := range s {
+			s[i].Labels = r.names.read(s[i].Labels)
+		}
 	}
 	return s, nil
 }
@@ -351,7 +365,8 @@ func (r *reader) namespaces(ctx context.Context, sel string) error {
 			hasRS[Workload{k.ns, KindDeployment, d}] = true
 		}
 	}
-	own, err := r.rangeOf(ctx, "ReplicaSets' owners", "max by (namespace, owner_name) (kube_replicaset_owner{"+sel+`,owner_kind="Deployment",owner_is_controller!="false"} and on (namespace, replicaset) kube_replicaset_spec_replicas{`+sel+"})")
+	ns, rs := r.names.label("namespace"), r.names.label("replicaset")
+	own, err := r.rangeOf(ctx, "ReplicaSets' owners", "max by ("+ns+", owner_name) (kube_replicaset_owner{"+sel+`,owner_kind="Deployment",owner_is_controller!="false"} and on (`+ns+", "+rs+") kube_replicaset_spec_replicas{"+sel+"})")
 	if err != nil {
 		return err
 	}
@@ -378,7 +393,7 @@ func (r *reader) namespaces(ctx context.Context, sel string) error {
 	if err != nil {
 		return err
 	}
-	series, err := r.instant(ctx, "ReplicaSets' replicas series", "count by (namespace, replicaset) (last_over_time("+spec+"))")
+	series, err := r.instant(ctx, "ReplicaSets' replicas series", "count by ("+ns+", "+rs+") (last_over_time("+spec+"))")
 	if err != nil {
 		return err
 	}
@@ -401,13 +416,13 @@ func (r *reader) namespaces(ctx context.Context, sel string) error {
 		}
 	}
 	per := r.rsChunk(dup)
-	for _, ns := range slices.Sorted(mapKeys(byNS)) {
-		names := byNS[ns]
+	for _, in := range slices.Sorted(mapKeys(byNS)) {
+		names := byNS[in]
 		slices.Sort(names)
 		names = slices.Compact(names)
 		for i := 0; i < len(names); i += per {
 			part := names[i:min(i+per, len(names))]
-			spec, err := r.rangeOf(ctx, "ReplicaSets' replicas", "kube_replicaset_spec_replicas{namespace="+strconv.Quote(ns)+",replicaset=~"+matcher(part)+"}")
+			spec, err := r.rangeOf(ctx, "ReplicaSets' replicas", "kube_replicaset_spec_replicas{"+ns+"="+strconv.Quote(in)+","+rs+"=~"+matcher(part)+"}")
 			if err != nil {
 				return err
 			}

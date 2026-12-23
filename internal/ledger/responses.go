@@ -848,6 +848,9 @@ func (l *Ledger) keepRollouts(t *txn, r *response.Rollouts, seen, lo int64) erro
 			return err
 		}
 	}
+	for i := range fresh {
+		fresh[i].names = r.Labels
+	}
 	return l.pendTargets(t, fresh, lo-1)
 }
 
@@ -875,6 +878,8 @@ type changeTarget struct {
 	// was, of a cover, are the spans the workload's changes were known over
 	// before, which a firing in them is not judged again for.
 	was [][2]int64
+	// names are --rollout-labels as the history was read with them.
+	names response.RolloutLabels
 }
 
 // podOwners finds, and keeps, the workload a pod belongs to, as the runs saw.
@@ -911,7 +916,7 @@ func (c changeTarget) matches(labels map[string]string, own *podOwners) (bool, e
 		// A deploy that lists no label is no firing's (response.Matching).
 		return len(c.labels) > 0 && response.Carries(labels, c.labels), nil
 	}
-	if labels["namespace"] != c.namespace {
+	if c.names.Namespace(labels) != c.namespace {
 		return false, nil
 	}
 	for _, v := range labels {
@@ -919,7 +924,7 @@ func (c changeTarget) matches(labels map[string]string, own *podOwners) (bool, e
 			return true, nil
 		}
 	}
-	if pod := labels["pod"]; pod != "" {
+	if pod := c.names.Pod(labels); pod != "" {
 		w, err := own.of(c.namespace, pod)
 		if err != nil || w == nil {
 			return false, err
@@ -1090,7 +1095,7 @@ func (l *Ledger) pendTargets(t *txn, ts []changeTarget, hi int64) error {
 				if err := json.Unmarshal([]byte(x.labels), &m); err != nil {
 					return err
 				}
-				for _, c := range byNS[m["namespace"]] {
+				for _, c := range byNS[covers[0].names.Namespace(m)] {
 					ok, err := c.matches(m, own)
 					if err != nil {
 						return err
@@ -1243,7 +1248,8 @@ func (l *Ledger) newResponder(ctx context.Context, q queryer, rx interface {
 		if end.After(r.last[w]) {
 			r.last[w] = end
 		}
-		if p := f.Labels["pod"]; p != "" && f.Labels["namespace"] != "" {
+		names := response.RolloutLabels(o.RolloutLabels)
+		if p := names.Pod(f.Labels); p != "" && names.Namespace(f.Labels) != "" {
 			pods[p] = true
 		}
 	}
@@ -1319,6 +1325,7 @@ func (r *responder) changes(w int64) (*response.ChangeSet, error) {
 	}
 	from, to := unix(r.l.midnight(w)), unix(r.l.midnight(w+7))
 	cs := response.NewChangeSet(from, to)
+	cs.Labels = r.o.RolloutLabels
 	r.weeks[w] = cs
 	until := max(to.Unix(), r.last[w].Unix())
 	if r.in.Rollouts {

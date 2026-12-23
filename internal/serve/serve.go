@@ -217,6 +217,8 @@ type Config struct {
 	Responses       string
 	Rollouts        bool
 	RolloutMatch    []string
+	// RolloutLabels are --rollout-labels, the names it gives alone.
+	RolloutLabels map[string]string
 	// TasksToken lets a job keep tasks in step with a tracker on the same
 	// port: read them, and set their link and status (docs/design/trackers.md).
 	TasksToken string
@@ -1515,7 +1517,7 @@ func (s *Server) options(ctx context.Context) (verdict.Options, error) {
 	// What people did when a rule fired is found from what the ledger keeps,
 	// with how far from its firing a page may have been sent
 	// (docs/design/responses.md).
-	o.ResponseStep, o.RolloutMatch = s.cfg.Step, s.cfg.RolloutMatch
+	o.ResponseStep, o.RolloutMatch, o.RolloutLabels = s.cfg.Step, s.cfg.RolloutMatch, s.cfg.RolloutLabels
 	// A ledger that holds pages or changes read from the history is read
 	// for them whatever this run is given: they were written by a token or
 	// an earlier run.

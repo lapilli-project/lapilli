@@ -46,7 +46,11 @@ var (
 	nsMatcher  = regexp.MustCompile(`namespace=~("(?:[^"\\]|\\.)*")`)
 	podMatcher = regexp.MustCompile(`pod=~("(?:[^"\\]|\\.)*")`)
 	rsMatcher  = regexp.MustCompile(`replicaset=~("(?:[^"\\\\]|\\\\.)*")`)
-	geMatcher  = regexp.MustCompile(` >= (\d+)$`)
+	// Any label matched by regular expression, and the two a query groups by.
+	reMatcher = regexp.MustCompile(`(\w+)=~("(?:[^"\\]|\\.)*")`)
+	byTwo     = regexp.MustCompile(`^(?:max|count) by \((\w+), (\w+)\) \(`)
+	andOn     = regexp.MustCompile(`and on \((\w+), (\w+)\)`)
+	geMatcher = regexp.MustCompile(` >= (\d+)$`)
 )
 
 func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,22 +63,29 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	end, _ := strconv.ParseInt(r.Form.Get("end"), 10, 64)
 	step, _ := strconv.ParseFloat(r.Form.Get("step"), 64)
 
-	filter := func(re *regexp.Regexp, label string) func(map[string]string) bool {
-		m := re.FindStringSubmatch(expr)
-		if m == nil {
-			return func(map[string]string) bool { return true }
-		}
-		text, err := strconv.Unquote(m[1])
+	res := map[string]*regexp.Regexp{}
+	for _, m := range reMatcher.FindAllStringSubmatch(expr, -1) {
+		text, err := strconv.Unquote(m[2])
 		if err != nil {
-			s.t.Errorf("not a quoted string: %s", m[1])
+			s.t.Errorf("not a quoted string: %s", m[2])
 		}
-		rx := regexp.MustCompile("^(?:" + text + ")$")
-		return func(l map[string]string) bool { return rx.MatchString(l[label]) }
+		res[m[1]] = regexp.MustCompile("^(?:" + text + ")$")
 	}
-	inNS, inPod, inRS := filter(nsMatcher, "namespace"), filter(podMatcher, "pod"), filter(rsMatcher, "replicaset")
+	selected := func(l map[string]string) bool {
+		for label, rx := range res {
+			if !rx.MatchString(l[label]) {
+				return false
+			}
+		}
+		return true
+	}
+	var by []string
+	if m := byTwo.FindStringSubmatch(expr); m != nil {
+		by = m[1:]
+	}
 	cameBack := strings.HasPrefix(expr, "(max_over_time(")
 	// The count of a ReplicaSet's series is by namespace and ReplicaSet.
-	counted := strings.HasPrefix(expr, "count by (namespace, replicaset) (")
+	counted := strings.HasPrefix(expr, "count by (")
 	counts := map[string]int{}
 	countLabels := map[string]map[string]string{}
 	instant := strings.HasPrefix(expr, "last_over_time(") || strings.HasPrefix(expr, "count(") || cameBack || counted
@@ -84,11 +95,11 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var out []string
 	count := 0
-	grouped := strings.HasPrefix(expr, "max by (namespace, owner_name) (")
+	grouped := strings.HasPrefix(expr, "max by (")
 	groups := map[string]map[int64]float64{}
 	groupLabels := map[string]map[string]string{}
 	for _, f := range s.series {
-		if !strings.Contains(expr, f.metric) || !inNS(f.labels) || !inPod(f.labels) || !inRS(f.labels) {
+		if !strings.Contains(expr, f.metric) || !selected(f.labels) {
 			continue
 		}
 		if len(f.vals) == 0 {
@@ -97,7 +108,7 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if grouped && f.metric != "kube_replicaset_owner" {
 			continue
 		}
-		if grouped && strings.Contains(expr, "kube_replicaset_spec_replicas") && !s.specAt(f.labels, start, end, step) {
+		if grouped && strings.Contains(expr, "kube_replicaset_spec_replicas") && !s.specAt(f.labels, andOn.FindStringSubmatch(expr)[1], andOn.FindStringSubmatch(expr)[2]) {
 			continue
 		}
 		if !instant && f.metric == "kube_replicaset_spec_replicas" {
@@ -106,9 +117,9 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 		}
 		if counted {
-			g := f.labels["namespace"] + "/" + f.labels["replicaset"]
+			g := f.labels[by[0]] + "/" + f.labels[by[1]]
 			counts[g]++
-			countLabels[g] = map[string]string{"namespace": f.labels["namespace"], "replicaset": f.labels["replicaset"]}
+			countLabels[g] = map[string]string{by[0]: f.labels[by[0]], by[1]: f.labels[by[1]]}
 			continue
 		}
 		if cameBack {
@@ -122,10 +133,10 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var vals []string
 		if grouped {
-			g := f.labels["namespace"] + "/" + f.labels["owner_name"]
+			g := f.labels[by[0]] + "/" + f.labels[by[1]]
 			if groups[g] == nil {
 				groups[g] = map[int64]float64{}
-				groupLabels[g] = map[string]string{"namespace": f.labels["namespace"], "owner_name": f.labels["owner_name"]}
+				groupLabels[g] = map[string]string{by[0]: f.labels[by[0]], by[1]: f.labels[by[1]]}
 			}
 			for i := f.from; ; i++ {
 				at := start + int64(float64(i)*step)
@@ -213,10 +224,11 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // specAt says whether the ReplicaSet an owner series is of has a spec
 // replicas series the whole of the period (a stand-in for `and on`: where the
-// owner is, so is the spec's), from the first step the owner is at.
-func (s *standIn) specAt(owner map[string]string, start, end int64, step float64) bool {
+// owner is, so is the spec's), from the first step the owner is at. ns and rs
+// are the labels the query joins them on.
+func (s *standIn) specAt(owner map[string]string, ns, rs string) bool {
 	for _, f := range s.series {
-		if f.metric == "kube_replicaset_spec_replicas" && f.labels["namespace"] == owner["namespace"] && f.labels["replicaset"] == owner["replicaset"] && len(f.vals) > 0 {
+		if f.metric == "kube_replicaset_spec_replicas" && f.labels[ns] == owner[ns] && f.labels[rs] == owner[rs] && len(f.vals) > 0 {
 			return true
 		}
 	}

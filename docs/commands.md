@@ -655,6 +655,12 @@ What people did when a rule fired (docs/responses.md):
   --deploys FILE      deploys, as lapilli serve reads them: each a change
                       to what its labels name, tied to the firings it
                       concerns
+  --rollout-labels NAME=LABEL,...
+                      the labels kube-state-metrics' history, and firings,
+                      have these under, such as
+                      namespace=exported_namespace,pod=exported_pod: NAME is
+                      namespace, pod, replicaset, deployment, statefulset or
+                      daemonset (goes with --rollouts)
   --rollout-match LABEL
                       a label whose value is the name of the workload a
                       firing is about, such as service (repeatable); a
@@ -988,6 +994,10 @@ is, and how to judge: as for lapilli verdict (lapilli verdict -h), except:
   --rollouts          also read, from the history at --prometheus, the
                       rollouts, rollbacks and scales kube-state-metrics
                       shows for the namespaces the firings are in, each run
+  --rollout-labels NAME=LABEL,...
+                      as lapilli verdict's: kube-state-metrics' labels under
+                      other names, such as namespace=exported_namespace
+                      (goes with --rollouts)
   --rollout-match LABEL
                       a label whose value is the workload's name, tying a
                       firing to it (repeatable; goes with --rollouts)

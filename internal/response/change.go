@@ -85,6 +85,9 @@ type Rollouts struct {
 	// AutoscalersKnown says kube_horizontalpodautoscaler_info was found; when
 	// it wasn't, every scale is counted, an autoscaler's too.
 	AutoscalersKnown bool
+	// Labels are the names the history had the labels under, which the
+	// firings judged again for these changes may carry them under too.
+	Labels RolloutLabels
 	// Refused is how many series were left out for a namespace or a name that
 	// is no Kubernetes one (ValidNamespace, ValidObjectName).
 	Refused int
@@ -102,6 +105,9 @@ type ChangeSet struct {
 	// AutoscalersKnown is as Rollouts's; Rolled says the history was read
 	// for rollouts.
 	AutoscalersKnown, Rolled bool
+	// Labels are --rollout-labels, which a firing's namespace, workload and
+	// pod are read by.
+	Labels RolloutLabels
 
 	byWorkload  map[Workload][]Change // in order of time
 	deploys     []Change              // in order of time
@@ -292,8 +298,11 @@ func (cs *ChangeSet) Changes() []Change {
 // (deployment, statefulset, daemonset), by a pod the workload owns, or by a
 // label in match whose value is the workload's name, of any kind.
 func (cs *ChangeSet) workloads(labels map[string]string, match []string) []Workload {
-	ns := labels["namespace"]
-	if ns == "" || cs == nil {
+	if cs == nil {
+		return nil
+	}
+	ns := cs.Labels.Namespace(labels)
+	if ns == "" {
 		return nil
 	}
 	var out []Workload
@@ -303,11 +312,11 @@ func (cs *ChangeSet) workloads(labels map[string]string, match []string) []Workl
 		}
 	}
 	for _, k := range workloadKinds {
-		if name := labels[strings.ToLower(k)]; name != "" {
+		if name := cs.Labels.value(labels, strings.ToLower(k)); name != "" {
 			add(Workload{ns, k, name})
 		}
 	}
-	if pod := labels["pod"]; pod != "" {
+	if pod := cs.Labels.Pod(labels); pod != "" {
 		if w, ok := cs.owners[Pod{ns, pod}]; ok {
 			add(w)
 		}

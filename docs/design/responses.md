@@ -122,7 +122,9 @@ Each firing has one, the first of these that holds:
      Deployment's), read for the pods the period's firings name; or a label
      `--rollout-match LABEL` names (repeatable; the chart's `rolloutMatch`)
      whose value is the workload's name, for teams whose `service` is
-     their Deployment's name;
+     their Deployment's name. `--rollout-labels NAME=LABEL,...` (the chart's
+     `rolloutLabels`) gives the names the history and firings have
+     `namespace`, `pod` and the workloads' labels under;
    - a deploy: tied to the firing when the firing carries every label the
      deploy lists (as its target is known: `response.Carries`), not by the
      looser tie serve's deploy stone keeps (`deploys.TiedLabels`, which
