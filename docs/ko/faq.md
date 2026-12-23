@@ -54,7 +54,8 @@ verdict와 `--check-replay`를 돌립니다), 파일이나 API에서 읽은 규�
 요청하고, 그 요청에 딸린 곳에도 요청합니다. 클라우드의 자격 증명 체인, OpenID Connect
 제공자의 엔드포인트, 앞단 로그인이 서명하는 키(`--proxy-jwt google-iap`은 Google의
 키를 `www.gstatic.com`에서, `aws-alb`는 로드 밸런서의 키를
-`public-keys.auth.elb.REGION.amazonaws.com`에서 가져옵니다), 확인해야 하는 SNS 구독이
+`public-keys.auth.elb.REGION.amazonaws.com`에서, GovCloud, 중국, European Sovereign
+Cloud에서는 AWS의 S3 버킷에서 가져옵니다), 확인해야 하는 SNS 구독이
 그렇습니다. 텔레메트리도 업데이트 확인도 없습니다. 사람이 읽도록 쓴 내용은 플래그가
 정한 곳으로만 갑니다.
 

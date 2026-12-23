@@ -289,8 +289,11 @@ having, but no longer what keeps people from naming themselves anyone.
   ES256, `signer` the load balancer `--proxy-jwt-alb-arn` names, and, with
   `--proxy-jwt-issuer`, `iss` the provider's. Its key is fetched by the
   token's `kid` from the host of the ARN's partition and region alone
-  (`public-keys.auth.elb.REGION.amazonaws.com`, `.amazonaws.com.cn`, or
-  GovCloud's bucket); a `kid` that isn't letters, digits and dashes is
+  (`public-keys.auth.elb.REGION.amazonaws.com`, or the S3 bucket AWS
+  documents for GovCloud, China (Beijing) and the European Sovereign Cloud);
+  a load balancer of a region with none documented, such as China
+  (Ningxia), is refused at start, as a bucket's name guessed at could be
+  anyone's. A `kid` that isn't letters, digits and dashes is
   refused before anything is fetched. It is checked by hand: the load
   balancer pads the JWT's parts with `=`, which JWT libraries refuse, and
   signs them as sent.

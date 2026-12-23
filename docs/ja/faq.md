@@ -30,7 +30,7 @@ Prometheus。CI の `e2e-compat` は、Thanos 0.42.5 と VictoriaMetrics 1.156.0
 ### データをどこかに送りますか？
 
 フラグとファイルで指定した先にだけ送ります。それらが示す API やフィードに、そしてそれらが必要とするものに、リクエストを送ります。クラウドの認証情報チェーン、OpenID Connect プロバイダーのエンドポイント、前段のサインインが署名に使う鍵（`--proxy-jwt google-iap` は Google の鍵を `www.gstatic.com` から、`aws-alb` はロードバランサーの鍵を
-`public-keys.auth.elb.REGION.amazonaws.com` から取得します）、確認が必要な SNS サブスクリプションです。テレメトリーも更新確認もありません。人が読むために書き出す内容は、フラグで指定した送信先にだけ送られます。
+`public-keys.auth.elb.REGION.amazonaws.com` から、GovCloud、中国、European Sovereign Cloud では AWS の S3 バケットから取得します）、確認が必要な SNS サブスクリプションです。テレメトリーも更新確認もありません。人が読むために書き出す内容は、フラグで指定した送信先にだけ送られます。
 
 - `lapilli verdict`：`--slack-webhook-file` の Slack Webhook にレポートを、`--push` にメトリクスを送ります。
 - `lapilli serve`：`--slack-webhook-file`、`--team-digest`、`--notify-webhook-file` に週次ダイジェストを送ります。起きたこと（タスクの作成、インシデントの記録）は `--notify-webhook-file` に、`--notify-slack` を指定すると Slack にも送ります。人がスケジュールしたレポートは、それらと `--report-dest` に送ります。
