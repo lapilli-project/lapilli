@@ -366,7 +366,7 @@ func (p *run) readRuler(ctx context.Context) ([]rules.Rule, error) {
 	r.Warn = func(string) {}
 	switch r.Kind {
 	case source.RulerConfig:
-		r.Reads.TokenFile = s.RulerToken
+		r.Reads.TokenFile, r.Reads.User = s.RulerToken, s.RulerUser
 	default:
 		kind := "aws"
 		if r.Kind == source.RulerAzure {

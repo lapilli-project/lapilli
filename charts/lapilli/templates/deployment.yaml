@@ -409,8 +409,14 @@ spec:
             {{- if .rulerTokenSecret.name }}
             - {{ printf "--changes-ruler-token-file=/var/run/lapilli/changes-ruler/%s" .rulerTokenSecret.key | quote }}
             {{- end }}
+            {{- with .rulerUser }}
+            - {{ printf "--changes-ruler-user=%s" . | quote }}
+            {{- end }}
             {{- if .lokiTokenSecret.name }}
             - {{ printf "--changes-loki-token-file=/var/run/lapilli/changes-loki/%s" .lokiTokenSecret.key | quote }}
+            {{- end }}
+            {{- with .lokiUser }}
+            - {{ printf "--changes-loki-user=%s" . | quote }}
             {{- end }}
             {{- with .awsRole }}
             - {{ printf "--changes-aws-role=%s" . | quote }}

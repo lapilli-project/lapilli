@@ -651,7 +651,24 @@ firing alike with `ALERTS`. For `--loaded-rules` on vmalert, give
 their rules at, a multiple of their interval or `eval_offset` past one,
 not when it last started them; a group whose file sets `eval_alignment:
 false`, which its API doesn't say, is replayed as if aligned.
-`--prometheus-token-file` adds a token. For a cloud's,
+`--prometheus-token-file` adds a token, sent as a bearer token; with
+`--prometheus-user NAME` it is that user's password, sent with Basic
+authentication, so no password goes in the URL. `--loki-user` and
+`--ruler-user` do the same for `--loki-token-file` and
+`--ruler-token-file`, the latter for `--alertmanager-config URL` too.
+`lapilli serve`'s writes take `--changes-ruler-user` and
+`--changes-loki-user`, the reads' user without them.
+
+A server whose certificate a private CA signed is asked with
+`--ca-file FILE`, the CA's certificates in PEM: trusted beside the
+system's for the HTTPS requests lapilli makes (the history, Loki, a ruler,
+Grafana, the webhooks posted to, `serve`'s OpenID Connect provider), except
+those to the public hosts notification services sign from, when they go
+without a proxy. It is read
+once, at start, so restart `serve` after it changes. Postgres takes its
+CA in its connection string (`sslrootcert`). No option skips the check.
+
+For a cloud's,
 `--auth` sends the credentials it wants, taken from those the machine or
 pod already has (environment, workload identity, instance or managed
 identity, the cloud's CLI):

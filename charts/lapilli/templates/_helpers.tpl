@@ -265,6 +265,22 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- end -}}
 {{- end -}}
 
+{{/* A user of Basic authentication (--prometheus-user and its kind): a
+string with no ":" nor control character, beside its token's Secret. */}}
+{{- define "lapilli.checkUser" -}}
+{{- if not (or (kindIs "invalid" .user) (kindIs "string" .user)) }}
+{{- fail (printf "%s is a user name, a string (not %s %v)" .name (kindOf .user) .user) }}
+{{- end }}
+{{- if .user }}
+{{- if or (contains ":" .user) (regexMatch "[[:cntrl:]]" .user) }}
+{{- fail (printf "%s %q: want a user name, with no \":\" and no control character" .name .user) }}
+{{- end }}
+{{- if not .secret }}
+{{- fail (printf "%s is the user its token is the password of: give %s" .name .needs) }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{/* The checks both modes make of the values. */}}
 {{- define "lapilli.checks" -}}
 {{- $p := .Values.prometheus -}}
@@ -298,6 +314,32 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{- end }}
 {{- if and $p.auth $p.tokenSecret.name }}
 {{- fail "prometheus.auth and prometheus.tokenSecret don't go together" }}
+{{- end }}
+{{- include "lapilli.checkUser" (dict "name" "prometheus.user" "user" $p.user "secret" $p.tokenSecret.name "needs" "prometheus.tokenSecret.name") }}
+{{- if and $p.user (not $p.url) }}
+{{- fail "prometheus.user goes with prometheus.url, not with a cloud's credentials" }}
+{{- end }}
+{{- include "lapilli.checkUser" (dict "name" "loki.user" "user" (.Values.loki).user "secret" (((.Values.loki).tokenSecret).name) "needs" "loki.tokenSecret.name") }}
+{{- include "lapilli.checkUser" (dict "name" "rules.ruler.user" "user" ((.Values.rules).ruler).user "secret" ((((.Values.rules).ruler).tokenSecret).name) "needs" "rules.ruler.tokenSecret.name") }}
+{{- if eq .Values.mode "serve" }}
+{{- include "lapilli.checkUser" (dict "name" "serve.changes.rulerUser" "user" ($s.changes).rulerUser "secret" ((($s.changes).rulerTokenSecret).name) "needs" "serve.changes.rulerTokenSecret.name") }}
+{{- include "lapilli.checkUser" (dict "name" "serve.changes.lokiUser" "user" ($s.changes).lokiUser "secret" ((($s.changes).lokiTokenSecret).name) "needs" "serve.changes.lokiTokenSecret.name") }}
+{{- end }}
+{{- with .Values.caBundle }}
+{{- if not (kindIs "map" .) }}
+{{- fail (printf "caBundle is {configMap: {name, key}} or {secret: {name, key}} (not %s %v)" (kindOf .) .) }}
+{{- end }}
+{{- range $k, $v := . }}
+{{- if not (has $k (list "configMap" "secret")) }}
+{{- fail (printf "caBundle.%s: caBundle has configMap and secret" $k) }}
+{{- end }}
+{{- if not (or (kindIs "map" $v) (kindIs "invalid" $v)) }}
+{{- fail (printf "caBundle.%s is {name, key} (not %s %v)" $k (kindOf $v) $v) }}
+{{- end }}
+{{- end }}
+{{- if and (.configMap).name (.secret).name }}
+{{- fail "caBundle: give one of configMap.name and secret.name" }}
+{{- end }}
 {{- end }}
 {{- $r := .Values.rules -}}
 {{- $from := 0 }}
@@ -702,8 +744,8 @@ other's: its own Secret and key among every token's. */ -}}
 {{- if and (eq .Values.mode "serve") $c.enabled $c.grafanaTokenSecret.name (not .Values.rules.grafana.url) }}
 {{- fail "serve.changes.grafanaTokenSecret is for the rules read from Grafana (rules.grafana)" }}
 {{- end }}
-{{- if and (eq .Values.mode "serve") (or $c.in $c.managed $c.rulerTokenSecret.name $c.lokiTokenSecret.name $c.awsRole $c.azureClientId $c.googleServiceAccount ($c.ociConfigSecret).name) (not $c.enabled) }}
-{{- fail "serve.changes.in, managed, rulerTokenSecret, lokiTokenSecret, awsRole, azureClientId, googleServiceAccount and ociConfigSecret go with serve.changes.enabled" }}
+{{- if and (eq .Values.mode "serve") (or $c.in $c.managed $c.rulerTokenSecret.name $c.lokiTokenSecret.name $c.awsRole $c.azureClientId $c.googleServiceAccount ($c.ociConfigSecret).name $c.rulerUser $c.lokiUser) (not $c.enabled) }}
+{{- fail "serve.changes.in, managed, rulerTokenSecret, rulerUser, lokiTokenSecret, lokiUser, awsRole, azureClientId, googleServiceAccount and ociConfigSecret go with serve.changes.enabled" }}
 {{- end }}
 {{- range $c.in }}
 {{- /* An alarms source named loki takes its own entries, as before 0.70.0. */}}
@@ -981,11 +1023,17 @@ the rules and the incidents are, and how to judge. */}}
 {{- if $p.tokenSecret.name }}
 - {{ printf "--prometheus-token-file=/var/run/lapilli/token/%s" $p.tokenSecret.key | quote }}
 {{- end }}
+{{- with $p.user }}
+- {{ printf "--prometheus-user=%s" . | quote }}
+{{- end }}
 {{- with $p.tenant }}
 - {{ printf "--prometheus-tenant=%s" . | quote }}
 {{- end }}
 {{- else if .Values.prometheus.googleProject }}
 - {{ printf "--google-project=%s" .Values.prometheus.googleProject | quote }}
+{{- end }}
+{{- if or ((.Values.caBundle).configMap).name ((.Values.caBundle).secret).name }}
+- {{ printf "--ca-file=/var/run/lapilli/ca/%s" (include "lapilli.caKey" .) | quote }}
 {{- end }}
 {{- with .Values.scrapeInterval }}
 - {{ printf "--scrape-interval=%s" . | quote }}
@@ -1017,6 +1065,9 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 {{- with $r.ruler.url }}
 - {{ printf "--ruler=%s" . | quote }}
+{{- end }}
+{{- if and (include "lapilli.rulerCreds" .) $r.ruler.user }}
+- {{ printf "--ruler-user=%s" $r.ruler.user | quote }}
 {{- end }}
 {{- if and (include "lapilli.rulerCreds" .) $r.ruler.tenant }}
 - {{ printf "--ruler-tenant=%s" $r.ruler.tenant | quote }}
@@ -1069,6 +1120,9 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 {{- if .tokenSecret.name }}
 - {{ printf "--loki-token-file=/var/run/lapilli/loki/%s" (.tokenSecret.key | default "token") | quote }}
+{{- end }}
+{{- with .user }}
+- {{ printf "--loki-user=%s" . | quote }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -1205,6 +1259,15 @@ the rules and the incidents are, and how to judge. */}}
 {{- end }}
 {{- end -}}
 
+{{/* The key of caBundle's ConfigMap or Secret that holds the bundle. */}}
+{{- define "lapilli.caKey" -}}
+{{- if ((.Values.caBundle).secret).name -}}
+{{- .Values.caBundle.secret.key | default "ca.crt" -}}
+{{- else -}}
+{{- ((.Values.caBundle).configMap).key | default "ca.crt" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "lapilli.mounts" -}}
 {{- $p := .Values.prometheus -}}
 {{- $r := .Values.rules -}}
@@ -1232,6 +1295,11 @@ the rules and the incidents are, and how to judge. */}}
 {{- if $p.tokenSecret.name }}
 - name: token
   mountPath: /var/run/lapilli/token
+  readOnly: true
+{{- end }}
+{{- if or ((.Values.caBundle).configMap).name ((.Values.caBundle).secret).name }}
+- name: ca
+  mountPath: /var/run/lapilli/ca
   readOnly: true
 {{- end }}
 {{- if and $r.grafana.url $r.grafana.tokenSecret.name }}
@@ -1329,6 +1397,22 @@ which must not share a name, side by side. */}}
 - name: token
   secret:
     secretName: {{ $p.tokenSecret.name }}
+{{- end }}
+{{- /* The bundle's key alone: a Secret may hold a private key beside it. */}}
+{{- if ((.Values.caBundle).secret).name }}
+- name: ca
+  secret:
+    secretName: {{ .Values.caBundle.secret.name | quote }}
+    items:
+      - key: {{ include "lapilli.caKey" . | quote }}
+        path: {{ include "lapilli.caKey" . | quote }}
+{{- else if ((.Values.caBundle).configMap).name }}
+- name: ca
+  configMap:
+    name: {{ .Values.caBundle.configMap.name | quote }}
+    items:
+      - key: {{ include "lapilli.caKey" . | quote }}
+        path: {{ include "lapilli.caKey" . | quote }}
 {{- end }}
 {{- if and $r.grafana.url $r.grafana.tokenSecret.name }}
 - name: grafana-token

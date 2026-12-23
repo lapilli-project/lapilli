@@ -21,7 +21,9 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   other source of rules or alone; `--loki-loaded-rules` reads the rules the
   Loki at `--loki` holds, from its ruler's API, with where it runs each
   group. `--loki-token-file` and `--loki-tenant` (`X-Scope-OrgID`) are
-  sent to it. `lapilli verdict` needs `--prometheus` beside them only for
+  sent to it: the token as a bearer token, or, with `--loki-user NAME`, as
+  that user's password (Basic authentication). A certificate from a private
+  CA needs `--ca-file` ([verdict](verdict.md)). `lapilli verdict` needs `--prometheus` beside them only for
   what reads metrics; `lapilli serve` always needs it, as it checks the
   replay against what really fired there. Loki 3.7.9 drops a rule file's
   `query_offset` and `keep_firing_for` and runs without them; so does the

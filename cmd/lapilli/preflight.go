@@ -138,6 +138,9 @@ func runPreflight(args []string, stdout, stderr io.Writer) int {
 	}
 	f := st.f
 	if !offline {
+		if err := f.trustCA(); err != nil {
+			return refuse(err)
+		}
 		// New Relic's conditions are read with its key, as serve reads them.
 		if err := f.newRelicInto(&st.cfg); err != nil {
 			return refuse(err)

@@ -6,6 +6,7 @@ package cloud
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -364,15 +366,30 @@ func SignRequest(creds aws.CredentialsProvider, service, region string, now func
 // preflight's allowlist), a cloud's credential chain asks through it too,
 // with the client egress gives: AWS's configuration and Azure's
 // credentials take one, and Google's token source takes it from its
-// context. Otherwise each SDK's own, as ever. Google's metadata server is
-// asked by its own package's client, which takes none.
+// context. So too while --ca-file's bundle is trusted (egress.Trusted), as
+// their own clients would not all trust it; AWS's is then its own, given
+// the bundle. Otherwise each SDK's own, as ever. Google's metadata server
+// is asked by its own package's client, which takes none, and OCI's
+// principals by its SDK's.
+
+// ours reports whether a cloud's SDK is given egress's client.
+func ours() bool { return egress.Guarded() || egress.Trusted() }
 
 // awsOptions are what AWS's configuration is loaded with: the region, and,
-// while guarded, the client.
+// while guarded, the client. With --ca-file's bundle alone it is AWS's own
+// client with those roots: a ca_bundle of AWS's (AWS_CA_BUNDLE, or in its
+// configuration file) is added to that, and refused with any other.
 func awsOptions(region string) []func(*config.LoadOptions) error {
 	opts := []func(*config.LoadOptions) error{config.WithRegion(region)}
 	if egress.Guarded() {
 		opts = append(opts, config.WithHTTPClient(egress.Client()))
+	} else if roots := egress.Roots(); roots != nil {
+		opts = append(opts, config.WithHTTPClient(awshttp.NewBuildableClient().WithTransportOptions(func(t *http.Transport) {
+			if t.TLSClientConfig == nil {
+				t.TLSClientConfig = &tls.Config{}
+			}
+			t.TLSClientConfig.RootCAs = roots
+		})))
 	}
 	return opts
 }
@@ -380,7 +397,7 @@ func awsOptions(region string) []func(*config.LoadOptions) error {
 // azureClient is what Azure's credentials ask with: while guarded, the
 // client; otherwise the SDK's own.
 func azureClient() azcore.ClientOptions {
-	if egress.Guarded() {
+	if ours() {
 		return azcore.ClientOptions{Transport: egress.Client()}
 	}
 	return azcore.ClientOptions{}
@@ -388,7 +405,7 @@ func azureClient() azcore.ClientOptions {
 
 // azureDefault is the default Azure credential's options, with azureClient.
 func azureDefault() *azidentity.DefaultAzureCredentialOptions {
-	if !egress.Guarded() {
+	if !ours() {
 		return nil
 	}
 	return &azidentity.DefaultAzureCredentialOptions{ClientOptions: azureClient()}
@@ -397,7 +414,7 @@ func azureDefault() *azidentity.DefaultAzureCredentialOptions {
 // googleContext is ctx for Google's token source: while guarded, holding
 // the client its token requests go by.
 func googleContext(ctx context.Context) context.Context {
-	if egress.Guarded() {
+	if ours() {
 		return context.WithValue(ctx, oauth2.HTTPClient, egress.Client())
 	}
 	return ctx

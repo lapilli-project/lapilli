@@ -24,6 +24,8 @@ type Loki struct {
 	URL string
 	// TokenFile holds a bearer token, read again for each request.
 	TokenFile string
+	// User, when set, is the user the token is the password of (Basic).
+	User string
 	// Tenant, when set, is sent as X-Scope-OrgID.
 	Tenant string
 	// MaxRate, when set, is how many requests a second it is asked at most
@@ -63,7 +65,7 @@ func (l Loki) History(agent string) *prom.Client {
 		opts = append(opts, prom.WithHeader("X-Scope-OrgID", l.Tenant))
 	}
 	if l.TokenFile != "" {
-		opts = append(opts, prom.WithToken(tokenFrom(l.TokenFile)))
+		opts = append(opts, prom.WithToken(tokenFrom(l.TokenFile)), prom.WithUser(l.User))
 	}
 	return prom.New(l.URL, agent, opts...)
 }
@@ -200,7 +202,7 @@ func LokiLoaded(ctx context.Context, l Loki, agent string, warn func(string)) ([
 // of (Ruler.Owns).
 func (l Loki) Ruler(agent string, warn func(string)) *Ruler {
 	return &Ruler{URL: strings.TrimRight(l.URL, "/") + "/loki/api/v1/rules", Kind: RulerConfig, Tenant: l.Tenant, Agent: agent,
-		Reads: Creds{TokenFile: l.TokenFile}, Warn: warn, Flag: "--loki-loaded-rules"}
+		Reads: Creds{TokenFile: l.TokenFile, User: l.User}, Warn: warn, Flag: "--loki-loaded-rules"}
 }
 
 // LokiRules reads the rules a Loki's ruler holds, as LokiLoaded does, but

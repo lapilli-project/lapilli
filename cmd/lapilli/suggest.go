@@ -42,6 +42,11 @@ Where the history is, as lapilli verdict takes it:
                       --auth google
   --prometheus-token-file FILE
                       send this token with each query
+  --prometheus-user NAME
+                      send that token as NAME's password, with Basic
+                      authentication, not as a bearer token
+  --ca-file FILE      PEM certificates of private CAs, trusted beside the
+                      system's; read once, at start
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID
@@ -234,7 +239,8 @@ type suggestMetric struct {
 // suggest takes, each read as verdict reads it (readFlags): true for one
 // with a value.
 var suggestTakes = map[string]bool{
-	"--prometheus": true, "--google-project": true, "--auth": true, "--aws-region": true, "--prometheus-token-file": true, "--prometheus-tenant": true,
+	"--prometheus": true, "--google-project": true, "--auth": true, "--aws-region": true, "--prometheus-token-file": true, "--prometheus-user": true, "--prometheus-tenant": true,
+	"--ca-file":  true,
 	"--max-rate": true, "--max-samples": true,
 	"--since": true, "--from": true, "--to": true, "--step": true, "--tz": true,
 	"--timeout": true, "--json": false,
@@ -262,6 +268,10 @@ func runImpact(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "lapilli impact suggest: %s\nRun \"lapilli impact -h\" for the options.\n", verdict.Clean(err.Error()))
 		return 2
+	}
+	if err := f.trustCA(); err != nil {
+		fmt.Fprintf(stderr, "lapilli impact suggest: %s\n", verdict.Clean(err.Error()))
+		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -332,6 +342,9 @@ func parseSuggestFlagsAs(rn *flagNames, args []string) (*verdictFlags, error) {
 		return nil, errors.New("--from and --to go together")
 	case !f.from.IsZero() && !f.to.After(f.from):
 		return nil, errors.New("--to must be after --from")
+	}
+	if err := f.validUsers(); err != nil {
+		return nil, err
 	}
 	return f, validHistory(f)
 }

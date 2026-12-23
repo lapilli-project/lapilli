@@ -37,6 +37,7 @@ type Client struct {
 	base  string
 	http  *http.Client
 	token func(context.Context) (string, error)
+	user  string
 	sign  func(*http.Request) error
 	agent string
 	// headers are sent with every request.
@@ -83,6 +84,11 @@ type Option func(*Client)
 func WithToken(f func(context.Context) (string, error)) Option {
 	return func(c *Client) { c.token = f }
 }
+
+// WithUser sends WithToken's token as the password of Basic
+// authentication with this user, not as a bearer token; "" for a bearer
+// token.
+func WithUser(user string) Option { return func(c *Client) { c.user = user } }
 
 // WithSigner signs every request just before it is sent, as AWS SigV4 does.
 func WithSigner(f func(*http.Request) error) Option {
@@ -486,8 +492,16 @@ func sent(req *http.Request) []string {
 			continue
 		}
 		add(v)
-		_, rest, _ := strings.Cut(v, " ")
+		scheme, rest, _ := strings.Cut(v, " ")
 		add(rest)
+		if strings.EqualFold(scheme, "Basic") {
+			// The password alone too, as a server may say it decoded.
+			if b, err := base64.StdEncoding.DecodeString(rest); err == nil {
+				if _, pw, ok := strings.Cut(string(b), ":"); ok {
+					add(pw)
+				}
+			}
+		}
 		for _, f := range strings.FieldsFunc(rest, func(r rune) bool { return r == ',' || r == ' ' }) {
 			if _, val, ok := strings.Cut(f, "="); ok {
 				add(val)
@@ -1346,7 +1360,11 @@ func (c *Client) send(ctx context.Context, req *http.Request, heed bool, read fu
 		if err != nil {
 			return nil, &credsError{err}
 		}
-		req.Header.Set("Authorization", "Bearer "+t)
+		if c.user != "" {
+			req.SetBasicAuth(c.user, t)
+		} else {
+			req.Header.Set("Authorization", "Bearer "+t)
+		}
 	}
 	if c.sign != nil {
 		if err := c.sign(req); err != nil {

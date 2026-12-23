@@ -99,7 +99,9 @@ func RulerKind(raw string) (string, error) {
 // for a ruler reached only inside the cluster.
 type Creds struct {
 	TokenFile string
-	Sign      func(*http.Request) error
+	// User, when set, sends the token as that user's password (Basic).
+	User string
+	Sign func(*http.Request) error
 }
 
 // Ruler reads a ruler's rules, and is where they are written through.
@@ -221,7 +223,11 @@ func (e endpoint) call(ctx context.Context, method, target string, body []byte, 
 		if err != nil {
 			return 0, nil, nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(b)))
+		if c.User != "" {
+			req.SetBasicAuth(c.User, strings.TrimSpace(string(b)))
+		} else {
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(b)))
+		}
 	}
 	if c.Sign != nil {
 		if err := c.Sign(req); err != nil {

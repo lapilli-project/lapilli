@@ -72,7 +72,10 @@ func fetcher(req *http.Request) *http.Client {
 		return c
 	}
 	d := &net.Dialer{Timeout: 10 * time.Second, Control: dialPublic}
-	// Fetched a few times an hour at most: no connection is kept open.
+	// Fetched a few times an hour at most: no connection is kept open. A
+	// provider's public host: the system's roots alone, not --ca-file's.
+	// Through a proxy (above), --ca-file's too, for one that signs TLS
+	// again.
 	c.Transport = egress.Wrap(&http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second, ForceAttemptHTTP2: true, DisableKeepAlives: true})
 	return c
 }

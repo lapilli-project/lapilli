@@ -2,19 +2,31 @@ package cloud
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
+	"log"
+	"math/big"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/config"
+	"golang.org/x/oauth2"
 
 	"lapilli.dev/internal/egress"
 	"lapilli.dev/internal/prom"
@@ -116,4 +128,87 @@ func TestAzureThroughGuard(t *testing.T) {
 	if got, err := signed("00000000-0000-0000-0000-000000000003"); err == nil || len(got) == 0 {
 		t.Errorf("a user-assigned identity: %v; the guard saw %v", err, got)
 	}
+}
+
+// With --ca-file's bundle trusted, the SDKs ask with egress's client.
+func TestTrustedClient(t *testing.T) {
+	s := httptest.NewTLSServer(http.NotFoundHandler())
+	defer s.Close()
+	before := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = before })
+	if azureDefault() != nil {
+		t.Fatal("a client of egress with no guard and no bundle")
+	}
+	if err := egress.Trust(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw})); err != nil {
+		t.Fatal(err)
+	}
+	if azureDefault() == nil || azureClient().Transport == nil || googleContext(context.Background()).Value(oauth2.HTTPClient) == nil {
+		t.Error("the SDKs ask with clients of their own")
+	}
+}
+
+// With --ca-file's bundle trusted, AWS's configuration loads, its client
+// trusting that bundle and one of AWS's own (ca_bundle) beside it.
+func TestTrustedAWS(t *testing.T) {
+	before := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = before })
+	ours, theirs := privateServer(t), privateServer(t)
+	dir := t.TempDir()
+	bundle, conf := filepath.Join(dir, "aws.pem"), filepath.Join(dir, "config")
+	if err := errors.Join(os.WriteFile(bundle, pemOf(theirs), 0o600),
+		os.WriteFile(conf, []byte("[default]\nca_bundle = "+bundle+"\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range []string{"AWS_CA_BUNDLE", "AWS_PROFILE", "AWS_DEFAULT_PROFILE"} {
+		t.Setenv(env, "")
+	}
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "none"))
+	if err := egress.Trust(pemOf(ours)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, conf string
+		theirs     bool
+	}{{"with ca_bundle", conf, true}, {"without", filepath.Join(dir, "none"), false}} {
+		t.Setenv("AWS_CONFIG_FILE", c.conf)
+		cfg, err := config.LoadDefaultConfig(context.Background(), awsOptions("eu-west-1")...)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		for s, want := range map[*httptest.Server]bool{ours: true, theirs: c.theirs} {
+			req, _ := http.NewRequest(http.MethodGet, s.URL, nil)
+			resp, err := cfg.HTTPClient.Do(req)
+			if err == nil {
+				resp.Body.Close()
+			}
+			if (err == nil) != want {
+				t.Errorf("%s: asked %v, want trusted %v", c.name, err, want)
+			}
+		}
+	}
+}
+
+// privateServer is a TLS server whose certificate it signed itself.
+func privateServer(t *testing.T) *httptest.Server {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
+	c := &x509.Certificate{SerialNumber: n, Subject: pkix.Name{CommonName: "ca " + n.String()}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewUnstartedServer(http.NotFoundHandler())
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	return s
+}
+
+func pemOf(s *httptest.Server) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.TLS.Certificates[0].Certificate[0]})
 }

@@ -9,6 +9,14 @@
   place of `critical`, `warning`, `info`, so a P2 rule that a P1 rule always
   beats is called spare. The report's `settings` has `severity_order` when
   it is given.
+- A private CA and Basic authentication. `--ca-file FILE` (`verdict`,
+  `serve`, `preflight`, `impact suggest`; the chart's `caBundle`) trusts the
+  CA's certificates beside the system's for the HTTPS requests lapilli makes,
+  read once at start. `--prometheus-user`, `--loki-user` and `--ruler-user`,
+  and `serve`'s `--changes-ruler-user` and `--changes-loki-user` (the chart's
+  `prometheus.user`, `loki.user`, `rules.ruler.user`,
+  `serve.changes.rulerUser`, `serve.changes.lokiUser`), send the matching
+  token file's text as that user's password, so no password goes in a URL.
 - `lapilli serve` reads Datadog's metric monitors with `--alarms
   SOURCE=https://api.SITE`, `--datadog URL` of the same site and its key
   files, every `--alarms-every`, and replays them in its runs, with no

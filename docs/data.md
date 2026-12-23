@@ -36,7 +36,8 @@ data; each section links to where it is told in full.
 
 The credentials it uses are the ones you give it: a token in a file
 (`--prometheus-token-file`, `--grafana-token-file`, `--ruler-token-file`,
-`--loki-token-file`), or, with `--auth aws`, `azure` or `google`, the cloud
+`--loki-token-file`; with `--prometheus-user`, `--loki-user` or
+`--ruler-user`, the file holds that user's password), or, with `--auth aws`, `azure` or `google`, the cloud
 credentials the machine or pod already has. A Grafana token needs only the
 Viewer role, and each cloud only its read permission
 ([Questions](faq.md#what-does-it-need)).
