@@ -106,11 +106,23 @@ func (w wrapped) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
+	// --header-file's headers go on after the guard, and never through a
+	// transport of the caller's own (a provider's public host).
+	if _, own := w.base.(*http.Transport); !own {
+		with, err := withHeaders(req)
+		if err != nil {
+			if req.Body != nil {
+				req.Body.Close()
+			}
+			return nil, err
+		}
+		req = with
+	}
 	resp, err := w.transport().RoundTrip(req)
 	// A transport of the caller's own has roots of its own (a provider's
 	// public host, the system's alone): --ca-file wouldn't change them.
 	if _, ours := w.base.(interface{ trustsBundle() }); err != nil && (w.base == nil || ours) {
-		err = hinted(err)
+		err = pairHinted(hinted(err))
 	}
 	return resp, err
 }

@@ -31,6 +31,27 @@ kubectl -n monitoring create configmap lapilli-ca --from-file=ca.crt=ca.crt
 helm upgrade lapilli ... --set caBundle.configMap.name=lapilli-ca
 ```
 
+A server that asks for a client certificate (mTLS): `clientCertSecret.name`
+is a Secret with the certificate and its key in PEM (`certKey`, `tls.crt`;
+`keyKey`, `tls.key`), mounted at `/var/run/lapilli/client-cert` and given as
+`--client-cert-file` and `--client-key-file`.
+
+Headers of your own, for a gateway before a server: each entry of
+`requestHeaders` is `{url, name, secret: {name, key}}` and is given as
+`--header-file`, its value the Secret's key, sent to `url`'s origin alone.
+`url` must be a server given elsewhere in the values, with no query. The
+recipes' jobs use neither these headers nor the client certificate.
+
+```yaml
+requestHeaders:
+  - url: https://prometheus.example.com
+    name: CF-Access-Client-Id
+    secret: {name: gateway, key: client-id}
+  - url: https://prometheus.example.com
+    name: CF-Access-Client-Secret
+    secret: {name: gateway, key: client-secret}
+```
+
 Behind Basic authentication, `prometheus.user`, `loki.user` and
 `rules.ruler.user` name the user, and the matching `tokenSecret` holds the
 password; `serve.changes.rulerUser` and `serve.changes.lokiUser` do the same

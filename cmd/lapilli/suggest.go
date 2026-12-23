@@ -47,6 +47,12 @@ Where the history is, as lapilli verdict takes it:
                       authentication, not as a bearer token
   --ca-file FILE      PEM certificates of private CAs, trusted beside the
                       system's; read once, at start
+  --client-cert-file FILE, --client-key-file FILE
+                      a PEM certificate and its key, for a history that asks
+                      for one (mTLS)
+  --header-file URL=NAME=FILE
+                      send the header NAME, FILE's text, to URL's origin,
+                      which is --prometheus's. Repeatable
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID
@@ -240,7 +246,7 @@ type suggestMetric struct {
 // with a value.
 var suggestTakes = map[string]bool{
 	"--prometheus": true, "--google-project": true, "--auth": true, "--aws-region": true, "--prometheus-token-file": true, "--prometheus-user": true, "--prometheus-tenant": true,
-	"--ca-file":  true,
+	"--ca-file": true, "--client-cert-file": true, "--client-key-file": true, "--header-file": true,
 	"--max-rate": true, "--max-samples": true,
 	"--since": true, "--from": true, "--to": true, "--step": true, "--tz": true,
 	"--timeout": true, "--json": false,
@@ -269,7 +275,7 @@ func runImpact(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "lapilli impact suggest: %s\nRun \"lapilli impact -h\" for the options.\n", verdict.Clean(err.Error()))
 		return 2
 	}
-	if err := f.trustCA(); err != nil {
+	if err := f.setPrivate(); err != nil {
 		fmt.Fprintf(stderr, "lapilli impact suggest: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
@@ -344,6 +350,12 @@ func parseSuggestFlagsAs(rn *flagNames, args []string) (*verdictFlags, error) {
 		return nil, errors.New("--to must be after --from")
 	}
 	if err := f.validUsers(); err != nil {
+		return nil, err
+	}
+	if err := f.validPrivate(); err != nil {
+		return nil, err
+	}
+	if err := f.readPrivate(); err != nil {
 		return nil, err
 	}
 	return f, validHistory(f)

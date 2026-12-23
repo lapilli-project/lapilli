@@ -456,6 +456,21 @@ Where the history is (needed for --rules, --alerts and --impact):
                       Certificates alone: a private key is refused. Read
                       once, at start. Not for Postgres, whose connection
                       string has sslrootcert
+  --client-cert-file FILE, --client-key-file FILE
+                      a PEM certificate and its key, unencrypted, for a
+                      server that asks for one (mTLS), sent to one that
+                      takes it; both or neither. Read again for each new
+                      connection. For the HTTPS requests lapilli makes, not
+                      Postgres, whose connection string has sslcert and
+                      sslkey
+  --header-file URL=NAME=FILE
+                      send the header NAME, its value FILE's text, read for
+                      each request, on each request to URL's origin (scheme,
+                      host and port) and no other, as a gateway before a
+                      server may want. URL is the origin of a server a flag
+                      names (its path is ignored, and it takes no query).
+                      Repeatable. Not Authorization, X-Scope-OrgID or the
+                      headers lapilli sets
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID to
@@ -1868,6 +1883,12 @@ Where the history is, as lapilli verdict takes it:
                       authentication, not as a bearer token
   --ca-file FILE      PEM certificates of private CAs, trusted beside the
                       system's; read once, at start
+  --client-cert-file FILE, --client-key-file FILE
+                      a PEM certificate and its key, for a history that asks
+                      for one (mTLS)
+  --header-file URL=NAME=FILE
+                      send the header NAME, FILE's text, to URL's origin,
+                      which is --prometheus's. Repeatable
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID

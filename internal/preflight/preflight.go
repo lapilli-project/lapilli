@@ -88,6 +88,10 @@ type Config struct {
 	// the default.
 	MaxRate    float64
 	MaxSamples int
+	// ClientCert and ClientKey are --client-cert-file's and
+	// --client-key-file's files, Headers each --header-file.
+	ClientCert, ClientKey string
+	Headers               []egress.Header
 	// Offline asks nothing: what needs a request is unknown.
 	Offline bool
 	// Queries is --queries: each rule's expression asked once, an instant

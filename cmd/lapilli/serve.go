@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/cloud"
+	"lapilli.dev/internal/egress"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/report"
@@ -1789,6 +1790,22 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		px.Claims = claims
 		cfg.Proxy = &px
 	}
+	// --header-file's URLs are checked once every URL flag is read.
+	var signsIn []string
+	if cfg.OIDC != nil {
+		signsIn = append(signsIn, cfg.OIDC.Issuer)
+	}
+	if cfg.Proxy != nil {
+		signsIn = append(signsIn, cfg.Proxy.Issuer, cfg.Proxy.JWKS)
+	}
+	if err := f.validPrivate(signsIn...); err != nil {
+		return serveSetup{}, err
+	}
+	if !secretsLater {
+		if err := f.readPrivate(); err != nil {
+			return serveSetup{}, err
+		}
+	}
 	return serveSetup{cfg: cfg, f: f, trustFile: trustFile, trustErr: trustErr, logFormat: logFormat}, nil
 }
 
@@ -1820,7 +1837,7 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cfg, f := st.cfg, st.f
-	if err := f.trustCA(); err != nil {
+	if err := f.setPrivate(); err != nil {
 		fmt.Fprintf(stderr, "lapilli serve: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
@@ -1839,6 +1856,9 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 	log := slog.New(newLogHandler(stderr, level, st.logFormat))
 	if f.checkGrafana != "" && f.grafanaTk != "" && plainHTTP(f.checkGrafana) {
 		log.Warn("--check-grafana is plain http: the token goes unencrypted")
+	}
+	if egress.Carries(f.checkGrafana) && plainHTTP(f.checkGrafana) {
+		log.Warn("--check-grafana is plain http: --header-file's headers go unencrypted")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

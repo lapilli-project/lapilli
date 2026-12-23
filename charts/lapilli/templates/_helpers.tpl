@@ -349,6 +349,51 @@ string with no ":" nor control character, beside its token's Secret. */}}
 {{- fail "caBundle: give one of configMap.name and secret.name" }}
 {{- end }}
 {{- end }}
+{{- with .Values.clientCertSecret }}
+{{- if not (kindIs "map" .) }}
+{{- fail (printf "clientCertSecret is {name, certKey, keyKey} (not %s %v)" (kindOf .) .) }}
+{{- end }}
+{{- range $k, $v := . }}
+{{- if not (has $k (list "name" "certKey" "keyKey")) }}
+{{- fail (printf "clientCertSecret.%s: clientCertSecret has name, certKey and keyKey" $k) }}
+{{- end }}
+{{- if not (or (kindIs "string" $v) (kindIs "invalid" $v)) }}
+{{- fail (printf "clientCertSecret.%s is a string (not %s %v)" $k (kindOf $v) $v) }}
+{{- end }}
+{{- end }}
+{{- if and .name (eq (.certKey | default "tls.crt") (.keyKey | default "tls.key")) }}
+{{- fail "clientCertSecret: certKey and keyKey are two keys of the Secret" }}
+{{- end }}
+{{- end }}
+{{- $headers := .Values.requestHeaders }}
+{{- if not (or (kindIs "invalid" $headers) (kindIs "slice" $headers)) }}
+{{- fail (printf "requestHeaders is a list of {url, name, secret: {name, key}} (not %s %v)" (kindOf $headers) $headers) }}
+{{- end }}
+{{- range $i, $h := $headers }}
+{{- $at := printf "requestHeaders[%d]" $i }}
+{{- if not (kindIs "map" $h) }}
+{{- fail (printf "%s is {url, name, secret: {name, key}} (not %s)" $at (kindOf $h)) }}
+{{- end }}
+{{- range $k, $_ := $h }}
+{{- if not (has $k (list "url" "name" "secret")) }}
+{{- fail (printf "%s.%s: a header has url, name and secret" $at $k) }}
+{{- end }}
+{{- end }}
+{{- if not (and (kindIs "string" $h.url) (regexMatch "^(?i)https?://[^/?#=@\\s]+(/[^?#=\\s]*)?$" (toString $h.url))) }}
+{{- fail (printf "%s.url: want a server's origin, such as https://prometheus:9090, with no user, query or \"=\"" $at) }}
+{{- end }}
+{{- if not (and (kindIs "string" $h.name) (regexMatch "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$" (toString $h.name))) }}
+{{- fail (printf "%s.name: want a header's name" $at) }}
+{{- end }}
+{{- if not (and (kindIs "map" $h.secret) (kindIs "string" ($h.secret).name) ($h.secret).name (kindIs "string" ($h.secret).key) ($h.secret).key) }}
+{{- fail (printf "%s.secret is {name, key}: the Secret holding the header's value, and the key of it" $at) }}
+{{- end }}
+{{- range $k, $_ := $h.secret }}
+{{- if not (has $k (list "name" "key")) }}
+{{- fail (printf "%s.secret.%s: secret has name and key" $at $k) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- $r := .Values.rules -}}
 {{- $from := 0 }}
 {{- if $r.configMaps }}{{ $from = add1 $from }}{{ end }}
@@ -1043,6 +1088,13 @@ the rules and the incidents are, and how to judge. */}}
 {{- if or ((.Values.caBundle).configMap).name ((.Values.caBundle).secret).name }}
 - {{ printf "--ca-file=/var/run/lapilli/ca/%s" (include "lapilli.caKey" .) | quote }}
 {{- end }}
+{{- if (.Values.clientCertSecret).name }}
+- {{ printf "--client-cert-file=/var/run/lapilli/client-cert/%s" (.Values.clientCertSecret.certKey | default "tls.crt") | quote }}
+- {{ printf "--client-key-file=/var/run/lapilli/client-cert/%s" (.Values.clientCertSecret.keyKey | default "tls.key") | quote }}
+{{- end }}
+{{- range $i, $h := .Values.requestHeaders }}
+- {{ printf "--header-file=%s=%s=/var/run/lapilli/header/%d/value" $h.url $h.name $i | quote }}
+{{- end }}
 {{- with .Values.scrapeInterval }}
 - {{ printf "--scrape-interval=%s" . | quote }}
 {{- end }}
@@ -1310,6 +1362,16 @@ the rules and the incidents are, and how to judge. */}}
   mountPath: /var/run/lapilli/ca
   readOnly: true
 {{- end }}
+{{- if (.Values.clientCertSecret).name }}
+- name: client-cert
+  mountPath: /var/run/lapilli/client-cert
+  readOnly: true
+{{- end }}
+{{- range $i, $_ := .Values.requestHeaders }}
+- name: header-{{ $i }}
+  mountPath: /var/run/lapilli/header/{{ $i }}
+  readOnly: true
+{{- end }}
 {{- if and $r.grafana.url $r.grafana.tokenSecret.name }}
 - name: grafana-token
   mountPath: /var/run/lapilli/grafana
@@ -1421,6 +1483,24 @@ which must not share a name, side by side. */}}
     items:
       - key: {{ include "lapilli.caKey" . | quote }}
         path: {{ include "lapilli.caKey" . | quote }}
+{{- end }}
+{{- if (.Values.clientCertSecret).name }}
+- name: client-cert
+  secret:
+    secretName: {{ .Values.clientCertSecret.name | quote }}
+    items:
+      - key: {{ .Values.clientCertSecret.certKey | default "tls.crt" | quote }}
+        path: {{ .Values.clientCertSecret.certKey | default "tls.crt" | quote }}
+      - key: {{ .Values.clientCertSecret.keyKey | default "tls.key" | quote }}
+        path: {{ .Values.clientCertSecret.keyKey | default "tls.key" | quote }}
+{{- end }}
+{{- range $i, $h := .Values.requestHeaders }}
+- name: header-{{ $i }}
+  secret:
+    secretName: {{ $h.secret.name | quote }}
+    items:
+      - key: {{ $h.secret.key | quote }}
+        path: value
 {{- end }}
 {{- if and $r.grafana.url $r.grafana.tokenSecret.name }}
 - name: grafana-token

@@ -125,6 +125,11 @@ func (p *run) secrets() {
 		}
 		add(x.flag, x.path, least, false)
 	}
+	add("--client-cert-file", p.c.ClientCert, 1, false)
+	add("--client-key-file", p.c.ClientKey, 1, false)
+	for _, h := range p.c.Headers {
+		add("--header-file "+h.Name+" for "+h.Origin, h.File, 1, false)
+	}
 	add("--session-key-file", s.SessionKey, 32, false)
 	add("--notify-webhook-secret-file", s.NotifyWebhookSecret, report.SigningKeyLeast, false)
 	if s.OIDC != nil {

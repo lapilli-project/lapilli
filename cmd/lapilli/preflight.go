@@ -138,7 +138,7 @@ func runPreflight(args []string, stdout, stderr io.Writer) int {
 	}
 	f := st.f
 	if !offline {
-		if err := f.trustCA(); err != nil {
+		if err := f.setPrivate(); err != nil {
 			return refuse(err)
 		}
 		// New Relic's conditions are read with its key, as serve reads them.
@@ -151,6 +151,7 @@ func runPreflight(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	c := preflight.Config{Serve: st.cfg, MaxRate: f.maxRate, MaxSamples: f.maxSamples, Offline: offline, Queries: queries, Timeout: timeout,
+		ClientCert: f.clientCert, ClientKey: f.clientKey, Headers: f.headers,
 		Version: buildVersion(), Now: now, TrustFile: st.trustFile, TrustErr: st.trustErr,
 		Searches: f.grafanaSearches, SearchesPerRule: f.grafanaSearchesPerRule, SearchPeriod: f.since}
 	if f.promURL != "" || f.gcpProj != "" {

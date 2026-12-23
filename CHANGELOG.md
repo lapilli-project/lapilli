@@ -4,6 +4,11 @@
 
 ### Added
 
+- `--client-cert-file` and `--client-key-file` (`verdict`, `serve`,
+  `preflight`, `impact suggest`; the chart's `clientCertSecret`) give a
+  client certificate to a server that asks for one (mTLS).
+  `--header-file URL=NAME=FILE` (the chart's `requestHeaders`) sends a header
+  of your own, as a gateway may want, to URL's origin alone.
 - `--severity-order LIST` (`verdict`, `serve`, `preflight`; the chart's
   `severityOrder`): the severities from the loudest, such as `P1,P2,P3`, in
   place of `critical`, `warning`, `info`, so a P2 rule that a P1 rule always

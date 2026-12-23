@@ -24,6 +24,7 @@ import (
 
 	"lapilli.dev/internal/cloud"
 	"lapilli.dev/internal/content"
+	"lapilli.dev/internal/egress"
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/incident"
 	"lapilli.dev/internal/ledger"
@@ -435,6 +436,21 @@ Where the history is (needed for --rules, --alerts and --impact):
                       Certificates alone: a private key is refused. Read
                       once, at start. Not for Postgres, whose connection
                       string has sslrootcert
+  --client-cert-file FILE, --client-key-file FILE
+                      a PEM certificate and its key, unencrypted, for a
+                      server that asks for one (mTLS), sent to one that
+                      takes it; both or neither. Read again for each new
+                      connection. For the HTTPS requests lapilli makes, not
+                      Postgres, whose connection string has sslcert and
+                      sslkey
+  --header-file URL=NAME=FILE
+                      send the header NAME, its value FILE's text, read for
+                      each request, on each request to URL's origin (scheme,
+                      host and port) and no other, as a gateway before a
+                      server may want. URL is the origin of a server a flag
+                      names (its path is ignored, and it takes no query).
+                      Repeatable. Not Authorization, X-Scope-OrgID or the
+                      headers lapilli sets
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID to
@@ -906,7 +922,11 @@ type verdictFlags struct {
 	// caBundle is --ca-file, as read.
 	promUser, lokiUser, rulerUser string
 	caBundle                      []byte
-	promTenant                    string
+	// clientCert and clientKey are --client-cert-file and
+	// --client-key-file; headers, each --header-file.
+	clientCert, clientKey string
+	headers               []egress.Header
+	promTenant            string
 	// alarms are each --alarms, its source and its URL.
 	alarms []alarmsFlag
 	// dd are --datadog and its flags.
@@ -1482,6 +1502,24 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			if f.caBundle, err = readBundle(val); err != nil {
 				return nil, fmt.Errorf("--ca-file %s: %w", val, err)
 			}
+		case "--client-cert-file", "--client-key-file":
+			if val == "" {
+				return nil, fmt.Errorf("%s: want a file", name)
+			}
+			if name == "--client-cert-file" {
+				f.clientCert = val
+			} else {
+				f.clientKey = val
+			}
+		case "--header-file":
+			h, err := headerFile(val)
+			if err != nil {
+				return nil, err
+			}
+			if slices.ContainsFunc(f.headers, func(x egress.Header) bool { return x.Origin == h.Origin && strings.EqualFold(x.Name, h.Name) }) {
+				return nil, fmt.Errorf("--header-file: %s is given twice for %s", h.Name, h.Origin)
+			}
+			f.headers = append(f.headers, h)
 		case "--loki-tenant":
 			if !tenantID(val) {
 				return nil, fmt.Errorf("--loki-tenant %q: want a tenant's ID, as Loki takes one", val)
@@ -1742,6 +1780,15 @@ func onOff(name, val string, hasVal bool) (bool, error) {
 func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*verdictFlags, error) {
 	if err := f.validUsers(); err != nil {
 		return nil, err
+	}
+	// serve checks these itself, once its own URL flags are read.
+	if serve == nil {
+		if err := f.validPrivate(); err != nil {
+			return nil, err
+		}
+		if err := f.readPrivate(); err != nil {
+			return nil, err
+		}
 	}
 	// The named impact signals, once --step and --match are known, wherever
 	// they came.
@@ -2287,7 +2334,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "lapilli verdict: %s\nRun \"lapilli verdict -h\" for the options.\n", verdict.Clean(err.Error()))
 		return 2
 	}
-	if err := f.trustCA(); err != nil {
+	if err := f.setPrivate(); err != nil {
 		fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}
@@ -3201,7 +3248,7 @@ func (f *verdictFlags) scrubber(more ...[2]string) func(string) string {
 	}
 	slices.SortStableFunc(hide, func(a, b hid) int { return len(b.val) - len(a.val) })
 	return func(s string) string {
-		s = userinfo.ReplaceAllString(s, "$1")
+		s = userinfo.ReplaceAllString(egress.Redact(s), "$1")
 		for _, h := range hide {
 			s = replaceName(s, h.val, h.as, h.google)
 		}
@@ -3403,6 +3450,9 @@ func (f *verdictFlags) logs(warn io.Writer) *source.Logs {
 		l.Loki = newLoki(f)
 		if f.lokiTk != "" && strings.HasPrefix(strings.ToLower(f.loki), "http://") && warn != nil {
 			fmt.Fprintln(warn, "lapilli: --loki is plain http: the token goes unencrypted")
+		}
+		if egress.Carries(f.loki) && plainHTTP(f.loki) && warn != nil {
+			fmt.Fprintln(warn, "lapilli: --loki is plain http: --header-file's headers go unencrypted")
 		}
 	}
 	if f.grafana != "" {
