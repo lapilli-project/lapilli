@@ -1,14 +1,14 @@
 # Replaying Datadog's metric monitors
 
-Status: built (step 1). Datadog's metric monitors read as rules and replayed
-against Datadog's own metric history, as PromQL rules are replayed against
-a Prometheus-compatible API and a cloud's PromQL alarms against that
-cloud's. It adds a kind of rule, a history the replay reads and a state
-machine of Datadog's, and it changes how those monitors are judged (from
-what they fired to what a replay says they would fire). Under
-[GOVERNANCE.md](../../GOVERNANCE.md) it is therefore designed first. With
-one maintainer it may be merged before its week is out, and this note will
-say so. Its questions are at the end, answered.
+Status: built (step 1, and step 2 in part). Datadog's metric monitors read
+as rules and replayed against Datadog's own metric history, as PromQL rules
+are replayed against a Prometheus-compatible API and a cloud's PromQL
+alarms against that cloud's. It adds a kind of rule, a history the replay
+reads and a state machine of Datadog's, and it changes how those monitors
+are judged (from what they fired to what a replay says they would fire).
+Under [GOVERNANCE.md](../../GOVERNANCE.md) it is therefore designed first.
+With one maintainer it may be merged before its week is out, and this note
+will say so. Its questions are at the end, answered.
 
 What it says of Datadog was read on 2026-12-14 in Datadog's public
 documentation and the Terraform provider's `datadog_monitor` page
@@ -108,9 +108,11 @@ Three places, each giving the same `rules.Monitor`:
    resource's address, as for a Grafana group, and is what a monitor
    without an ID is told apart by. This is step 1.
 3. **The API**, through `--alarms SOURCE=https://api.SITE`: `GET
-   /api/v1/monitor` with `page` and `page_size=100` (Sources, "Get all
-   monitors": without `page` every monitor comes in one answer, with no
-   bound). It needs `monitors_read`. Reading this way is what lets
+   /api/v1/monitor` with `id_offset`, the last ID read, and `page_size=100`
+   (Sources, "Get all monitors"; without paging every monitor comes in one
+   answer, with no bound). By `page`, a monitor deleted while the list is read
+   would move another onto a page already read. On a real account the answer
+   comes in the order of the IDs, after the one given. It needs `monitors_read`. Reading this way is what lets
    `lapilli serve` keep monitors up to date and tie each to its history,
    as cloud alarms are. This is step 2.
 
@@ -485,6 +487,17 @@ instead of one.
 | 200 | 7 | 2,000 | 3.3 h | 1.3 h |
 | 1,000 | 7 | 10,000 | 16.7 h | 6.3 h |
 
+`lapilli serve`'s hourly runs ask, of each replayed monitor, its query over
+the hours replayed and two hourly counts: 72 requests a day, and each
+metric's type once a day. The list is a page of 100 monitors every
+`--alarms-every` (144 a day at 10 minutes). Monitors of one query share.
+
+| Monitors (under 24h windows) | Requests a day | An hour |
+|---|---|---|
+| 50 | about 3,700 | 155 |
+| 200 | about 14,900 | 620 |
+| 1,000 | about 74,400 | 3,100 |
+
 That is slow for a first run over many monitors and many days. Step 1
 keeps it inside the limit and says how long it will take:
 
@@ -729,8 +742,8 @@ with keys an operator gives it. It is held so:
   - `GET https://api.SITE/api/v1/metrics/{metric_name}`, the name of
     step 1's metric characters;
   - in step 2, for an `--alarms` of Datadog, `GET
-    https://api.SITE/api/v1/monitor` with `page`, `page_size`,
-    `monitor_tags`, `tags` and `name` only.
+    https://api.SITE/api/v1/monitor` with `id_offset` and `page_size=100`
+    only.
 
   `allowCredentials` lets `DD-API-KEY`, `DD-APPLICATION-KEY` or
   `Authorization` go to that host only.
@@ -840,6 +853,31 @@ Where the code differs from the above, or adds to it:
 - Unrecorded firings of a monitor are told of its threshold and window, never
   of a "for".
 
+## As built (step 2, so far)
+
+Built: `--alarms` of kind `datadog` in `serve`, `verdict` and `preflight`,
+ties by ID, the chart's values, preflight's allowlist and estimate, and the
+page strings in en, ko, ja and es. Not built: pull request backtests (the
+recipe and the action's inputs), MCP, window proposals and `datadog.sh`'s
+site list. No schema change.
+
+Where the code differs from "Step 2" below, or adds to it:
+
+- A document kept holds only what `monitorRule` reads
+  (`rules.MonitorDefinition`); the rest never leaves the client.
+- A version kept is read as monitors by its document's namespace, with no
+  flag to say so.
+- One Datadog source at most, at `--datadog`'s site. `serve` reads no
+  monitors among `--rules` files.
+- A metric's type is kept a day and an error not at all, as serve's one
+  client lives as long as it does.
+- Sweeps of the threshold, near misses and the room of a catch are there.
+  Every change to a monitor is refused, and no page offers one.
+- A count metric is found only as it is asked, so such a monitor counts as
+  replayed where ties are made, and its copied history is not tied to it.
+- `--yield-on-429` applies to Datadog's requests, but `/metrics`'
+  `lapilli_serve_history_*` don't list them.
+
 ## Steps
 
 ### Step 1: `lapilli verdict` replays metric monitors from files
@@ -906,6 +944,12 @@ message), and the action's
 inputs); window proposals for
 `min` above and `max` below; MCP. New UI strings get en, ko, ja and es
 entries. A schema change, if the ledger needs one, takes the next number.
+
+A run reads about a day before what it replays, which isn't enough to know that
+a group silent, or short of its recovery threshold, for longer is still
+firing: only OK ends a firing. So a run starts from the firings the ledger has
+on at its first evaluation (`replay.WithFiring`), each given to the group whose
+labels come to the firing's.
 
 ### Step 3: more of the query
 
@@ -1105,7 +1149,7 @@ All read on 2026-12-14. None was checked against an account.
 - Monitors API, Create a monitor (types, the metric alert query, options,
   thresholds, `draft_status`):
   https://docs.datadoghq.com/api/latest/monitors/create-a-monitor/
-- Get all monitors (`page`, `page_size`, `monitors_read`):
+- Get all monitors (`id_offset`, `page_size`, `monitors_read`):
   https://docs.datadoghq.com/api/latest/monitors/get-all-monitors/
 - Edit a monitor (`monitors_write`):
   https://docs.datadoghq.com/api/latest/monitors/edit-a-monitor/

@@ -50,14 +50,23 @@ type Keys struct {
 	APIKeyFile, AppKeyFile, TokenFile string
 }
 
-// check reports whether the files given make one way to sign in, and each
-// holds a key.
-func (k Keys) check() error {
+// OneWay reports whether the files given make one way to sign in, with none
+// of them read.
+func (k Keys) OneWay() error {
 	switch {
 	case k.TokenFile != "" && (k.APIKeyFile != "" || k.AppKeyFile != ""):
 		return errors.New("--datadog-token-file is one way to sign in, --datadog-api-key-file with --datadog-app-key-file the other: give one")
 	case k.TokenFile == "" && (k.APIKeyFile == "" || k.AppKeyFile == ""):
 		return errors.New("--datadog needs --datadog-api-key-file and --datadog-app-key-file, or --datadog-token-file")
+	}
+	return nil
+}
+
+// check reports whether the files given make one way to sign in, and each
+// holds a key.
+func (k Keys) check() error {
+	if err := k.OneWay(); err != nil {
+		return err
 	}
 	for _, f := range []string{k.APIKeyFile, k.AppKeyFile, k.TokenFile} {
 		if f != "" {

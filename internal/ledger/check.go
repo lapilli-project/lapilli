@@ -108,6 +108,10 @@ func (l *Ledger) ReplayedFirings(ctx context.Context, from, to time.Time) ([]fir
 	if err != nil {
 		return nil, err
 	}
+	return scanFirings(rows)
+}
+
+func scanFirings(rows *sql.Rows) ([]firing.Firing, error) {
 	defer rows.Close()
 	var out []firing.Firing
 	for rows.Next() {
@@ -128,6 +132,33 @@ func (l *Ledger) ReplayedFirings(ctx context.Context, from, to time.Time) ([]fir
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// ReplayedOn are, of the rules named, those the ledger replays, the firings
+// on at a time, by rule.
+func (l *Ledger) ReplayedOn(ctx context.Context, names []string, at time.Time) (map[string][]firing.Firing, error) {
+	out := map[string][]firing.Firing{}
+	for some := range slices.Chunk(names, 500) {
+		args := []any{at.Unix(), at.Unix()}
+		for _, n := range some {
+			args = append(args, n)
+		}
+		rows, err := l.r.QueryContext(ctx, `SELECT r.name, s.labels, f.start_at, f.end_at FROM firings f
+			JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id
+			WHERE f.start_at <= ? AND (f.end_at IS NULL OR f.end_at > ?) AND r.source = ''
+			AND r.name IN (?`+strings.Repeat(", ?", len(some)-1)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		fs, err := scanFirings(rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range fs {
+			out[f.Rule] = append(out[f.Rule], f)
+		}
+	}
+	return out, nil
 }
 
 // FailedRules are the rules a run meeting [from, to) couldn't replay: what

@@ -1722,6 +1722,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	cfg.Options.DeployBefore, cfg.Options.DeployAfter, cfg.RunbookAnnotations = deployBefore, deployAfter, f.runbooks
 	cfg.TextAnnotations = f.texts
 	cfg.Late = f.late
+	cfg.DatadogStep = f.dd.step
 	cfg.OnCall = f.onCall
 	cfg.Timeout, cfg.Parallel = f.timeout, f.parallel
 	cfg.CheckReplay, cfg.CheckSeries = checkReplayOn(f), f.checkSeries
@@ -1789,6 +1790,10 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 	}
 	cfg, f := st.cfg, st.f
 	if err := f.newRelicInto(&cfg); err != nil {
+		fmt.Fprintf(stderr, "lapilli serve: %s\n", verdict.Clean(err.Error()))
+		return 1
+	}
+	if err := f.datadogInto(&cfg); err != nil {
 		fmt.Fprintf(stderr, "lapilli serve: %s\n", verdict.Clean(err.Error()))
 		return 1
 	}

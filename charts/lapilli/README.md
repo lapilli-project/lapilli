@@ -1298,6 +1298,19 @@ They need no `prometheus.url`. Only queries are sent: use a user whose role
 only reads. Lapilli doesn't change a New Relic condition: a change is made
 in New Relic.
 
+Datadog's metric monitors are read, and replayed, against one Datadog
+site's metric history, with its keys and no cloud's identity: give a
+`rules.alarms` source with the site's URL, `datadog.url` (the same URL,
+such as `https://api.datadoghq.com` or `https://api.datadoghq.eu`), and one
+Secret, mounted as files of one line each: `datadog.keysSecret`, holding an
+API key and an application key (`datadog.keysSecret.apiKey`, `api-key`, and
+`datadog.keysSecret.appKey`, `app-key`), or `datadog.tokenSecret`, holding
+an access token (`datadog.tokenSecret.key`, `token`). To slow it, give
+`datadog.maxRate` (requests an hour at most). They need no `prometheus.url`.
+Give the keys no more than `monitors_read`, `metrics_read` and
+`timeseries_query`: nothing is written to Datadog, and a change to a monitor
+is made there.
+
 With changes on, an approved change to an alarm is applied through its
 cloud's API, only where `serve.changes.in` names it as `SOURCE:NAME`
 (CloudWatch's alarm name, Azure's `RG/NAME`, Google's policy's display

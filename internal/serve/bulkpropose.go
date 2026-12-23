@@ -46,6 +46,7 @@ var proposeWhy = map[string]string{
 	"this rule has a proposal not yet finished with: one at a time, so that each is seen applied": "already",
 	"no rule in effect is called %q":                                                                                             "absent",
 	"it isn't backtested (%s): no backtest could check a change to it":                                                           "unreplayed",
+	"Not yet for Datadog's monitors: a change to one is made in Datadog, and its backtest isn't run.":                            "unreplayed",
 	"it isn't backtested and no history is tied to it: what it would catch is unknown, so retiring it isn't proposed":            "unreplayed",
 	"Lapilli doesn't backtest it, so it turns it off and goes no further: delete it in the console once it has been off a while": "unreplayed",
 	"that is its \"for\" already": "same",

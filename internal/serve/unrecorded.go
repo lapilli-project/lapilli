@@ -34,7 +34,7 @@ func (s *Server) unrecordedOf(ctx context.Context, in replayInput, rep *verdict.
 	if err != nil {
 		return nil, err
 	}
-	us, failed := source.Unrecorded(ctx, s.h, in.versions, rep, weekUnjudged{s, own, from, to, spans}, s.cfg.Step)
+	us, failed := source.Unrecorded(ctx, s.withOthers(s.h), in.versions, rep, weekUnjudged{s, own, from, to, spans}, s.cfg.Step)
 	deploys, err := s.l.HasDeploys(ctx)
 	if err != nil {
 		return us, err

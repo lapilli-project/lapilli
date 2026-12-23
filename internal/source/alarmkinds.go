@@ -53,13 +53,14 @@ var alarmKinds = map[string]alarmKind{
 	AlarmsGoogle:   {api: googleAlarms{}, credentials: "google", rulesCloud: "google"},
 	AlarmsOCI:      {api: ociAlarms{}, credentials: "oci", rulesCloud: "oci", urlAsGiven: true},
 	AlarmsNewRelic: {api: newRelicAlarms{}, rulesCloud: rules.CloudNewRelic, urlAsGiven: true, onlyRead: true},
+	AlarmsDatadog:  {api: datadogAlarms{}, rulesCloud: rules.CloudDatadog, onlyRead: true},
 }
 
 // AlarmsKinds are the kinds of --alarms, in the order they were added.
-var AlarmsKinds = []string{AlarmsAWS, AlarmsAzure, AlarmsGoogle, AlarmsOCI, AlarmsNewRelic}
+var AlarmsKinds = []string{AlarmsAWS, AlarmsAzure, AlarmsGoogle, AlarmsOCI, AlarmsNewRelic, AlarmsDatadog}
 
 // AlarmsCredentials is the cloud whose credentials read and write alarms of
-// a kind: "" for New Relic's, read with a key, and for no kind.
+// a kind: "" for New Relic's and Datadog's, read with keys, and for no kind.
 func AlarmsCredentials(kind string) string { return alarmKinds[kind].credentials }
 
 // AlarmsRulesCloud is the cloud a rule read from alarms of a kind is of,

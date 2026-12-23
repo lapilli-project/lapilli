@@ -12,6 +12,8 @@ import (
 	"lapilli.dev/internal/datadog"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
+	"lapilli.dev/internal/serve"
+	"lapilli.dev/internal/source"
 )
 
 // datadogFlags are --datadog and the flags that go with it
@@ -67,21 +69,49 @@ func (f *verdictFlags) datadogFlag(name, val string) error {
 	return nil
 }
 
-// validDatadog checks the --datadog flags beside the others, and makes the
-// client, its key files read once.
+// validDatadog checks the --datadog flags beside the others. lapilli verdict
+// makes the client here, its key files read once; lapilli serve's is made as
+// it starts (datadogInto), so that lapilli preflight --offline reads none.
 func (f *verdictFlags) validDatadog(serve bool) error {
 	d := &f.dd
+	n := 0
+	for _, a := range f.alarms {
+		if !isDatadogAlarms(a) {
+			continue
+		}
+		n++
+		switch site, _ := datadog.Site(a.url); {
+		case d.base == "":
+			return errors.New("--alarms of Datadog's monitors goes with --datadog, the same URL, and --datadog-api-key-file with --datadog-app-key-file, or --datadog-token-file")
+		case site != d.base:
+			return fmt.Errorf("--alarms %s: Datadog's monitors are read from --datadog's site: give the same URL", a.source)
+		case n > 1:
+			return fmt.Errorf("--alarms %s: one source of Datadog's monitors at most, --datadog's", a.source)
+		}
+	}
 	switch {
-	case serve && (d.base != "" || d.other != ""):
-		return errors.New("lapilli serve doesn't take --datadog yet: lapilli verdict replays monitors (docs/design/datadog.md)")
 	case d.base == "" && d.other != "":
 		return fmt.Errorf("%s goes with --datadog", d.other)
 	case d.base == "":
 		return nil
-	case len(f.rules) == 0 && f.rulesHistory == "":
-		return errors.New("--datadog replays the monitors among --rules: give them as Datadog's monitor API answers them, or as Terraform's JSON")
+	case serve && n == 0:
+		return errors.New("lapilli serve replays Datadog's monitors it reads with --alarms SOURCE=URL, the same URL as --datadog's: give it, or leave --datadog out")
+	case serve:
+		return d.keys.OneWay()
+	case n == 0 && len(f.rules) == 0 && f.rulesHistory == "":
+		return errors.New("--datadog replays Datadog's monitors: give them with --rules (as Datadog's monitor API answers them, or as Terraform's JSON) or --alarms SOURCE=URL")
 	case f.checkContent:
 		return errors.New("--check-content doesn't go with --datadog")
+	}
+	return f.openDatadog()
+}
+
+// openDatadog makes --datadog's client, when it is given: what its monitors
+// are read (--alarms) and replayed (withDatadog) with.
+func (f *verdictFlags) openDatadog() error {
+	d := &f.dd
+	if d.base == "" {
+		return nil
 	}
 	c, err := datadog.New(datadog.Options{Base: d.base, UserAgent: "lapilli/" + buildVersion(), Keys: d.keys, PerHour: d.perHour,
 		MaxSamples: f.maxSamples, Transport: datadogTransport, Now: now})
@@ -92,10 +122,38 @@ func (f *verdictFlags) validDatadog(serve bool) error {
 	return nil
 }
 
+// datadogInto gives cfg the client of --datadog, one for as long as serve
+// runs: its key files read now, so that one missing or not holding a key
+// stops serve at its start.
+func (f *verdictFlags) datadogInto(cfg *serve.Config) error {
+	if err := f.openDatadog(); err != nil {
+		return err
+	}
+	cfg.Datadog = f.dd.client
+	return nil
+}
+
+func isDatadogAlarms(a alarmsFlag) bool {
+	k, _ := source.AlarmsKind(a.url)
+	return k == source.AlarmsDatadog
+}
+
+// alarmsAskedElsewhere counts the --alarms read and replayed through New
+// Relic's or Datadog's own client, which need no --prometheus.
+func (f *verdictFlags) alarmsAskedElsewhere() int {
+	n := 0
+	for _, a := range f.alarms {
+		if k, _ := source.AlarmsKind(a.url); k == source.AlarmsNewRelic || k == source.AlarmsDatadog {
+			n++
+		}
+	}
+	return n
+}
+
 // readsOtherHistory reports whether the run asks --prometheus something
 // whatever its rules: without --datadog, or beside it, such a run needs one.
 func (f *verdictFlags) readsOtherHistory() bool {
-	return f.dd.base == "" || f.alerts || f.anyImpact() || f.depends != "" || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > 0
+	return f.dd.base == "" || f.alerts || f.anyImpact() || f.depends != "" || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > f.alarmsAskedElsewhere()
 }
 
 // withDatadog is h beside the Datadog monitors are replayed against.

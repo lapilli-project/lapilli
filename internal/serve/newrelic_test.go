@@ -348,15 +348,15 @@ func TestNewRelicReplayedWhereverRulesAre(t *testing.T) {
 	}
 }
 
-// Every replay serve makes is given its New Relic (withNewRelic): one that
-// isn't would leave each of its conditions out.
+// Every replay serve makes, and every step after one that asks a history, is given its New Relic and its Datadog
+// (withOthers): one that isn't would leave each of their rules out.
 func TestReplaysAreGivenNewRelic(t *testing.T) {
 	parallel(t)
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := regexp.MustCompile(`replay\.Run(?:Each)?\(\w+, ([^\n]*)`)
+	call := regexp.MustCompile(`(?:replay\.(?:Run|RunEach|SweepRule|Plan)|source\.(?:NearMisses|Rooms|RoomsOf|Suggest|SuggestKeep|CompareRooms|CompareSweeps|Unrecorded))\((?:\w+, )?([^\n]*)`)
 	n := 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -368,12 +368,12 @@ func TestReplaysAreGivenNewRelic(t *testing.T) {
 		}
 		for _, m := range call.FindAllStringSubmatch(string(src), -1) {
 			n++
-			if !strings.HasPrefix(m[1], "s.withNewRelic(") {
+			if !strings.HasPrefix(m[1], "s.withOthers(") {
 				t.Errorf("%s: %s", f, m[0])
 			}
 		}
 	}
-	if n < 4 {
-		t.Errorf("found %d replays, want 4 at least", n)
+	if n < 21 {
+		t.Errorf("found %d replays, want 21 at least", n)
 	}
 }

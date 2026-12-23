@@ -62,9 +62,9 @@ fired, and retiring it isn't proposed.
 
 Datadog's metric monitors can be replayed
 ([below](#datadogs-metric-monitors)), and so can New Relic's static NRQL
-conditions, by `lapilli verdict`, the rest of its conditions listed
-([verdict.md](verdict.md#new-relics-nrql-conditions)). Datadog's other
-monitors aren't read as rules, so they are neither replayed nor listed. What
+conditions, the rest of its conditions listed
+([verdict.md](verdict.md#new-relics-nrql-conditions)). Datadog's monitors of
+other products are listed with why, not replayed. What
 any of them fired is judged the same way, from two more scripts in
 [recipes/firings](../recipes/firings):
 
@@ -96,7 +96,10 @@ and what it leaves unknown.
 given as Datadog's monitor API answers them (one monitor, or the list) or as
 the `datadog_monitor` resources of Terraform's JSON, and replays them against
 Datadog's metric history. Without `--datadog` they aren't read, and nothing is
-asked of Datadog.
+asked of Datadog. With `--alarms SOURCE=URL`, the same URL as `--datadog`'s,
+it reads them from Datadog instead (`GET /api/v1/monitor`), and so does
+`lapilli serve`, which replays them in its runs
+([serve.md](serve.md#datadogs-monitors)).
 
 ```sh
 lapilli verdict --datadog https://api.datadoghq.com \
@@ -107,7 +110,8 @@ lapilli verdict --datadog https://api.datadoghq.com \
 The URL is one of Datadog's sites (`datadoghq.com`, `us3.`, `us5.`,
 `datadoghq.eu`, `ap1.`, `ap2.`, `uk1.`, `ddog-gov.com`, `us2.ddog-gov.com`,
 each as `https://api.SITE`); keys are sent nowhere else, and read from files
-only. The application key needs `metrics_read` and `timeseries_query`.
+only. The application key needs `metrics_read` and `timeseries_query`, and
+`monitors_read` with `--alarms`.
 Datadog keeps metrics 15 months. A run says before it asks anything how many
 requests its replays make, their metrics' types included; the steps after them,
 such as near misses, what fired with no record and `--room`, replay the period
@@ -122,9 +126,8 @@ hours at 600 an hour, so give `--timeout` that much; monitors of one query
 share their requests. A metric with groups that report seldom, every 20 seconds
 or more alone, or less than once a minute beside others, is asked again for
 those at ten seconds, about three times the requests in all. `--max-samples`
-counts a monitor's groups as well as their points. `lapilli serve` takes no
-`--datadog` yet, so `--yield-on-429`, its flag, has nothing of Datadog's to
-yield to.
+counts a monitor's groups as well as their points. With `lapilli serve`'s
+`--yield-on-429`, a run yields to Datadog as to any history API.
 
 With `--compare` in CI, the pull request's monitors decide how many requests a
 run makes. They are paced as above, by default at half of a limit the whole
@@ -145,8 +148,8 @@ monitor's ID. `--sweep` and near misses try the threshold a firing starts at
 (`warning` when there is one), `--room` says how far that threshold could move
 and still catch, `--compare` backtests an edit, and there are no longer `for`s:
 a monitor has none. So a sweep is the threshold alone, and `--sweep-grid` adds nothing to
-it: every number is already tried. `lapilli serve` doesn't read monitors, so
-its rule page and MCP don't sweep them.
+it: every number is already tried. `lapilli serve` sweeps them likewise, and
+proposes no change to one.
 
 This was set beside one trial account's monitors, on metrics made for it, and
 [agreed but for what is known to differ](design/datadog.md#checked-on-an-account):

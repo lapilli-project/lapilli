@@ -190,6 +190,9 @@ func ruleActions(p page, v ruleView) []pageAction {
 		p.Link("/tasks", "rule", v.Name, "kind", "tune", "title", tr(p.Lang, "Tune %s", v.Name), "for_team", v.Team),
 		p.Link(v.Path+"#note", "edit", "note"),
 		p.Link(cmp.Or(v.WindowFor, windowFor(v.Name, v.Team, nil)))}
+	if v.Datadog {
+		as, to = as[1:], to[1:] // a change to a monitor isn't proposed
+	}
 	ids, last := map[string]string{}, map[string]int{}
 	for i := range as {
 		// On the proposals tab the form there is the one filled action.

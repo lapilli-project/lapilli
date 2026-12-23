@@ -360,9 +360,9 @@ func (s *Server) backtestRooms(ctx context.Context, cmp *verdict.Comparison, pr 
 	}
 	rctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	now, doneNow, errNow := source.RoomsOf(rctx, s.btPort.lane, []replay.Version{{Rules: pr.came}}, cmp.After, judged, s.cfg.Step, s.btPort.parallel,
+	now, doneNow, errNow := source.RoomsOf(rctx, s.withOthers(s.btPort.lane), []replay.Version{{Rules: pr.came}}, cmp.After, judged, s.cfg.Step, s.btPort.parallel,
 		source.RoomOptions{Only: only, Incidents: picked, MaxFor: roomMostFor})
-	prior, doneThen, errThen := source.RoomsOf(rctx, s.btPort.lane, []replay.Version{{Rules: pr.gone}}, cmp.Before, judged, s.cfg.Step, s.btPort.parallel,
+	prior, doneThen, errThen := source.RoomsOf(rctx, s.withOthers(s.btPort.lane), []replay.Version{{Rules: pr.gone}}, cmp.Before, judged, s.cfg.Step, s.btPort.parallel,
 		source.RoomOptions{Only: only, Incidents: was, Pairs: pairs, MaxFor: roomMostFor})
 	cmp.SetRooms(prior, now, !doneNow, !doneThen)
 	cmp.SetRoomsOver(over)
@@ -405,7 +405,7 @@ func (s *Server) backtestSweeps(ctx context.Context, cmp *verdict.Comparison, pr
 	}
 	rctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	if _, err := source.CompareSweeps(rctx, s.btPort.lane, pr.gone, pr.came, cmp, judged, s.cfg.Step, pairs, pr.sweepGrid); err != nil && rctx.Err() == nil {
+	if _, err := source.CompareSweeps(rctx, s.withOthers(s.btPort.lane), pr.gone, pr.came, cmp, judged, s.cfg.Step, pairs, pr.sweepGrid); err != nil && rctx.Err() == nil {
 		s.log.Warn("backtest lane: sweeping the numbers around the change", "err", err)
 	}
 }

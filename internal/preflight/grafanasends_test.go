@@ -75,7 +75,7 @@ func TestGrafanaAlertmanagers(t *testing.T) {
 	}
 	c.Serve.AlertmanagerConfig = fileOf(t, "am.yaml", amConfig)
 	p := guarded(t, c)
-	p.beside(nil)
+	p.beside(context.Background(), nil)
 	if b := p.r.Estimates.Beside; b == nil || b.By["grafana_alertmanagers"] != 72 {
 		t.Errorf("the estimate: %+v", b)
 	}

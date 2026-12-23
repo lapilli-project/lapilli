@@ -27,7 +27,7 @@
 {{- else if eq .Kind "untied"}}{{tbdi "A cloud's alarm, read with --alarms, that Lapilli doesn't backtest: it has no record, since no history is tied to it."}} {{t .Text}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>
 {{- else if eq .Kind "recorded"}}{{t "Recorded in %s and copied in: Lapilli has what it fired, not its condition, so it can't say what a change to it would do." .Text}} <a href="{{$.Link (print $v.Path "#latest") "tab" "firings"}}">{{t "Latest firings"}}</a>
 {{- else}}{{t "%d of its proposals were made against a version of it no longer in effect." .N}} <a href="{{$.Link (print $v.Path "#proposals") "tab" "proposals"}}">{{t "Proposals"}}</a>{{end}}</li>{{end}}</ul>
-</details>{{end}}{{if .NewRelic}}<p class="quiet" id="newrelic-not-yet">{{t "Not yet for New Relic's conditions: their near misses and the room in their catches aren't worked out."}} {{t "Not yet for New Relic's conditions: a change to one is made in New Relic, and its backtest isn't run."}}</p>{{end}}
+</details>{{end}}{{if .NewRelic}}<p class="quiet" id="newrelic-not-yet">{{t "Not yet for New Relic's conditions: their near misses and the room in their catches aren't worked out."}} {{t "Not yet for New Relic's conditions: a change to one is made in New Relic, and its backtest isn't run."}}</p>{{end}}{{if .Datadog}}<p class="quiet" id="datadog-not-yet">{{t "Not yet for Datadog's monitors: a change to one is made in Datadog, and its backtest isn't run."}}</p>{{end}}
 
 <nav class="ruletabs" aria-label="{{t "This rule"}}"><ul>{{range .Tabs}}<li><a href="{{$.Link $v.Path "tab" .Param}}"{{if .Current}} aria-current="page"{{end}}>{{tin "rule tab" .Name}}{{if .Counted}} <span class="count{{if .Bad}} status-bad{{end}}">{{.Count}}</span>{{end}}</a></li>{{end}}</ul></nav>
 

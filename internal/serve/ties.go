@@ -19,6 +19,9 @@ func replayed(r rules.Rule) bool {
 		// A New Relic condition is replayed unless it can't be, or is off.
 		return r.Unsupported == "" || isOff(r)
 	}
+	if r.Monitor != nil {
+		return r.Unsupported == "" || isOff(r)
+	}
 	if r.Cloud != "" {
 		return r.Expr != ""
 	}

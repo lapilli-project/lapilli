@@ -886,6 +886,10 @@ func FromDocsRecorded(ctx context.Context, docs []Doc, rec *[]Recording) ([]Rule
 				// dataAccountId (source.Alarms keeps it so).
 				dc = WithNewRelic(in, NewRelicDocs)
 			}
+			if d.Namespace != "" {
+				// So too a Datadog monitor's, which no context says to read.
+				dc = WithMonitors(dc)
+			}
 			rs, err = parseContext(dc, d.Data, rec)
 		}
 		if rec != nil {

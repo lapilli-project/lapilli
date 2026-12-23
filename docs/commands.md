@@ -142,6 +142,10 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                                     read with --newrelic-key-file's key;
                                     lapilli serve replays them too, each
                                     hour, without a --prometheus)
+                        Datadog     --datadog's URL (its metric monitors,
+                                    read with --datadog's keys; lapilli serve
+                                    replays them too, likewise. One SOURCE
+                                    of them at most)
                       An alarm and a rule of one name are told apart by the
                       source: "HighCPU [cloudwatch-prod]"
   --loki-rules PATH   also replay Loki ruler rule files, or a directory of
@@ -447,10 +451,15 @@ Where the history is (needed for --rules, --alerts and --impact):
                       Datadog's monitor API answers them or as Terraform's
                       JSON, against Datadog's metric history: URL is one of
                       Datadog's sites, such as https://api.datadoghq.com or
-                      https://api.datadoghq.eu
+                      https://api.datadoghq.eu. Also those of --alarms
+                      SOURCE=URL, this URL, read with the monitors_read
+                      permission. lapilli serve takes it with such an
+                      --alarms, and replays the monitors read in its runs.
+                      Nothing is written to Datadog
   --datadog-api-key-file FILE, --datadog-app-key-file FILE
                       the API key and the application key (metrics_read,
-                      timeseries_query) Datadog is asked with
+                      timeseries_query; monitors_read with --alarms)
+                      Datadog is asked with
   --datadog-token-file FILE
                       an access token instead of the two keys
   --datadog-max-rate N

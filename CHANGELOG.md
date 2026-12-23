@@ -4,6 +4,17 @@
 
 ### Added
 
+- `lapilli serve` reads Datadog's metric monitors with `--alarms
+  SOURCE=https://api.SITE`, `--datadog URL` of the same site and its key
+  files, every `--alarms-every`, and replays them in its runs, with no
+  `--prometheus` needed for them alone; `lapilli verdict` takes such an
+  `--alarms` too. Of each monitor only what the replay reads is kept. The
+  history `datadog.sh` copies in is tied by `alarm_id` to a monitor that isn't
+  replayed. `lapilli preflight` allows Datadog's three reads and counts the
+  requests a day, and the chart has `datadog.url`, `datadog.keysSecret`,
+  `datadog.tokenSecret` and `datadog.maxRate`. No change to a monitor is
+  proposed, and nothing is written to Datadog
+  ([docs/design/datadog.md](docs/design/datadog.md), step 2, in part).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

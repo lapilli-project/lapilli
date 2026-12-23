@@ -116,6 +116,25 @@ newrelic:
   # At most this many requests a minute (1 to 3000); empty, lapilli's 600.
   requests: ""
 
+# A Datadog site, whose metric monitors are read and replayed against its
+# metric history (docs/design/datadog.md): the URL of a rules.alarms source
+# of it, with keys kept in a Secret: an API key and an application key
+# (keysSecret), or an access token (tokenSecret). Nothing is written to
+# Datadog. Give them no more than monitors_read, metrics_read and
+# timeseries_query.
+datadog:
+  url: ""        # https://api.datadoghq.com (api.datadoghq.eu, api.us3., ...)
+  keysSecret:
+    name: ""
+    apiKey: api-key
+    appKey: app-key
+  tokenSecret:
+    name: ""
+    key: token
+  # At most this many requests an hour; empty, half of what Datadog's rate
+  # limit headers say, or 600 where they say none.
+  maxRate: ""
+
 # The alert rules to replay, from one of four places.
 rules:
   # ConfigMaps in this namespace holding alert rules: Prometheus rule files,
@@ -179,9 +198,12 @@ rules:
   #   OCI         https://telemetry.REGION.oraclecloud.com/20180401/alarms?compartmentId=OCID
   #   New Relic   the newrelic.url below (its NRQL alert conditions, read
   #               with newrelic.tokenSecret's key; one account a source)
+  #   Datadog     the datadog.url below (its metric monitors, read with
+  #               datadog's keys; one site, one source)
   # PromQL alarms are replayed, New Relic's conditions too, against
-  # newrelic.url; the others are judged by their history, tied to them. The
-  # README has the read permissions each needs.
+  # newrelic.url, and Datadog's monitors, against datadog.url; the others
+  # are judged by their history, tied to them. The README has the read
+  # permissions each needs.
   alarms: []
   # - source: cloudwatch-prod
   #   url: https://monitoring.eu-west-1.amazonaws.com

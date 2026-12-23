@@ -401,9 +401,9 @@ func plural(n int, noun string) string {
 func replayable(rs []rules.Rule) []rules.Rule {
 	var out []rules.Rule
 	for _, r := range rs {
-		// A New Relic condition is asked of New Relic, not of Prometheus:
-		// beside counts its requests.
-		if r.Unsupported == "" && r.NRQL == nil {
+		// A New Relic condition is asked of New Relic, and a Datadog monitor
+		// of Datadog, not of Prometheus: beside counts their requests.
+		if r.Unsupported == "" && r.NRQL == nil && r.Monitor == nil {
 			out = append(out, r)
 		}
 	}

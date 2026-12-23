@@ -1,0 +1,205 @@
+package serve
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Why a Datadog monitor isn't replayed (docs/design/datadog.md), as its
+// reader and its replay word it in English, said in the reader's language,
+// as New Relic's reasons are (newrelictext.go).
+
+// What a page says of a change proposed to a Datadog monitor.
+const notYetDatadogChange = "Not yet for Datadog's monitors: a change to one is made in Datadog, and its backtest isn't run."
+
+// datadogMonitorReasons are every reason internal/rules gives a monitor. A
+// rule may have several, joined with "; ".
+var datadogMonitorReasons = []string{
+	"a composite monitor is built of other monitors' states, which aren't replayed",
+	"an SLO alert is built on an SLO's budget, not on metric history",
+	"it queries another of Datadog's products, not metric history",
+	"it is a draft, which doesn't notify",
+	"Terraform's plan doesn't know its %s until it is applied",
+	"Terraform's JSON doesn't give require_full_window, whose default differs between the API (false) and the provider (true)",
+	"its %s threshold isn't a number",
+	"it has no critical threshold",
+	"its critical threshold %s isn't the query's %s, and Datadog doesn't document which wins",
+	"a threshold computed by a query (%s) isn't replayed",
+	"Datadog documents no recovery threshold for %s",
+	"a formula query (variables) isn't replayed",
+	"scheduling_options.%s isn't replayed: it evaluates on a calendar",
+	"notify_by is not the query's own by keys, so its events can't be tied to groups",
+	"its multi field disagrees with its query",
+	"Datadog doesn't document the buckets of a full window written in weeks",
+	"its %s isn't a number from 0 to %s",
+	"its query is over %s bytes",
+	"its query has characters that don't show",
+	"its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, which is all that is replayed",
+	"its time aggregation %s isn't one that is replayed (avg, sum, min, max)",
+	"its window %s isn't last_Nm, last_Nh, last_1d or last_1w",
+	"its window %s is past what Datadog documents (last_1%s to last_%s%s)",
+	"arithmetic isn't replayed: Datadog skips an evaluation where either side is missing, at buckets it doesn't document",
+	"its query is grouped by more than %s keys",
+	"its threshold %s isn't a number",
+	"%s is Datadog's own model, which isn't replayed",
+	"change and pct_change monitors aren't replayed",
+	"a percentile isn't replayed: distribution metrics are a later step",
+	"a rollup isn't replayed: a monitor aligns its intervals to the clock, not to the window",
+	"as_count and as_rate aren't replayed",
+	"the function %s isn't replayed",
+	"its scope is over %s bytes",
+	"its scope has braces or characters that don't show",
+	"its scope's parentheses aren't balanced",
+}
+
+// The reasons of a replay that hold another one.
+const (
+	datadogUnread   = "the history couldn't be read: %s"
+	datadogTypeOf   = "the type of metric %s: %s"
+	datadogTooLarge = "Datadog's answer is too large: %s"
+)
+
+// datadogReplayReasons are every reason the replay (internal/replay) and
+// Datadog's client (internal/datadog) give a monitor. Each is a rule's
+// only one; the more exact comes before one that would take it too.
+var datadogReplayReasons = []string{
+	"it is a Datadog monitor, and there is no Datadog to ask (--datadog)",
+	"it fires at more evaluations, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples",
+	"its metric holds more points, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples",
+	"its metric's points for one group don't come in time order",
+	"its metric %s is a count, whose empty windows Datadog may read as zero: not replayed",
+	"no metric is named %s",
+	"the type of metric %s: an answer that isn't its metadata",
+	datadogTypeOf,
+	"an interval of %s isn't whole seconds",
+	"Datadog keeps metrics for %s months, and the period's first window, with the day read before it, starts earlier (%s): replay a later period (--since)",
+	datadogTooLarge,
+	"Datadog answered at %s where %s was asked (it keeps no finer points there)",
+	"Datadog answered an error: %s",
+	"Datadog's answer has a series whose head is too long",
+	"Datadog's answer isn't a timeseries response",
+	"Datadog answered two series whose tags come to the same labels, which can't be told apart: not replayed",
+	"Datadog's answer has a group whose tags are more than a firing's labels may be (32, a name of 128 bytes, a value of 256, 4 KB in all, each showing)",
+	"at half Datadog's rate limit the next request goes in %s, more than the %s a request waits: gave up (give a rate with --datadog-max-rate)",
+	"Datadog's rate limit lets the next request go in %s, more than the %s a request waits: gave up (run later, a shorter period with --since, or a lower --datadog-max-rate)",
+	datadogUnread,
+}
+
+// datadogTooLargeWhys are what datadogTooLarge holds.
+var datadogTooLargeWhys = []string{
+	"more than %s series",
+	"more than %s MiB of labels",
+	"more than %s values",
+}
+
+// datadogArgs narrow what a %s takes, where any text would let a reason be
+// taken for another, or for two joined.
+var datadogArgs = map[string]string{
+	"%s is Datadog's own model, which isn't replayed": `(anomalies|outliers|forecast)`,
+	datadogTypeOf: `([A-Za-z0-9_.]+)`,
+}
+
+type datadogMatcher struct {
+	format string
+	// joins says the reason may be one of several of a rule.
+	joins bool
+	re    *regexp.Regexp
+}
+
+func datadogMatch(format string, joins bool) datadogMatcher {
+	parts := strings.Split(format, "%s")
+	var re strings.Builder
+	re.WriteString(`(?s)^` + regexp.QuoteMeta(parts[0]))
+	for i, p := range parts[1:] {
+		arg := `(.*?)`
+		if a := datadogArgs[format]; a != "" && i == 0 {
+			arg = a
+		}
+		re.WriteString(arg + regexp.QuoteMeta(p))
+	}
+	re.WriteString(`$`)
+	return datadogMatcher{format, joins, regexp.MustCompile(re.String())}
+}
+
+func datadogMatchersOf(joins bool, formats []string) []datadogMatcher {
+	out := make([]datadogMatcher, len(formats))
+	for i, f := range formats {
+		out[i] = datadogMatch(f, joins)
+	}
+	return out
+}
+
+var (
+	datadogMatchers        = slices.Concat(datadogMatchersOf(true, datadogMonitorReasons), datadogMatchersOf(false, datadogReplayReasons))
+	datadogTooLargeMatches = datadogMatchersOf(false, datadogTooLargeWhys)
+)
+
+// datadogText is a Datadog monitor's reason in lang, each of several on its
+// own, one it doesn't know left as it is; false when it knows none of it. A
+// part's own words may hold "; " too (a window as it was written, what
+// Datadog answered), so a part ends where what is before is a whole reason.
+func datadogText(lang, reason string) (string, bool) {
+	for i := 0; ; i += 2 {
+		n := strings.Index(reason[i:], "; ")
+		if n < 0 {
+			break
+		}
+		i += n
+		if said, ok := datadogPart(lang, reason[:i], true); ok {
+			rest := reason[i+2:]
+			if r, ok := datadogText(lang, rest); ok {
+				rest = r
+			}
+			return said + "; " + rest, true
+		}
+	}
+	if said, ok := datadogPart(lang, reason, false); ok {
+		return said, true
+	}
+	if first, rest, ok := strings.Cut(reason, "; "); ok {
+		if said, ok := datadogText(lang, rest); ok {
+			return first + "; " + said, true
+		}
+	}
+	return "", false
+}
+
+// datadogPart is one reason in lang; with joined, only one that may be one
+// of several.
+func datadogPart(lang, reason string, joined bool) (string, bool) {
+	for _, m := range datadogMatchers {
+		if joined && !m.joins {
+			continue
+		}
+		sub := m.re.FindStringSubmatch(reason)
+		if sub == nil {
+			continue
+		}
+		args := make([]any, len(sub)-1)
+		for i, a := range sub[1:] {
+			args[i] = a
+		}
+		switch m.format {
+		case datadogUnread:
+			// Any history's reason: only Datadog's is said here.
+			said, ok := datadogText(lang, sub[1])
+			if !ok {
+				return "", false
+			}
+			args[0] = said
+		case datadogTypeOf:
+			if said, ok := datadogText(lang, sub[2]); ok {
+				args[1] = said
+			}
+		case datadogTooLarge:
+			for _, why := range datadogTooLargeMatches {
+				if w := why.re.FindStringSubmatch(sub[1]); w != nil {
+					args[0] = tr(lang, why.format, w[1])
+				}
+			}
+		}
+		return tr(lang, m.format, args...), true
+	}
+	return "", false
+}

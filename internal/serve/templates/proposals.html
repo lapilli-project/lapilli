@@ -200,7 +200,7 @@ rule (ledger.ErrProposed): to an editor each form is drawn as it is,
 disabled, its button tied to why, with a link to the one that waits; a
 reader who may propose nothing is told so, as before, with the link. */}}
 {{$open := .OpenProposal}}{{$why := "this rule has a proposal not yet finished with: one at a time"}}
-{{if or (not $ro) .TeamPropose}}<section class="card" id="propose">
+{{if .Datadog}}{{else if or (not $ro) .TeamPropose}}<section class="card" id="propose">
 <h2>{{t "Propose a change"}}</h2>
 {{with $open}}<p id="propose-open" class="why">{{t "this rule has a proposal not yet finished with: one at a time"}} <a href="{{$.Link (printf "/proposals/%d" .)}}">#{{.}}</a></p>{{end}}
 <form method="post" action="/proposals" class="grid">

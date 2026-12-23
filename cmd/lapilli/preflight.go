@@ -142,6 +142,10 @@ func runPreflight(args []string, stdout, stderr io.Writer) int {
 		if err := f.newRelicInto(&st.cfg); err != nil {
 			return refuse(err)
 		}
+		// Datadog's monitors likewise.
+		if err := f.datadogInto(&st.cfg); err != nil {
+			return refuse(err)
+		}
 	}
 	c := preflight.Config{Serve: st.cfg, MaxRate: f.maxRate, MaxSamples: f.maxSamples, Offline: offline, Queries: queries, Timeout: timeout,
 		Version: buildVersion(), Now: now, TrustFile: st.trustFile, TrustErr: st.trustErr,

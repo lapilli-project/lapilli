@@ -1765,6 +1765,53 @@ and a change proposal for one say "Not yet for New Relic's conditions" and
 send New Relic nothing; a condition is never written. In the chart:
 `newrelic.url` and `newrelic.tokenSecret`.
 
+## Datadog's monitors
+
+With `--alarms SOURCE=https://api.SITE`, `--datadog` of the same site and its
+key files (`--datadog-api-key-file` with `--datadog-app-key-file`, or
+`--datadog-token-file`), `lapilli serve` reads the site's metric monitors
+every `--alarms-every` and replays them in its runs, as `lapilli verdict`
+does ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)). It needs
+no `--prometheus` for them alone, and takes one such source. The application
+key needs `monitors_read` beside `metrics_read` and `timeseries_query`. A key
+file that is missing, or holds no key, stops serve at its start; the files
+are read again for each request, so a rotated key is picked up. Only reads are
+sent: nothing is written to Datadog.
+
+Of each monitor the ledger keeps what the replay reads (its ID, name, type,
+query, message, tags, priority and the options that change how it is
+evaluated), so who made it, its state and its downtimes are not kept, and
+don't make a new version of the rules. A monitor that isn't replayed is one
+rule with its history when that is copied in under the source (`datadog.sh`,
+tied by `alarm_id`), which is then its record. One that is replayed is judged
+by its replay.
+
+The runs ask Datadog, for each replayed monitor, its query over the hours
+replayed and two hourly counts of how often its groups report: three requests
+a run, so about 72 a day at `--every 1h`, and each metric's type once a day.
+Monitors of one query share them. The list is read 100 monitors at a
+time; a read that runs out of time goes on from there at the next. So 50 monitors are about 3,700 requests a day and 200 about 14,900,
+or 620 an hour, which is more than the 600 an hour asked for while Datadog's
+answers say no limit. `lapilli preflight` counts them for your monitors.
+
+A firing goes on until the monitor recovers, however many runs ago it began: a
+run takes the firings still on from the ledger. When Datadog is too slow for a
+run to finish within `--timeout`, a run over days is cut to 6 hours at the
+shortest where the other rules finish, and to `--every` where there are only
+monitors. The monitors left over are replayed by a later run from where they
+were missed, for up to a week; past that, the hours before are given up. When
+that happens run after run, raise `--timeout`, or `--datadog-max-rate` as far
+as the organisation's limit allows.
+
+The pages, the board, the digest, `/metrics` and the API take these rules as
+any replayed rule, sweeps of the threshold, near misses and the room of a
+catch included. Nothing proposes a change to a monitor, and one asked for is
+refused: "Not yet for Datadog's monitors: a change to one is made in Datadog,
+and its backtest isn't run." A pull request's backtest and MCP don't read
+monitors yet, and monitors among `--rules` files are not read by serve. In the
+chart: `datadog.url` with `datadog.keysSecret` or `datadog.tokenSecret`, and
+`datadog.maxRate`.
+
 ## Firings recorded elsewhere
 
 A cloud's own alarms that aren't written in PromQL can't be replayed, but

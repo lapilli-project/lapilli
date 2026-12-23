@@ -117,7 +117,7 @@ func TestAlertmanagerAPIEstimateByNotifications(t *testing.T) {
 		cfg.Serve.CheckContent, cfg.Serve.Notifications = c.content, c.notifications
 		cfg.Serve.AlertmanagerConfig = "http://mimir.example:8080/api/v1/alerts"
 		p := guarded(t, cfg)
-		p.beside(nil)
+		p.beside(context.Background(), nil)
 		got := 0
 		if b := p.r.Estimates.Beside; b != nil {
 			got = b.By["alertmanager_config"]
@@ -171,7 +171,7 @@ func TestAlertmanagerAPI(t *testing.T) {
 	if a := p.al.asked(); a.Refused != 2 || len(h.all()) != 1 {
 		t.Errorf("beside it: %+v, sent %v", a, h.all())
 	}
-	p.beside(nil)
+	p.beside(context.Background(), nil)
 	if b := p.r.Estimates.Beside; b == nil || b.By["alertmanager_config"] != 24 {
 		t.Errorf("the estimate: %+v", b)
 	}
@@ -209,7 +209,7 @@ func TestGrafanaRoutingEstimate(t *testing.T) {
 		cfg := config()
 		cfg.Serve.Grafana, cfg.Serve.Notifications, cfg.Serve.AlertmanagerConfig = "http://grafana.example", c.notifications, c.am
 		p := guarded(t, cfg)
-		p.beside(nil)
+		p.beside(context.Background(), nil)
 		got := 0
 		if b := p.r.Estimates.Beside; b != nil {
 			got = b.By["grafana_routing"]
