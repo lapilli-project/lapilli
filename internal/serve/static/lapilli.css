@@ -699,7 +699,8 @@ table.look-table { width: 100%; }
 table.look-table th.look-what { font-weight: 600; text-align: left; min-width: 9rem; vertical-align: top; }
 /* A rule's several rows share one What; a dotted line sets them apart, the
    solid one closes the rule's group. */
-table.look-table tr.look-group:not(.look-end) > td { border-bottom-style: dotted; }
+table.look-table tr.look-group:not(.look-end) + tr.look-group > td { border-top-style: dotted; }
+table.look-table tr > td:first-child { padding-left: .65rem; } /* under its subject's rowspan: the second column */
 table.look-table td { vertical-align: top; min-width: 11rem; }
 table.look-table td.look-task { min-width: 8rem; white-space: nowrap; }
 table.look-table td.look-task form.track, table.look-table td.look-task a.pill { margin: 0; display: inline-block; }
@@ -1280,16 +1281,17 @@ p.proposal-facts { color: var(--dim); margin: 0 0 var(--sp-3); }
    numbers beside its name: "Fired 21 → 1, down 20". */
 @media (max-width: 599.98px) {
   table.proposals thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  table.proposals, table.proposals tbody, table.proposals td { display: block; }
-  table.proposals tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--line-strong); }
-  table.proposals td { padding: 0; border: 0; }
-  table.proposals td.pid, table.proposals td.prule { grid-row: 1; }
+  table.proposals, table.proposals tbody, table.proposals :is(th, td) { display: block; }
+  table.proposals tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem var(--sp-3); padding: var(--sp-3) var(--cell-x); border-bottom: 1px solid var(--line); }
+  table:is(.proposals, .backtest) tr:last-child { border-bottom: 0; }
+  table.proposals tbody :is(th, td) { height: auto; padding: 0; border: 0; }
+  table.proposals :is(.pid, .prule) { grid-row: 1; }
   table.proposals td.pchange, table.proposals td.pstate, table.proposals td.pway, table.proposals td.pmade { grid-column: 1 / -1; }
   table.proposals td.pstate { order: 0; }
   table.proposals td .badge { white-space: normal; }
   table.backtest thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   table.backtest, table.backtest tbody { display: block; }
-  table.backtest tr { display: block; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+  table.backtest tr { display: block; padding: var(--sp-2) var(--cell-x); border-bottom: 1px solid var(--line); }
   table.backtest th[scope=row], table.backtest td { display: inline; padding: 0; border: 0; text-align: left; white-space: normal; font-weight: 400; }
   table.backtest th[scope=row] { font-weight: 600; margin-right: var(--sp-2); }
   table.backtest td.n + td.n::before { content: "→ "; }
@@ -1757,7 +1759,7 @@ svg.spark, svg.tile-spark { overflow: visible; } /* what grows isn't cut at the 
   /* A wide table stays a table (a row drawn as a card loses its table to
      VoiceOver in Safari); its name column stays in view as the numbers
      scroll under it. */
-  .rules-main th.rule, .rules-main td.rule, td.rule, th.rule { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: inset -1px 0 var(--line-strong); }
+  .rules-main th.rule, .rules-main td.rule, td.rule, th.rule { position: sticky; left: 0; z-index: 1; background: var(--card); box-shadow: inset -1px 0 var(--line-strong); }
   td.rule { min-width: min(10rem, 46vw); max-width: 46vw; }
   /* What takes the focus scrolls to the right of the frozen column, not under it. */
   .scroll:has(> table td.rule) { scroll-padding-left: calc(46vw + .5rem); }
@@ -1772,7 +1774,7 @@ svg.spark, svg.tile-spark { overflow: visible; } /* what grows isn't cut at the 
   table.heat { direction: ltr; }
   table.heat th.hn, table.heat th.hr { position: sticky; left: 0; z-index: 2; background: var(--card); min-width: 8.5rem; max-width: 9.5rem; }
   table.heat tbody tr:hover th.hn { background: color-mix(in srgb, var(--panel) 55%, var(--card)); }
-  table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+  table.weeks td.t, table.weeks th.t { position: sticky; left: 0; z-index: 1; background: var(--card); }
   .board-table table.weeks :is(th, td).t:not(:first-child) { position: static; } /* the day stays, the hour goes by */
   table.weeks tbody tr:hover td.t { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); }
   /* A rule's 84 days start at today, so that a day is a bar 7 px wide. */
@@ -2206,6 +2208,41 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
   .panel table.timeline th[scope=row] { padding-inline: .7rem .4rem; }
   svg.tl-axis text.t { display: none; }
 }
+
+/* Every other table reads as those lists do (docs/design/lists.md, "Every
+   table"). One on the page is a panel, its box the .scroll it scrolls in;
+   one in a card has no second box, and is drawn out by a cell's padding so
+   that its text starts on the line of the card's heading. The cells' rules
+   weigh what a bare th or td does, so that a table's own, above, still hold. */
+.scroll:has(> table) { --cell-x: .65rem; }
+.scroll:has(> table):not(:is(.card:not(.timeline), .panel, .tile, .note, .notice, td, figure) *, .panel) { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-1); margin: var(--sp-3) 0 var(--sp-5); --cell-x: .9rem; }
+@media (max-width: 760px) {
+  .scroll:has(> table):not(:is(.card:not(.timeline), .panel, .tile, .note, .notice, td, figure) *, .panel) { --cell-x: .65rem; }
+  /* A name isn't broken a letter or two a line: the table scrolls. */
+  :where(.scroll:not(.panel) > table:not(.diff-split) > tbody > tr) > :is(th:where(:has(> a, > bdi)), td:where(:has(> a > bdi))) { min-width: 6.5rem; }
+}
+:is(.card:not(.timeline), .panel, figure.strip) .scroll:has(> table:not(.heat, .diff-split)) { margin-inline: calc(-1 * var(--cell-x)); }
+:where(.scroll:not(.panel) > table:not(.diff-split) > * > tr) > :is(th, td) { border-bottom: 0; vertical-align: middle; }
+:where(.scroll:not(.panel) > table:not(.diff-split) > * > tr) > :is(th, td):where(:first-child) { padding-left: var(--cell-x); }
+:where(.scroll:not(.panel) > table:not(.diff-split) > * > tr) > :is(th, td):where(:last-child) { padding-right: var(--cell-x); }
+:where(.scroll:not(.panel) > table:not(.diff-split) > thead > tr) > :is(th, td) { font-size: var(--fs-xs); font-weight: 400; vertical-align: bottom; }
+:where(.scroll:not(.panel) > table:not(.diff-split) > :is(thead, tbody) + tbody > tr, .scroll:not(.panel) > table:not(.diff-split) > tbody > tr + tr) > :is(th, td) { border-top: 1px solid var(--line); }
+:where(.scroll:not(.panel) > table:not(.diff-split) > tbody > tr) > th { color: var(--ink); }
+/* What a row opens, or a cell of several lines, is read from the top. */
+:where(.scroll:not(.panel) > table:not(.diff-split) > tbody > tr:has(details[open])) > :is(th, td) { vertical-align: top; }
+/* A row that has a name to go to: the name in ink, and air. */
+:where(.scroll:not(.panel) > table:not(.diff-split) > tbody > tr:has(> th > a)) > :is(th, td) { height: 3.25rem; }
+.scroll:not(.panel) > table:not(.heat, .diff-split) > tbody > tr > th > a:first-child { color: var(--ink); font-weight: 600; text-decoration: none; }
+.scroll:not(.panel) > table:not(.heat, .diff-split) > tbody > tr > th > a:first-child:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.scroll:not(.panel) > table:not(.diff-split) > tbody > tr > th > a > code { background: none; padding: 0; }
+.scroll:not(.panel) > table:not(.diff-split) > tbody > tr:is(.task-done, .task-dropped) > th > a:first-child { color: var(--dim); font-weight: 500; }
+/* The colour alone, and lighter than the bar a row has at its start under the
+   pointer or the focus (docs/design/pointer.md), which it leaves drawn. */
+.scroll:where(:not(.panel)) > table:not(.diff-split) > tbody > tr:hover > :is(th, td:where(:not(.hc))) { background-color: var(--accent-soft); }
+:is(.card:not(.timeline), .panel, figure.strip) .scroll:has(> table) { margin-bottom: var(--sp-3); }
+table:is(.occ, .weeks) > * > tr > :is(th, td):first-child { padding-left: var(--cell-x); }
+table:is(.occ, .weeks) > * > tr > :is(th, td):last-child { padding-right: var(--cell-x); }
+.scroll:not(.panel) > table:not(.diff-split) > caption:not(.vh) { padding: var(--sp-3) var(--cell-x) var(--sp-1); }
 
 /* The page leads with the sentence; the board's own is smaller. */
 .board-card { margin: var(--sp-1) 0 var(--sp-10); }

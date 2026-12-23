@@ -136,6 +136,12 @@
   axis, with the rest folded under "More". The chart of an hour's firings
   keeps its height, and a span of one hour draws none. The API and MCP
   answer as before ([docs/design/lists.md](docs/design/lists.md)).
+- Every other table of `lapilli serve` reads as those lists do: a panel on
+  the page, or, in a card, lined up with the card's heading; a quiet header,
+  a row's name in ink, and a line between rows alone. On a phone a name
+  isn't broken a few letters a line, and a proposal, a marked window and a
+  verdict to look at again are each the header of their row for a screen
+  reader ([docs/design/lists.md](docs/design/lists.md#every-table)).
 - The overview says first whether all is well, in a sentence and five status
   cards coloured by state, then what to fix first: three cards with each
   suggestion's backtest and what it would miss, and Propose it on the card.

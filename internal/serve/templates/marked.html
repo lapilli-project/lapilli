@@ -15,7 +15,7 @@ people and files: shown escaped, in <bdi>. */}}
 <div class="scroll"><table><caption class="vh">{{t "Marked windows"}}</caption>
 <thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "Start"}}</th><th scope="col">{{t "End"}}</th><th scope="col">{{t "Repeats"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "From"}}</th></tr></thead>
 <tbody>{{range .}}<tr>
-  <td><a href="{{$.Link (printf "/marked/%d" .ID)}}"><bdi>{{.Title}}</bdi></a>{{if .Declared}} {{template "declared"}}{{end}}</td><td><bdi>{{.Kind}}</bdi></td>
+  <th scope="row" class="id"><a href="{{$.Link (printf "/marked/%d" .ID)}}"><bdi>{{.Title}}</bdi></a>{{if .Declared}} {{template "declared"}}{{end}}</th><td><bdi>{{.Kind}}</bdi></td>
   <td class="t">{{at $loc .Start}}</td><td class="t">{{at $loc .End}}</td><td>{{template "repeats" (markedRepeats .Marked $loc)}}</td>
   <td>{{template "windowteam" (eventTeam .TeamID (teamMap .TeamID .Team))}}</td><td class="labels">{{with .Labels}}<bdi>{{.}}</bdi>{{else}}{{t "all"}}{{end}}</td><td>{{template "markedorigin" .Origin}}</td>
 </tr>{{end}}</tbody>
@@ -33,7 +33,7 @@ weeks before it, outside its kind. */}}
 {{define "occurrences"}}{{$loc := .P.Loc}}<div class="scroll"><table class="occ">
 <thead><tr><th scope="col">{{t "Occurrence"}}</th><th scope="col">{{t "Start and end"}}</th><th scope="col" class="n">{{t "Fired inside"}}</th><th scope="col" class="n">{{t "Precision inside"}}</th><th scope="col" class="n">{{t "Precision before"}}</th><th scope="col" class="n">{{t "Re-fired inside"}}</th><th scope="col" class="n">{{t "Noisy rules inside"}}</th><th scope="col">{{t "Incidents inside"}}</th><th scope="col"><span class="vh">{{t "Alert history"}}</span></th></tr></thead>
 <tbody>{{range .V}}<tr{{if .On}} class="current-window"{{end}}>
-  <td><a href="{{$.P.Link (printf "/marked/%d" .M.ID)}}"><bdi>{{.Title}}</bdi></a>{{if .On}} <span class="badge status-info"><span aria-hidden="true">●</span> {{t "on now"}}</span>{{else if .Ahead}} <span class="badge status-unknown">{{t "ahead"}}</span>{{end}}{{with .Team}}<br><span class="quiet"><bdi>{{.}}</bdi></span>{{end}}{{with .Labels}}<br><span class="quiet labels"><bdi>{{.}}</bdi></span>{{end}}</td>
+  <th scope="row" class="id"><a href="{{$.P.Link (printf "/marked/%d" .M.ID)}}"><bdi>{{.Title}}</bdi></a>{{if .On}} <span class="badge status-info"><span aria-hidden="true">●</span> {{t "on now"}}</span>{{else if .Ahead}} <span class="badge status-unknown">{{t "ahead"}}</span>{{end}}{{with .Team}}<br><span class="quiet"><bdi>{{.}}</bdi></span>{{end}}{{with .Labels}}<br><span class="quiet labels"><bdi>{{.}}</bdi></span>{{end}}</th>
   <td class="t">{{at $loc .Start}} →<br>{{at $loc .End}}</td>
   {{if .Ahead}}<td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td>–</td><td></td>{{else}}
   <td class="n">{{.Inside.Firings}}{{if .Shared}} <span class="quiet" title="{{t "with another of its kind on the same days"}}">*</span>{{end}}</td><td class="n">{{.Inside.Precision}}</td><td class="n">{{.Before.Precision}}</td><td class="n">{{.Inside.Refired}}</td><td class="n">{{.Inside.Noisy}}</td>

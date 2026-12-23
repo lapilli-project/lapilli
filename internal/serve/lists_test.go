@@ -270,3 +270,32 @@ func TestOneHourNoChart(t *testing.T) {
 		t.Errorf("one hour %v, two %v", strings.Contains(one, "by-hour"), strings.Contains(two, "by-hour"))
 	}
 }
+
+// The look of a table is off its markup (docs/design/lists.md, "Every
+// table"): each one is the child of a .scroll or a .panel, so that none is
+// left bare on the page.
+func TestTablesInTheirBox(t *testing.T) {
+	parallel(t)
+	list, err := files.ReadDir("templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	boxed := regexp.MustCompile(`<div class="(?:[^"]* )?(?:scroll|panel)(?:[ {][^>]*)?"[^>]*>\s*$`)
+	var n int
+	for _, f := range list {
+		b, err := files.ReadFile("templates/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(b)
+		for _, at := range regexp.MustCompile(`<table\b`).FindAllStringIndex(src, -1) {
+			n++
+			if before := src[:at[0]]; !boxed.MatchString(before) {
+				t.Errorf("%s:%d: a table in no .scroll or .panel", f.Name(), 1+strings.Count(before, "\n"))
+			}
+		}
+	}
+	if n < 60 {
+		t.Errorf("%d tables found", n)
+	}
+}

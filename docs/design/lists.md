@@ -1,6 +1,6 @@
 # Lists that are read at a glance, and an incident that says what to change
 
-Status: accepted, 2026-12-22. Changes the rules list, the incidents list and
+Status: accepted, 2026-12-22; "Every table", 2026-12-24. Changes the rules list, the incidents list and
 an incident's page of [the web UI](ui.md), after
 [what to fix first](fix-first.md).
 
@@ -28,6 +28,28 @@ showed is in the name's cell, in elements shown only there. The bars are not
 sent twice: the phone's `<svg>` is a `<use>` of the cell's.
 
 Bars grow once on load, transforms only, none with reduced motion.
+
+## Every table
+
+Every other table has the same look from the stylesheet alone, off its
+markup, `<div class="scroll"><table>`, with no class to remember:
+
+- **On the page it is a panel**, the `.scroll` its box. **In a card**, or a
+  fold of one, it has no second box: it is drawn out by a cell's padding, so
+  that its text starts on the line of the card's heading and a row under the
+  pointer has air at both ends.
+- The header is quiet (12 px, dim), the rows have a line between them alone,
+  and cells are centred on their row, or read from the top once a
+  `<details>` in the row is open.
+- A row's header is in ink. One that links to what the row is about is the
+  row's name: semibold, underlined when hovered or focused, its row 52 px or
+  taller. Rows of numbers alone stay about 40 px. A task done or dropped has
+  its name dim, as its row is.
+- The columns' padding is as it was, so that a table that fitted a laptop's
+  screen still does. On a phone a name's column is 104 px or wider: the
+  table scrolls sooner, and a name isn't broken a few letters a line.
+- The heat map and the change side by side keep their own look. What stacks
+  on a phone (the proposals, a backtest) still does, inside its panel.
 
 ## The rules list
 
