@@ -49,6 +49,9 @@ prometheus:
   tokenSecret:
     name: ""
     key: token
+  # For an API behind Basic authentication: the user (--prometheus-user),
+  # tokenSecret then holding its password.
+  user: ""
   # The tenant of a Mimir or a Cortex with tenants and no gateway to set it,
   # sent as X-Scope-OrgID to url alone (--prometheus-tenant): for a history
   # whose tenant isn't the ruler's. Empty, url is sent rules.ruler.tenant.
@@ -56,6 +59,19 @@ prometheus:
   # The same as url for Google Cloud Managed Service for Prometheus in this
   # project, with auth google (--google-project).
   googleProject: ""
+
+# PEM certificates of private CAs, trusted beside the system's for the
+# HTTPS requests lapilli makes (--ca-file): one of a ConfigMap and a Secret,
+# mounted at /var/run/lapilli/ca in lapilli's own containers. Read as
+# lapilli starts: restart the pod after the bundle changes. The recipes'
+# jobs, in an image of yours, don't use it.
+caBundle:
+  configMap:
+    name: ""
+    key: ca.crt
+  secret:
+    name: ""
+    key: ca.crt
 
 # Alertmanager's configuration (--alertmanager-config, docs/check-content.md),
 # in both modes. It is read for the notification templates the rules sent by
@@ -103,6 +119,9 @@ loki:
   tokenSecret:
     name: ""
     key: token
+  # For Basic authentication: the user (--loki-user), tokenSecret then
+  # holding its password.
+  user: ""
 
 # A New Relic account's NerdGraph, which its NRQL alert conditions are
 # replayed against (docs/design/newrelic.md): the URL of a rules.alarms
@@ -186,6 +205,9 @@ rules:
     tokenSecret:
       name: ""
       key: token
+    # For Basic authentication: the user (--ruler-user), tokenSecret then
+    # holding its password; alertmanager.url is read so too.
+    user: ""
   # A cloud's own alarms, read through its API beside any of the above, or
   # alone (docs/design/alarms.md): each a source, the name its history is
   # copied in under (lowercase letters, digits and dashes), and the URL its
@@ -1344,6 +1366,9 @@ serve:
     rulerTokenSecret:
       name: ""
       key: token
+    # For Basic authentication: rulerTokenSecret's user
+    # (--changes-ruler-user); empty, rules.ruler.user.
+    rulerUser: ""
     # A token that may write the rules of Loki's ruler (rules.loki.loaded),
     # sent with loki.tenant; a token of its own, not loki.tokenSecret.
     # Without it, Loki's writes are sent with no token. A Loki whose ruler
@@ -1351,6 +1376,8 @@ serve:
     lokiTokenSecret:
       name: ""
       key: token
+    # lokiTokenSecret's user (--changes-loki-user); empty, loki.user.
+    lokiUser: ""
     awsRole: ""         # rulers' and alarms'
     azureClientId: ""   # rulers' and alarms'
     googleServiceAccount: ""

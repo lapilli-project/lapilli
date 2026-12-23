@@ -379,7 +379,7 @@ func (s *Server) askAlertmanager(ctx context.Context) {
 	var err error
 	if source.AlertmanagerURL(s.cfg.AlertmanagerConfig) {
 		var found bool
-		cfg, files, found, err = source.AlertmanagerAPI(ctx, s.cfg.AlertmanagerConfig, s.cfg.RulerTenant, source.Creds{TokenFile: s.cfg.RulerToken},
+		cfg, files, found, err = source.AlertmanagerAPI(ctx, s.cfg.AlertmanagerConfig, s.cfg.RulerTenant, source.Creds{TokenFile: s.cfg.RulerToken, User: s.cfg.RulerUser},
 			"lapilli/"+s.cfg.Version, s.cfg.RulerTransport)
 		if err == nil && !found {
 			err = errors.New("the tenant has no Alertmanager configuration (HTTP 404)")

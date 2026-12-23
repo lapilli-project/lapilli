@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -32,6 +33,49 @@ func Guard(check func(*http.Request) error) (release func()) {
 func Guarded() bool { return current.Load() != nil }
 
 type wrapped struct{ base http.RoundTripper }
+
+// Following is http.DefaultTransport cloned with set's changes, and cloned
+// again at the first use after the default is another transport: a client
+// made as the process starts trusts --ca-file's bundle, read after. A
+// default that isn't an *http.Transport, a test's stand-in, is passed over.
+func Following(set func(*http.Transport)) http.RoundTripper {
+	f := &following{set: set}
+	f.transport()
+	return f
+}
+
+type following struct {
+	set  func(*http.Transport)
+	mu   sync.Mutex
+	from *http.Transport
+	to   *http.Transport
+}
+
+func (f *following) trustsBundle() {}
+
+// transport is the clone requests go by now.
+func (f *following) transport() http.RoundTripper {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t, ok := http.DefaultTransport.(*http.Transport); ok && t != f.from {
+		f.from, f.to = t, t.Clone()
+		f.set(f.to)
+	}
+	if f.to == nil {
+		return http.DefaultTransport
+	}
+	return f.to
+}
+
+func (f *following) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f.transport().RoundTrip(req)
+}
+
+func (f *following) CloseIdleConnections() {
+	if c, ok := f.transport().(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
+}
 
 // Wrap sends through base, http.DefaultTransport for nil, once the guard
 // set, if any, lets a request go.
@@ -62,7 +106,13 @@ func (w wrapped) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 	}
-	return w.transport().RoundTrip(req)
+	resp, err := w.transport().RoundTrip(req)
+	// A transport of the caller's own has roots of its own (a provider's
+	// public host, the system's alone): --ca-file wouldn't change them.
+	if _, ours := w.base.(interface{ trustsBundle() }); err != nil && (w.base == nil || ours) {
+		err = hinted(err)
+	}
+	return resp, err
 }
 
 // maxBody is how much of a request's body is held for a guard to read.
@@ -86,6 +136,9 @@ func (w wrapped) CloseIdleConnections() {
 // Wrap made.
 func Unwrap(rt http.RoundTripper) http.RoundTripper {
 	if w, ok := rt.(wrapped); ok {
+		if f, ok := w.base.(*following); ok {
+			return f.transport()
+		}
 		return w.transport()
 	}
 	return rt

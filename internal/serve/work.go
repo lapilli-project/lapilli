@@ -1821,7 +1821,7 @@ func (s *Server) readListings(ctx context.Context) {
 		s.setListing(&s.listing.prom, &s.listing.promBad, "the history's rules API", l, err)
 	}
 	if s.cfg.LokiRules != "" && !s.cfg.LokiLoaded && s.cfg.Loki != "" {
-		l, err := source.LokiListed(ctx, source.Loki{URL: s.cfg.Loki, TokenFile: s.cfg.LokiToken, Tenant: s.cfg.LokiTenant, Limit: s.cfg.LokiLimit}, agent, true)
+		l, err := source.LokiListed(ctx, source.Loki{URL: s.cfg.Loki, TokenFile: s.cfg.LokiToken, User: s.cfg.LokiUser, Tenant: s.cfg.LokiTenant, Limit: s.cfg.LokiLimit}, agent, true)
 		s.setListing(&s.listing.loki, &s.listing.lokiBad, "--loki's rules API", l, err)
 	}
 }
@@ -1912,7 +1912,7 @@ func (s *Server) extras(ctx context.Context) ([]rules.Rule, []rules.Doc, error) 
 		rs, docs = append(rs, r...), append(docs, d...)
 	}
 	// A Loki's ruler's rules, beside them, the same way.
-	l := source.Loki{URL: s.cfg.Loki, TokenFile: s.cfg.LokiToken, Tenant: s.cfg.LokiTenant, Limit: s.cfg.LokiLimit}
+	l := source.Loki{URL: s.cfg.Loki, TokenFile: s.cfg.LokiToken, User: s.cfg.LokiUser, Tenant: s.cfg.LokiTenant, Limit: s.cfg.LokiLimit}
 	began := time.Now()
 	switch {
 	case (s.cfg.LokiLoaded || s.cfg.LokiRules != "") && !read("loki"):

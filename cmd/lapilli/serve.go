@@ -741,6 +741,9 @@ and proposes; docs/design/changes.md):
                       a token that may write a Mimir's or a Cortex's rules
                       (rules:write), for --ruler; without it, writes are sent
                       with no token, for a ruler reached only in the cluster
+  --changes-ruler-user NAME
+                      send that token as NAME's password, with Basic
+                      authentication; without it, --ruler-user's, if given
   --changes-loki-token-file FILE
                       a token that may write the rules of --loki's ruler,
                       read with --loki-loaded-rules, sent with --loki-tenant
@@ -748,6 +751,9 @@ and proposes; docs/design/changes.md):
                       token, for a Loki reached only in the cluster. A
                       Loki whose ruler reads its rules from local files
                       (ruler.storage.type: local) takes no writes
+  --changes-loki-user NAME
+                      the same for --changes-loki-token-file's token;
+                      without it, --loki-user's, if given
   --changes-aws-role ARN
                       a role the pod's identity assumes to write Amazon's
                       rule groups namespaces, allowed
@@ -1441,6 +1447,19 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 			return false, nil
 		case "--chat-format":
 			chatGiven = append(chatGiven, val)
+		case "--ca-file":
+			if !secretsLater {
+				return false, nil // verdict's, read and checked there
+			}
+		case "--changes-ruler-user", "--changes-loki-user":
+			if err := userName(name, val); err != nil {
+				return true, err
+			}
+			if name == "--changes-loki-user" {
+				cfg.ChangesLokiUser = val
+			} else {
+				cfg.ChangesRulerUser = val
+			}
 		case "--slack-webhook-file":
 			if !secretsLater {
 				return false, nil // verdict's, as for verdict
@@ -1563,7 +1582,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		err = fmt.Errorf("--changes writes a change to where the rules are kept: followed alone, --rules-history is versions a recipe wrote, often rendered from a chart, with no file to write to. Give --rules, or leave --changes out")
 	case !cfg.Changes && (len(cfg.Approvers) > 0 || cfg.Approvals > 0 || cfg.ChangesToken != "" || cfg.ChangesGrafanaToken != "" ||
 		cfg.ChangesPaused != "" || cfg.ChangesLimits != (serve.Limits{}) || len(cfg.ChangesIn) > 0 || len(cfg.ChangesManaged) > 0 ||
-		cfg.ChangesRulerToken != "" || cfg.ChangesLokiToken != "" || cfg.ChangesAWSRole != "" || cfg.ChangesAzureClientID != "" ||
+		cfg.ChangesRulerToken != "" || cfg.ChangesLokiToken != "" || cfg.ChangesRulerUser != "" || cfg.ChangesLokiUser != "" || cfg.ChangesAWSRole != "" || cfg.ChangesAzureClientID != "" ||
 		cfg.ChangesGoogleServiceAccount != "" || cfg.ChangesOCIConfig != ""):
 		err = fmt.Errorf("--approvers, --approvals and the other --changes-* options go with --changes")
 	case cfg.ChangesGrafanaToken != "" && f.grafana == "":
@@ -1578,6 +1597,12 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		err = fmt.Errorf("--changes-in %s names a namespace of Loki's ruler: give --loki URL and --loki-loaded-rules, which read it", lokiChangesIn(cfg.ChangesIn, f))
 	case badChangesIn(cfg.ChangesIn, f) != "":
 		err = fmt.Errorf("--changes-in %s: no --alarms names the source %s", badChangesIn(cfg.ChangesIn, f), strings.SplitN(badChangesIn(cfg.ChangesIn, f), ":", 2)[0])
+	case cfg.ChangesRulerUser != "" && cfg.ChangesRulerToken == "":
+		err = fmt.Errorf("--changes-ruler-user goes with --changes-ruler-token-file: the token is its password")
+	case cfg.ChangesLokiUser != "" && cfg.ChangesLokiToken == "":
+		err = fmt.Errorf("--changes-loki-user goes with --changes-loki-token-file: the token is its password")
+	case cfg.ChangesRulerUser != "" && hasUserinfo(f.ruler):
+		err = fmt.Errorf("--changes-ruler-user and user:password in --ruler's URL are two ways to sign in: give one")
 	case cfg.ChangesRulerToken != "" && rulerKind(f) != source.RulerConfig:
 		err = fmt.Errorf("--changes-ruler-token-file is for a Mimir's or a Cortex's rules, read with --ruler")
 	case cfg.ChangesAWSRole != "" && rulerKind(f) != source.RulerAmazon && !alarmsOf(f, source.AlarmsAWS):
@@ -1692,6 +1717,9 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		cfg.LokiRules = f.lokiRules[0]
 	}
 	cfg.Ruler, cfg.RulerToken, cfg.RulerTenant, cfg.Auth = f.ruler, f.rulerTk, f.rulerTenant, f.auth
+	// The writes' users, the reads' unless given.
+	cfg.RulerUser = f.rulerUser
+	cfg.ChangesRulerUser, cfg.ChangesLokiUser = cmp.Or(cfg.ChangesRulerUser, f.rulerUser), cmp.Or(cfg.ChangesLokiUser, f.lokiUser)
 	for _, a := range f.alarms {
 		cfg.Alarms = append(cfg.Alarms, serve.AlarmsAt{Source: a.source, URL: a.url})
 	}
@@ -1792,6 +1820,10 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cfg, f := st.cfg, st.f
+	if err := f.trustCA(); err != nil {
+		fmt.Fprintf(stderr, "lapilli serve: %s\n", verdict.Clean(err.Error()))
+		return 1
+	}
 	if err := f.newRelicInto(&cfg); err != nil {
 		fmt.Fprintf(stderr, "lapilli serve: %s\n", verdict.Clean(err.Error()))
 		return 1
@@ -1849,6 +1881,7 @@ func serveOn(args []string, demo *serveWith, stdout, stderr io.Writer) int {
 // which lapilli serve reads its ruler by each minute too.
 func (f *verdictFlags) lokiInto(cfg *serve.Config) {
 	cfg.Loki, cfg.LokiToken, cfg.LokiTenant, cfg.LokiLoaded = f.loki, f.lokiTk, f.lokiTenant, f.lokiLoaded
+	cfg.LokiUser = f.lokiUser
 	if f.loki != "" {
 		cfg.LokiLimit = f.lokiSource().Limit
 	}

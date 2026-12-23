@@ -41,7 +41,7 @@ func (p *run) alertmanager(ctx context.Context) {
 	if api {
 		each, cancel := context.WithTimeout(ctx, eachTime)
 		var found bool
-		cfg, files, found, err = source.AlertmanagerAPI(each, s.AlertmanagerConfig, s.RulerTenant, source.Creds{TokenFile: s.RulerToken}, p.agent(), nil)
+		cfg, files, found, err = source.AlertmanagerAPI(each, s.AlertmanagerConfig, s.RulerTenant, source.Creds{TokenFile: s.RulerToken, User: s.RulerUser}, p.agent(), nil)
 		cancel()
 		if err == nil && !found {
 			err = errNoAlertmanager

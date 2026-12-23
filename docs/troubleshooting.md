@@ -170,7 +170,24 @@ any token lapilli sent taken out: the API's JSON error cut to 300 bytes,
 or, when the answer isn't the API's JSON, its body cut to 200, after `not a
 Prometheus API response:`. Give a token
 with `--prometheus-token-file`, or `--auth` for a cloud's managed Prometheus,
-with the read permission [Use `lapilli verdict`](verdict.md) names.
+with the read permission [Use `lapilli verdict`](verdict.md) names. A
+history behind Basic authentication needs `--prometheus-user` beside the
+file, which then holds the password: without it the file's text is sent as
+a bearer token, which such a server answers with 401. The same goes for
+`--loki-user` and `--ruler-user`. With the user given, check the name and
+the password.
+
+### `certificate signed by unknown authority`
+
+```
+tls: failed to verify certificate: x509: certificate signed by unknown authority; give its CA with --ca-file
+```
+
+The server's certificate is signed by a CA the system doesn't have, a
+private one as a rule. Give its certificates, in PEM, with `--ca-file`
+(the chart's `caBundle`), and restart `serve` after the file changes. Give
+the CA's certificate, not the server's key. A string to Postgres takes
+`sslrootcert` instead.
 
 ### `not a Prometheus API response`
 
@@ -568,7 +585,7 @@ credentials`, `with --prometheus-token-file`, or `signed for aws` (`azure`,
 | `why:` | `fix:` |
 |---|---|
 | `the name doesn't resolve: ...` | `check --prometheus's host, and the pod's DNS` |
-| `TLS: ...` | `check the server's certificate, and the CA the pod trusts` |
+| `TLS: ...` | `check the server's certificate, and the CA the pod trusts`; for an unknown authority, [`--ca-file`](#certificate-signed-by-unknown-authority) |
 | `the connection was refused: ...` | `check --prometheus's port, and a NetworkPolicy between the pod and it` |
 | `it didn't answer within 10s` | `check --prometheus, and the network between the pod and it` |
 | `not let in (HTTP 401): ...`, `(HTTP 403)` | `check the token or the identity serve signs with`; with `--auth`, `check the identity ... finds for the pod, and its role` |

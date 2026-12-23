@@ -121,6 +121,9 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                       a token that may read a Mimir's or a Cortex's rules,
                       and its Alertmanager's configuration with
                       --alertmanager-config URL
+  --ruler-user NAME   send that token as NAME's password, with Basic
+                      authentication, not as a bearer token; for
+                      --alertmanager-config URL too
   --ruler-tenant ID   the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID to --ruler,
                       --alertmanager-config and, without
@@ -442,6 +445,17 @@ Where the history is (needed for --rules, --alerts and --impact):
                       --auth google
   --prometheus-token-file FILE
                       send this token with each query
+  --prometheus-user NAME
+                      send that token as NAME's password, with Basic
+                      authentication, not as a bearer token; the file is
+                      read for each request as without it. NAME has no ":";
+                      not with --auth, nor user:password in the URL
+  --ca-file FILE      PEM certificates of private CAs, trusted beside the
+                      system's for the HTTPS requests lapilli makes
+                      (the history, Loki, a ruler, Grafana, webhooks).
+                      Certificates alone: a private key is refused. Read
+                      once, at start. Not for Postgres, whose connection
+                      string has sslrootcert
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID to
@@ -476,6 +490,8 @@ Where the history is (needed for --rules, --alerts and --impact):
                       source proxy, as Grafana asks them
   --loki-token-file FILE
                       send this token to --loki
+  --loki-user NAME    send that token as NAME's password, with Basic
+                      authentication, not as a bearer token
   --loki-tenant ID    the tenant of a Loki with tenants and no gateway to set
                       it, sent as X-Scope-OrgID to --loki
   --newrelic URL      a New Relic account's NerdGraph,
@@ -1595,6 +1611,9 @@ and proposes; docs/design/changes.md):
                       a token that may write a Mimir's or a Cortex's rules
                       (rules:write), for --ruler; without it, writes are sent
                       with no token, for a ruler reached only in the cluster
+  --changes-ruler-user NAME
+                      send that token as NAME's password, with Basic
+                      authentication; without it, --ruler-user's, if given
   --changes-loki-token-file FILE
                       a token that may write the rules of --loki's ruler,
                       read with --loki-loaded-rules, sent with --loki-tenant
@@ -1602,6 +1621,9 @@ and proposes; docs/design/changes.md):
                       token, for a Loki reached only in the cluster. A
                       Loki whose ruler reads its rules from local files
                       (ruler.storage.type: local) takes no writes
+  --changes-loki-user NAME
+                      the same for --changes-loki-token-file's token;
+                      without it, --loki-user's, if given
   --changes-aws-role ARN
                       a role the pod's identity assumes to write Amazon's
                       rule groups namespaces, allowed
@@ -1841,6 +1863,11 @@ Where the history is, as lapilli verdict takes it:
                       --auth google
   --prometheus-token-file FILE
                       send this token with each query
+  --prometheus-user NAME
+                      send that token as NAME's password, with Basic
+                      authentication, not as a bearer token
+  --ca-file FILE      PEM certificates of private CAs, trusted beside the
+                      system's; read once, at start
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID

@@ -306,7 +306,7 @@ func (s *Server) readRouting(ctx context.Context, have string) (*routing.Config,
 		var err error
 		if source.AlertmanagerURL(s.cfg.AlertmanagerConfig) {
 			var found bool
-			cfg, _, found, err = source.AlertmanagerAPI(ctx, s.cfg.AlertmanagerConfig, s.cfg.RulerTenant, source.Creds{TokenFile: s.cfg.RulerToken},
+			cfg, _, found, err = source.AlertmanagerAPI(ctx, s.cfg.AlertmanagerConfig, s.cfg.RulerTenant, source.Creds{TokenFile: s.cfg.RulerToken, User: s.cfg.RulerUser},
 				"lapilli/"+s.cfg.Version, s.cfg.RulerTransport)
 			if err == nil && !found {
 				err = errors.New("the tenant has no Alertmanager configuration (HTTP 404)")

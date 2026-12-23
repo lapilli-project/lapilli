@@ -77,6 +77,8 @@ func (p *run) signedFor() string {
 		return "signed for google"
 	case h.Auth != "":
 		return "signed for " + h.Auth
+	case h.User != "":
+		return "with --prometheus-user and --prometheus-token-file"
 	case h.TokenFile != "":
 		return "with --prometheus-token-file"
 	}

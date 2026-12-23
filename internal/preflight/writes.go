@@ -260,6 +260,10 @@ func (p *run) allowAsking() {
 // resource group's or a project's, only in what a server said.
 func (p *run) hideScopes() {
 	s := p.c.Serve
+	// A server's answer may repeat who signed in.
+	p.hideSaid("--prometheus-user", p.c.History.User)
+	p.hideSaid("--loki-user", s.LokiUser)
+	p.hideSaid("--ruler-user", s.RulerUser)
 	for _, a := range s.Alarms {
 		u, err := url.Parse(a.URL)
 		if err != nil {

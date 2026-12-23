@@ -258,7 +258,7 @@ func (f *verdictFlags) alertmanagerTemplates(ctx context.Context, stderr io.Writ
 	var err error
 	if source.AlertmanagerURL(f.amConfig) {
 		var found bool
-		cfg, files, found, err = source.AlertmanagerAPI(ctx, f.amConfig, f.rulerTenant, source.Creds{TokenFile: f.rulerTk}, "lapilli/"+buildVersion(), nil)
+		cfg, files, found, err = source.AlertmanagerAPI(ctx, f.amConfig, f.rulerTenant, source.Creds{TokenFile: f.rulerTk, User: f.rulerUser}, "lapilli/"+buildVersion(), nil)
 		if err == nil && !found {
 			err = errors.New("the tenant has no Alertmanager configuration (HTTP 404)")
 		}
@@ -291,7 +291,7 @@ func (f *verdictFlags) alertmanagerRouting(ctx context.Context, path, flag strin
 	var err error
 	if source.AlertmanagerURL(path) {
 		var found bool
-		cfg, _, found, err = source.AlertmanagerAPI(ctx, path, f.rulerTenant, source.Creds{TokenFile: f.rulerTk}, "lapilli/"+buildVersion(), nil)
+		cfg, _, found, err = source.AlertmanagerAPI(ctx, path, f.rulerTenant, source.Creds{TokenFile: f.rulerTk, User: f.rulerUser}, "lapilli/"+buildVersion(), nil)
 		if err == nil && !found {
 			err = errors.New("the tenant has no Alertmanager configuration (HTTP 404)")
 		}

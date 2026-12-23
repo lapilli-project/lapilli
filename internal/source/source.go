@@ -41,6 +41,9 @@ type Prometheus struct {
 	// TokenFile holds a bearer token to send with each query; it is read
 	// again for each one, so a rotated token is picked up.
 	TokenFile string
+	// User, when set, is the user the token is the password of: Basic
+	// authentication, not a bearer token.
+	User string
 	// Tenant, when set, is sent as X-Scope-OrgID: a Mimir's or a Cortex's
 	// tenant, for one with tenants and no gateway to set it.
 	Tenant string
@@ -79,7 +82,7 @@ func (p Prometheus) History(ctx context.Context, agent string) (*prom.Client, er
 		opts = append(opts, prom.WithToken(func(context.Context) (string, error) {
 			b, err := os.ReadFile(file)
 			return strings.TrimSpace(string(b)), err
-		}))
+		}), prom.WithUser(p.User))
 	}
 	return prom.New(base, agent, opts...), nil
 }
@@ -154,11 +157,9 @@ const (
 )
 
 // withHeaderTimeout is Go's default transport, waiting for an answer's
-// headers d at most.
-func withHeaderTimeout(d time.Duration) *http.Transport {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.ResponseHeaderTimeout = d
-	return t
+// headers d at most; cloned again once --ca-file is read.
+func withHeaderTimeout(d time.Duration) http.RoundTripper {
+	return egress.Following(func(t *http.Transport) { t.ResponseHeaderTimeout = d })
 }
 
 // Grafana asks a Grafana for its alert rules in the provisioning format

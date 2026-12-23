@@ -18,6 +18,24 @@ helm install lapilli oci://ghcr.io/lapilli-project/charts/lapilli -n monitoring 
   --set report.pushgateway=http://pushgateway:9091
 ```
 
+A history, Loki, ruler or Grafana whose certificate a private CA signed:
+`caBundle.configMap` or `caBundle.secret` (`name`, and `key`, `ca.crt`)
+holds the CA's certificates in PEM, mounted at `/var/run/lapilli/ca` in
+lapilli's containers in both modes and given as `--ca-file`. It is read as
+lapilli starts: restart the pod after it changes. The recipes' jobs run
+`curl` in an image of yours and don't use it: there, `CURL_CA_BUNDLE`
+needs an image holding the bundle.
+
+```sh
+kubectl -n monitoring create configmap lapilli-ca --from-file=ca.crt=ca.crt
+helm upgrade lapilli ... --set caBundle.configMap.name=lapilli-ca
+```
+
+Behind Basic authentication, `prometheus.user`, `loki.user` and
+`rules.ruler.user` name the user, and the matching `tokenSecret` holds the
+password; `serve.changes.rulerUser` and `serve.changes.lokiUser` do the same
+for the writes' Secrets, and are the reads' users when empty.
+
 It needs:
 
 - `prometheus.url`: a Prometheus-compatible API (Prometheus, Thanos, Mimir,

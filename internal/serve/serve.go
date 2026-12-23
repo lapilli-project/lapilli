@@ -58,7 +58,10 @@ type Config struct {
 	// token, and its tenant. LokiRules is where its rule files are, read
 	// again every minute; LokiLoaded reads them from its ruler's API.
 	Loki, LokiToken, LokiTenant, LokiRules string
-	LokiLoaded                             bool
+	// LokiUser and RulerUser are the users their tokens are the passwords
+	// of (--loki-user, --ruler-user), "" for bearer tokens.
+	LokiUser, RulerUser string
+	LokiLoaded          bool
 	// LokiLimit is the Limiter the Loki's queries are asked by, which its
 	// ruler is read by each minute too (--max-rate, and its push back).
 	LokiLimit *prom.Limiter
@@ -382,6 +385,9 @@ type Config struct {
 	// its writes are sent with no token, as a Mimir's are. A Loki's
 	// namespaces are named in ChangesIn as loki:NAMESPACE.
 	ChangesLokiToken string
+	// ChangesRulerUser and ChangesLokiUser are the users of the writes'
+	// tokens, the reads' unless given.
+	ChangesRulerUser, ChangesLokiUser string
 	// RulerTransport carries the ruler's and the alarms' requests: nil but
 	// in tests.
 	RulerTransport http.RoundTripper
@@ -1071,9 +1077,9 @@ func (s *Server) newRuler(ctx context.Context) error {
 	r.Warn = func(what string) { s.log.Warn(what) }
 	switch r.Kind {
 	case source.RulerConfig:
-		r.Reads.TokenFile = s.cfg.RulerToken
+		r.Reads.TokenFile, r.Reads.User = s.cfg.RulerToken, s.cfg.RulerUser
 		if s.cfg.Changes {
-			s.rulerWrites.TokenFile = s.cfg.ChangesRulerToken
+			s.rulerWrites.TokenFile, s.rulerWrites.User = s.cfg.ChangesRulerToken, s.cfg.ChangesRulerUser
 		}
 	default:
 		cloudKind, as := "aws", s.cfg.ChangesAWSRole
@@ -1109,10 +1115,10 @@ func (s *Server) newLoki() error {
 			return errors.New("--alarms loki=: with --loki-loaded-rules, loki: in --changes-in names Loki's ruler's namespaces: name the alarms' source another")
 		}
 	}
-	l := source.Loki{URL: s.cfg.Loki, TokenFile: s.cfg.LokiToken, Tenant: s.cfg.LokiTenant}
+	l := source.Loki{URL: s.cfg.Loki, TokenFile: s.cfg.LokiToken, User: s.cfg.LokiUser, Tenant: s.cfg.LokiTenant}
 	s.loki = l.Ruler("lapilli/"+s.cfg.Version, func(what string) { s.log.Warn(what) })
 	if s.cfg.Changes {
-		s.lokiWrites.TokenFile = s.cfg.ChangesLokiToken
+		s.lokiWrites.TokenFile, s.lokiWrites.User = s.cfg.ChangesLokiToken, s.cfg.ChangesLokiUser
 	}
 	return nil
 }

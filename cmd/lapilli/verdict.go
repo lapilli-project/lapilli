@@ -100,6 +100,9 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                       a token that may read a Mimir's or a Cortex's rules,
                       and its Alertmanager's configuration with
                       --alertmanager-config URL
+  --ruler-user NAME   send that token as NAME's password, with Basic
+                      authentication, not as a bearer token; for
+                      --alertmanager-config URL too
   --ruler-tenant ID   the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID to --ruler,
                       --alertmanager-config and, without
@@ -421,6 +424,17 @@ Where the history is (needed for --rules, --alerts and --impact):
                       --auth google
   --prometheus-token-file FILE
                       send this token with each query
+  --prometheus-user NAME
+                      send that token as NAME's password, with Basic
+                      authentication, not as a bearer token; the file is
+                      read for each request as without it. NAME has no ":";
+                      not with --auth, nor user:password in the URL
+  --ca-file FILE      PEM certificates of private CAs, trusted beside the
+                      system's for the HTTPS requests lapilli makes
+                      (the history, Loki, a ruler, Grafana, webhooks).
+                      Certificates alone: a private key is refused. Read
+                      once, at start. Not for Postgres, whose connection
+                      string has sslrootcert
   --prometheus-tenant ID
                       the tenant of a Mimir or a Cortex with tenants and no
                       gateway to set it, sent as X-Scope-OrgID to
@@ -455,6 +469,8 @@ Where the history is (needed for --rules, --alerts and --impact):
                       source proxy, as Grafana asks them
   --loki-token-file FILE
                       send this token to --loki
+  --loki-user NAME    send that token as NAME's password, with Basic
+                      authentication, not as a bearer token
   --loki-tenant ID    the tenant of a Loki with tenants and no gateway to set
                       it, sent as X-Scope-OrgID to --loki
   --newrelic URL      a New Relic account's NerdGraph,
@@ -885,7 +901,12 @@ type verdictFlags struct {
 	// tenant; promTenant is --prometheus-tenant, the history's own, which
 	// --prometheus is sent in place of rulerTenant (prometheus).
 	ruler, rulerTk, rulerTenant string
-	promTenant                  string
+	// promUser, lokiUser and rulerUser are --prometheus-user, --loki-user
+	// and --ruler-user: the users their tokens are the passwords of.
+	// caBundle is --ca-file, as read.
+	promUser, lokiUser, rulerUser string
+	caBundle                      []byte
+	promTenant                    string
 	// alarms are each --alarms, its source and its URL.
 	alarms []alarmsFlag
 	// dd are --datadog and its flags.
@@ -1445,6 +1466,22 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			f.newrelicPerMinute = n
 		case "--loki-token-file":
 			f.lokiTk = val
+		case "--prometheus-user", "--loki-user", "--ruler-user":
+			if err := userName(name, val); err != nil {
+				return nil, err
+			}
+			switch name {
+			case "--prometheus-user":
+				f.promUser = val
+			case "--loki-user":
+				f.lokiUser = val
+			default:
+				f.rulerUser = val
+			}
+		case "--ca-file":
+			if f.caBundle, err = readBundle(val); err != nil {
+				return nil, fmt.Errorf("--ca-file %s: %w", val, err)
+			}
 		case "--loki-tenant":
 			if !tenantID(val) {
 				return nil, fmt.Errorf("--loki-tenant %q: want a tenant's ID, as Loki takes one", val)
@@ -1703,6 +1740,9 @@ func onOff(name, val string, hasVal bool) (bool, error) {
 
 // checkFlags checks the flags readFlags read, each against the others.
 func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*verdictFlags, error) {
+	if err := f.validUsers(); err != nil {
+		return nil, err
+	}
 	// The named impact signals, once --step and --match are known, wherever
 	// they came.
 	if err := f.signalsRead(); err != nil {
@@ -2204,7 +2244,7 @@ var newHistory = func(ctx context.Context, f *verdictFlags) (history, error) {
 }
 
 func (f *verdictFlags) prometheus() source.Prometheus {
-	return source.Prometheus{URL: f.promURL, GCPProject: f.gcpProj, Auth: f.auth, AWSRegion: f.awsRegion, TokenFile: f.tokenFile, Tenant: f.historyTenant(),
+	return source.Prometheus{URL: f.promURL, GCPProject: f.gcpProj, Auth: f.auth, AWSRegion: f.awsRegion, TokenFile: f.tokenFile, User: f.promUser, Tenant: f.historyTenant(),
 		MaxRate: f.maxRate, MaxSamples: f.maxSamples, GrafanaMathLimit: f.grafanaMathLimit}
 }
 
@@ -2246,6 +2286,10 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "lapilli verdict: %s\nRun \"lapilli verdict -h\" for the options.\n", verdict.Clean(err.Error()))
 		return 2
+	}
+	if err := f.trustCA(); err != nil {
+		fmt.Fprintf(stderr, "lapilli verdict: %s\n", verdict.Clean(err.Error()))
+		return 1
 	}
 	stderr = &lockedWriter{w: stderr} // the progress line writes to it too
 	f.warn = stderr
@@ -3339,7 +3383,7 @@ func (f *verdictFlags) lokiSource() source.Loki {
 	if f.lokiLimit == nil {
 		f.lokiLimit = prom.NewLimiter(f.maxRate)
 	}
-	return source.Loki{URL: f.loki, TokenFile: f.lokiTk, Tenant: f.lokiTenant, MaxRate: f.maxRate, MaxSamples: f.maxSamples, GrafanaMathLimit: f.grafanaMathLimit, Limit: f.lokiLimit}
+	return source.Loki{URL: f.loki, TokenFile: f.lokiTk, User: f.lokiUser, Tenant: f.lokiTenant, MaxRate: f.maxRate, MaxSamples: f.maxSamples, GrafanaMathLimit: f.grafanaMathLimit, Limit: f.lokiLimit}
 }
 
 // withLogs is h with the Lokis rules written in LogQL are replayed
@@ -3694,7 +3738,7 @@ var newRuler = func(ctx context.Context, f *verdictFlags, stderr io.Writer) (*so
 		return nil, err
 	}
 	r.Warn = warnLine(stderr)
-	r.Tenant, r.Reads.TokenFile = f.rulerTenant, f.rulerTk
+	r.Tenant, r.Reads.TokenFile, r.Reads.User = f.rulerTenant, f.rulerTk, f.rulerUser
 	if r.Kind != source.RulerConfig {
 		if r.Reads.Sign, err = cloud.Request(ctx, f.auth, f.ruler, ""); err != nil {
 			return nil, fmt.Errorf("--ruler: %w", err)

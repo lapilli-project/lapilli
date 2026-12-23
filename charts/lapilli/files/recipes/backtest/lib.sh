@@ -1443,7 +1443,7 @@ while [ "$n" -gt 0 ]; do
       --tz=*) serve_tz=${a#*=} taken=1 ;;
       --rules-select=*) serve_select=${a#*=} taken=1 ;;
       --prometheus | --prometheus=* | --google-project | --google-project=* | --gcp-project | --gcp-project=* | --auth | --auth=* | --aws-region | --aws-region=* | \
-        --prometheus-token-file | --prometheus-token-file=* | --bearer-token-file | --bearer-token-file=* | --step | --step=* | --late | --late=* | --scrape-interval | --scrape-interval=*)
+        --prometheus-token-file | --prometheus-token-file=* | --prometheus-user | --prometheus-user=* | --bearer-token-file | --bearer-token-file=* | --step | --step=* | --late | --late=* | --scrape-interval | --scrape-interval=*)
         say "${a%%=*}: lapilli serve decides where the history is, and how it is asked: leave it out with LAPILLI_SERVE"
         exit 1
         ;;
