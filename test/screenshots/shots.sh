@@ -2,7 +2,7 @@
 # Takes the docs' screenshots of lapilli serve, assets/serve-*.png, from
 # the demo ledger TestDemoServe serves (internal/serve/demo_test.go): the
 # overview, the noisy rules and a noisy rule's page, 1240×980 (the rules
-# 1240×1600), in English, light and dark.
+# 1240×1600), and a proposal's change and backtest, in English, light and dark.
 #
 # In the Playwright image of the version test/a11y/package.json pins, as
 # axe.sh runs it, which needs Go and Docker; with --local, with Go, Node and

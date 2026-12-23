@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 맨 위에 미탐 인시던트가 1건이라는 문장과, 탐지한 인시던트 수와 정탐 알림 수를 말하는 줄이 나옵니다. 그 아래 돌판에는 최근 7일이 하루에 한 줄, 한 시간에 한 칸으로 놓이고, 알림이 울린 시간에는 조약돌이, 인시던트 시간에는 캡슐이 놓입니다(미탐은 빨간색에 ✕). 밤 시간은 색이 다릅니다. 돌판 아래에는 알림이 만든 패턴 세 가지가 할 일과 함께 나옵니다: 밤새 같은 규칙이 계속 울림, 인시던트 때 여러 규칙이 한꺼번에 울림, 매일 02:00에 울리는 규칙" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 맨 위에 미탐 인시던트가 1건이라는 제목이 나옵니다. 그 아래 직전 주와 비교한 지난주 카드 네 장과 마지막 백테스트 카드 한 장이 상태별 색으로 놓입니다. 미탐 인시던트는 빨간색, 정탐률과 노이즈 규칙과 자는 시간 오탐 발송은 노란색, 백테스트는 초록색입니다. 이어서 먼저 고칠 규칙이 나옵니다. for를 늘리면 백테스트에서 알림이 41건에서 9건으로 줄고 탐지했던 인시던트 2건은 그대로 탐지하며, 바로 제안하는 버튼이 있습니다" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 
@@ -154,16 +154,16 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 <div class="tour">
 <ol class="steps">
 <li class="step"><h3>비용이 큰 규칙 찾기</h3><p>노이즈 규칙과 조용하게 만들 <code>for</code> 제안.</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">규칙 목록 (영어)</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 규칙 목록. 최근 4주의 노이즈 규칙만 걸러 보았고, 규칙마다 배지, 라벨, 팀, 숫자가 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 규칙 목록. 최근 4주의 노이즈 규칙만 걸러 보았고, 규칙마다 배지, 12주 막대, 알림 수, 정탐률, 다음에 할 일이 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
 <li class="step"><h3>규칙 하나를 주 단위로 읽기</h3><p>이전 주와 나란히 놓은 숫자, 84일을 칸으로.</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">규칙 페이지 (영어)</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 규칙 페이지. 배지와 작업 버튼, 직전 4주와 나란히 놓인 숫자 다섯 개, 최근 84일을 칸으로 나타낸 띠가 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 규칙 페이지. 배지, 백테스트 결과와 제안 버튼이 있는 먼저 할 일, 숫자 다섯 개, 최근 84일을 나타낸 띠의 앞부분이 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
 <li class="step"><h3>백테스트와 함께 변경 승인</h3><p>사람이 백테스트를 보고 승인합니다.</p><p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">규칙 변경 (영어)</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure></li>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="795" loading="lazy"></picture></figure></li>
 </ol>
 <div class="stage">
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 규칙 목록. 최근 4주의 노이즈 규칙만 걸러 보았고, 규칙마다 배지, 라벨, 팀, 숫자가 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 규칙 페이지. 배지와 작업 버튼, 직전 4주와 나란히 놓인 숫자 다섯 개, 최근 84일을 칸으로 나타낸 띠가 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="794" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve의 규칙 목록. 최근 4주의 노이즈 규칙만 걸러 보았고, 규칙마다 배지, 12주 막대, 알림 수, 정탐률, 다음에 할 일이 나옵니다" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve의 노이즈 규칙 페이지. 배지, 백테스트 결과와 제안 버튼이 있는 먼저 할 일, 숫자 다섯 개, 최근 84일을 나타낸 띠의 앞부분이 있습니다" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve의 변경 제안. for를 5m에서 15m으로 바꾸는 변경과 지금과 제안 후를 나란히 놓은 백테스트가 있고 알림이 343건에서 226건으로 줄어듭니다" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="795" loading="lazy"></picture></figure>
 </div>
 </div>
 

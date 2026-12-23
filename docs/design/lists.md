@@ -78,6 +78,11 @@ markup, `<div class="scroll"><table>`, with no class to remember:
   the foot. **Each rule has its own scale**, the most of 10 and its busiest
   week, since on one scale a rule that fires twice a week is a line of
   nothing; How it works says so, and Fired is what rules are compared by.
+- **Widths**: from 1440 px the trend, the count and the gauge are at their
+  full width. Under it they are narrower and the gauge is left out, and
+  under 1100 px the trend is narrower again, so that "What to do next" has
+  120 px or more wherever it is shown beside the sidebar; `axe.mjs` measures
+  it from 960 px (`next-col`).
 - **Precision**: the number and a gauge. Not known is "–" and no gauge.
 - **What to do next**: only what is worked out: the `for` or
   `keep_firing_for` suggested with its firings before and after, linking to

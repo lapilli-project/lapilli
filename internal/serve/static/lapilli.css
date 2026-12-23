@@ -2176,11 +2176,16 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
   @keyframes run { from { transform: scaleX(0); } }
 }
 
-@media (max-width: 1199.98px) {
+/* Under 1440 px the wide trend, gauge and count left "What to do next" 77 px
+   beside the sidebar, and its words broke a few letters a line. */
+@media (max-width: 1439.98px) {
   .panel table.rules-list th.trend-col { width: 9.5rem; }
   .panel table.rules-list th.prec { width: 5.5rem; }
   .panel table.rules-list svg.gauge { display: none; }
   .panel table.rules-list th.fired { width: 4.5rem; }
+}
+@media (max-width: 1099.98px) { .panel table.rules-list th.trend-col { width: 6rem; } }
+@media (max-width: 1199.98px) {
   section.card.verdict { grid-template-columns: minmax(0, 1fr); }
   section.card.verdict .v-do { flex-direction: row; flex-wrap: wrap; align-items: center; }
 }
