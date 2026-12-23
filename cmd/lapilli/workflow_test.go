@@ -38,6 +38,7 @@ type ciWorkflow struct {
 }
 
 type ciStep struct {
+	If  string            `yaml:"if"`
 	Run string            `yaml:"run"`
 	Env map[string]string `yaml:"env"`
 }
@@ -97,7 +98,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		t.Errorf("concurrency group %q: a pull request's by its number, any other run's its own", g)
 	}
 
-	for id, name := range map[string]string{"vulnerabilities": "govulncheck"} {
+	for id, name := range map[string]string{"vulnerabilities": "govulncheck", "staticcheck": "staticcheck"} {
 		j, ok := w.Jobs[id]
 		if !ok || j.Name != name || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("required check %s: named %q, if %q, needs %v; want %q, run on every pull request", id, j.Name, j.If, j.Needs.Value, name)
@@ -112,6 +113,31 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		if j := w.Jobs[id+"-all"]; j.Name != name || j.If != "${{ always() }}" || j.Needs.Value != id ||
 			len(j.Steps) != 1 || j.Steps[0].Run != `test "$RESULT" = success` || j.Steps[0].Env["RESULT"] != "${{ needs."+id+".result }}" {
 			t.Errorf("the required check of %s's parts: %+v", id, j)
+		}
+		// A step whose condition names no part is skipped in both, and passes.
+		once := []string{"go vet ./..."}
+		if id == "test" {
+			once = append(once, "go mod tidy -diff", `test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }`)
+		}
+		tests := 0
+		for _, s := range w.Jobs[id].Steps {
+			switch {
+			case strings.HasPrefix(s.Run, `test/parts.sh "$PART" `):
+				tests++
+				if s.If != "" || s.Env["PART"] != "${{ matrix.part }}" {
+					t.Errorf("%s's tests run if %q, of the part %q", id, s.If, s.Env["PART"])
+				}
+			case slices.Contains(once, s.Run):
+				once = slices.DeleteFunc(once, func(run string) bool { return run == s.Run })
+				if s.If != "matrix.part == 'the rest'" {
+					t.Errorf("%s runs %q if %q", id, s.Run, s.If)
+				}
+			case s.If != "":
+				t.Errorf("%s runs a step only if %q", id, s.If)
+			}
+		}
+		if tests != 1 || len(once) > 0 {
+			t.Errorf("%s runs its tests in %d steps, and never runs %q", id, tests, once)
 		}
 	}
 
