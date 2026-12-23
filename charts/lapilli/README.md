@@ -751,6 +751,59 @@ since it began to wait (made, or backtested again), such as `30d`, and
 that no one approved, as expired, so its rule can have another. Empty, the default, keeps it waiting however
 long. Neither goes with `serve.readOnly`, which the chart refuses.
 
+## Clusters with their own rules
+
+- **A private registry**: `imagePullSecrets: [{name: registry}]`, on every
+  pod the chart makes. `priorityClassName` is on every pod too.
+- **Spreading**: `topologySpreadConstraints` is for serve's pods alone, as
+  Kubernetes has them; `labelSelector` names them by
+  `app.kubernetes.io/name: lapilli`, `app.kubernetes.io/instance: RELEASE`
+  and `app.kubernetes.io/component: serve`. A pod with constraints of its
+  own doesn't get the cluster's default ones: give each you still want.
+- **An HTTP proxy**: `proxy.http`, `proxy.https` and `proxy.no` are set as
+  `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, in both cases, in the
+  containers that use the network. `NO_PROXY` also gets the clouds' metadata
+  and credentials servers (`169.254.169.254` and the like) and the names the
+  chart's jobs reach lapilli's Services by; a job's `url` or `env` of your own is
+  yours to match. A Prometheus, Loki or ruler in the cluster belongs in
+  `proxy.no`, such as `.svc,.cluster.local`. A NetworkPolicy's `egress`
+  must reach the proxy.
+- **A proxy with a password**: a URL with a user in it is refused, as it
+  would sit in the pod's spec. `extraEnv` gives lapilli's own containers more
+  variables, `HTTPS_PROXY` from a Secret among them; the jobs' and the rules
+  history's containers don't get them, so they have no way through such a
+  proxy.
+
+```yaml
+proxy:
+  no: .svc,.cluster.local
+extraEnv:
+  - name: HTTPS_PROXY
+    valueFrom: {secretKeyRef: {name: lapilli-proxy, key: url}}
+```
+
+### On OpenShift
+
+Red Hat's documentation says authenticated users' pods get the
+`restricted-v2` SCC by default, which runs them as a UID and with an
+FSGroup from the namespace's pre-allocated ranges. The chart sets 65532,
+an ID of its own, so take its three out and let OpenShift assign them (not
+yet tried on a real cluster):
+
+```yaml
+podSecurityContext:
+  runAsUser: null
+  runAsGroup: null
+  fsGroup: null
+```
+
+Elsewhere, keep `fsGroup`: it is what lets the pods read the Secrets the
+chart mounts for their group alone. A pod without `runAsUser` runs as its
+image's user, which `runAsNonRoot` wants to be a number other than 0: so is
+lapilli's image's; check the images you give the jobs. A SQLite ledger is
+the UID's that made it: change the UID before the first install, or keep the
+ledger in Postgres.
+
 ## Pull request backtests
 
 `serve.backtest` opens a port of its own that takes pull request backtests

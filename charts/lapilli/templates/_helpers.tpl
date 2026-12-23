@@ -152,10 +152,18 @@ values, not the new chart's): every template reads them through this. */}}
 {{- /* Only when the marker (chartValues) is not this chart's own: an older release's values, kept by --reuse-values, hold an older marker or none. Otherwise nothing is filled, and null removes a default as it does. */ -}}
 {{- $own := .Files.Get "files/values.yaml" | fromYaml -}}
 {{- if or (not (hasKey .Values "chartValues")) (ne (toString .Values.chartValues) (toString $own.chartValues)) -}}
+{{- /* A podSecurityContext that already holds the chart's defaults is kept
+as it is: a key missing from it was taken out with null, and filling it back
+would undo that. */ -}}
+{{- $psc := .Values.podSecurityContext -}}
+{{- $keep := and (kindIs "map" $psc) (or (hasKey $psc "runAsNonRoot") (hasKey $psc "seccompProfile")) -}}
+{{- if $keep }}{{ $psc = deepCopy $psc }}{{ end -}}
 {{- include "lapilli.fillMissing" (dict "dst" .Values "src" $own) -}}
+{{- if $keep }}{{ $_ := set .Values "podSecurityContext" $psc }}{{ end -}}
 {{- $_ := set .Values "_filled" true -}}
 {{- end -}}
 {{- include "lapilli.renames" . -}}
+{{- include "lapilli.deployChecks" . -}}
 {{- $s := .Values.serve -}}
 {{- include "lapilli.bool" (dict "in" .Values "key" "linkedOnly" "name" "linkedOnly") -}}
 {{- include "lapilli.bool" (dict "in" .Values "key" "matchStrict" "name" "matchStrict") -}}
@@ -1581,13 +1589,19 @@ true
 {{- end }}
 {{- end -}}
 
+{{/* podSecurityContext, the usual keys first; a null one is left out. A
+release from before the value (--reuse-values) has the chart's own. */}}
 {{- define "lapilli.podSecurity" -}}
-runAsNonRoot: true
-runAsUser: 65532
-runAsGroup: 65532
-fsGroup: 65532
-seccompProfile:
-  type: RuntimeDefault
+{{- $c := .Values.podSecurityContext -}}
+{{- if kindIs "invalid" $c }}{{ $c = (.Files.Get "files/values.yaml" | fromYaml).podSecurityContext }}{{ end -}}
+{{- $lines := list -}}
+{{- $first := list "runAsNonRoot" "runAsUser" "runAsGroup" "fsGroup" "seccompProfile" -}}
+{{- range $k := concat $first (without (keys $c | sortAlpha) "runAsNonRoot" "runAsUser" "runAsGroup" "fsGroup" "seccompProfile") -}}
+{{- if and (hasKey $c $k) (not (kindIs "invalid" (index $c $k))) -}}
+{{- $lines = append $lines (toYaml (dict $k (index $c $k))) -}}
+{{- end -}}
+{{- end -}}
+{{- join "\n" $lines | default "{}" -}}
 {{- end -}}
 
 {{- define "lapilli.containerSecurity" -}}
@@ -1608,6 +1622,13 @@ tolerations:
 {{- end }}
 {{- with .Values.affinity }}
 affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.priorityClassName }}
+priorityClassName: {{ . | quote }}
+{{- end }}
+{{- with .Values.imagePullSecrets }}
+imagePullSecrets:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end -}}

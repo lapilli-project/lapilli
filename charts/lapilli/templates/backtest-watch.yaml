@@ -179,6 +179,9 @@ spec:
               value: /tmp
             - name: HOME
               value: /tmp
+            {{- with include "lapilli.proxyEnv" (dict "root" $ "env" $w.env) }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- range $k, $v := ($w.env | default dict) }}
             - name: {{ $k }}
               value: {{ $v | toString | quote }}

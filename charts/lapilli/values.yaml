@@ -1647,3 +1647,32 @@ tolerations: []
 affinity: {}
 podAnnotations: {}
 podLabels: {}
+# For a cluster with rules of its own. Every pod the chart makes:
+# pull secrets for a private registry, such as [{name: registry}].
+imagePullSecrets: []
+# A PriorityClass's name.
+priorityClassName: ""
+# The pods' securityContext; runAsUser: null takes one away, as on OpenShift
+# (README). The containers' own securityContext stays as it is.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+# serve's pods alone: a pod's topologySpreadConstraints, as Kubernetes has
+# them.
+topologySpreadConstraints: []
+# An HTTP proxy for the containers that use the network: HTTP_PROXY,
+# HTTPS_PROXY and NO_PROXY, in both cases. NO_PROXY also gets the clouds'
+# metadata servers and the names the chart's jobs reach lapilli by; a Prometheus in the cluster belongs in no
+# (such as .svc,.cluster.local). No user or password in a URL: those go in
+# extraEnv, from a Secret.
+proxy:
+  http: ""
+  https: ""
+  "no": ""
+# More variables for lapilli's own containers, as a container's env (value or
+# valueFrom).
+extraEnv: []

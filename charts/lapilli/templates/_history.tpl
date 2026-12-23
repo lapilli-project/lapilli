@@ -165,6 +165,9 @@ done
       value: /repo/clone-home
     - name: EVERY
       value: "0"
+    {{- with include "lapilli.proxyEnv" (dict "root" .) }}
+    {{- . | nindent 4 }}
+    {{- end }}
   securityContext:
     {{- include "lapilli.containerSecurity" . | nindent 4 }}
   {{- with $h.resources }}
@@ -197,6 +200,9 @@ done
       rmdir "$out" && mv "$out.new" "$out"
   env:
     {{- include "lapilli.historyEnv" . | nindent 4 }}
+    {{- with include "lapilli.proxyEnv" (dict "root" .) }}
+    {{- . | nindent 4 }}
+    {{- end }}
   securityContext:
     {{- include "lapilli.containerSecurity" . | nindent 4 }}
   {{- with $h.resources }}
@@ -224,6 +230,9 @@ another adds the versions of its new commits, without it. */}}
       value: /repo/fetch-home
     - name: EVERY
       value: {{ include "lapilli.historyEvery" . | quote }}
+    {{- with include "lapilli.proxyEnv" (dict "root" .) }}
+    {{- . | nindent 4 }}
+    {{- end }}
   securityContext:
     {{- include "lapilli.containerSecurity" . | nindent 4 }}
   {{- with $h.resources }}
@@ -253,6 +262,9 @@ another adds the versions of its new commits, without it. */}}
     {{- include "lapilli.historyEnv" . | nindent 4 }}
     - name: EVERY
       value: {{ include "lapilli.historyEvery" . | quote }}
+    {{- with include "lapilli.proxyEnv" (dict "root" .) }}
+    {{- . | nindent 4 }}
+    {{- end }}
   securityContext:
     {{- include "lapilli.containerSecurity" . | nindent 4 }}
   {{- with $h.resources }}

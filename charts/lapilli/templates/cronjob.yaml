@@ -65,6 +65,12 @@ spec:
                       # is atomic, so a GitOps diff of the applied fields sees the default
                       # as a change. "1" is the same value, in bytes.
                       divisor: "1"
+                {{- with include "lapilli.proxyEnv" (dict "root" .) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+                {{- with .Values.extraEnv }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
               securityContext:
                 {{- include "lapilli.containerSecurity" . | nindent 16 }}
               {{- with .Values.resources }}

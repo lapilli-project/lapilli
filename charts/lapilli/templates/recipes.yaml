@@ -164,6 +164,9 @@ spec:
                 - name: {{ $k }}
                   value: {{ printf "/var/run/lapilli/tool-token/%s/%s" ($k | lower) ($v.key | default "token") | quote }}
                 {{- end }}
+                {{- with include "lapilli.proxyEnv" (dict "root" $ "env" $j.env) }}
+                {{- . | nindent 16 }}
+                {{- end }}
                 {{- range $k, $v := ($j.env | default dict) }}
                 - name: {{ $k }}
                   value: {{ $v | toString | quote }}
@@ -336,6 +339,9 @@ spec:
                   value: credential.helper
                 - name: GIT_CONFIG_VALUE_0
                   value: {{ printf "!f() { test \"$1\" = get || exit 0; exec git credential-store --file=/var/run/lapilli/git-credentials/%s get; }; f" $git.key | quote }}
+                {{- end }}
+                {{- with include "lapilli.proxyEnv" (dict "root" $ "env" $pr.env) }}
+                {{- . | nindent 16 }}
                 {{- end }}
                 {{- range $k, $v := ($pr.env | default dict) }}
                 - name: {{ $k }}
