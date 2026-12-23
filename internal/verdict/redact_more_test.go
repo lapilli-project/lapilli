@@ -82,6 +82,7 @@ func TestRedactEveryField(t *testing.T) {
 		"Settings.Match":                true, // labels' names, which stay
 		"DependsSettings.Label":         true, // a label's name, as Match's
 		"Settings.SeverityLabels":       true, // labels' names, which stay
+		"Settings.SeverityOrder":        true, // severities, which stay
 		"DependsSettings.Direction":     true, // down or both
 		"Signal.Match":                  true,
 		"RuleEntry.Match":               true,

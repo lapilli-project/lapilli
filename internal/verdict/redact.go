@@ -678,6 +678,7 @@ func (x *Redactor) report(r *Report) *Report {
 		st := *r.Settings // label names, which stay, and durations
 		st.Match = slices.Clone(r.Settings.Match)
 		st.SeverityLabels = slices.Clone(r.Settings.SeverityLabels)
+		st.SeverityOrder = slices.Clone(r.Settings.SeverityOrder) // severities, which stay
 		st.ImpactFrom = utc(r.Settings.ImpactFrom)
 		if r.Settings.Depends != nil {
 			dp := *r.Settings.Depends // a label's name, depth, direction and a count

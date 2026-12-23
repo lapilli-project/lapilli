@@ -1,23 +1,40 @@
 package verdict
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // SpareAfter is how many incidents a rule must have caught before it can be
 // called spare: another rule beating it once proves little.
 const SpareAfter = 2
 
-// severityRank orders the severities most rules use. Others are compared
-// only for being the same.
+// severityRank orders the severities most rules use, when no order is given
+// (--severity-order). Others are compared only for being the same.
 var severityRank = map[string]int{"critical": 3, "warning": 2, "info": 1}
 
 // atLeast reports whether an alert of severity a pages at least as loudly as
-// one of severity b, as far as anyone can tell from the labels.
-func atLeast(a, b string) bool {
+// one of severity b, as far as anyone can tell from the labels. order, the
+// severities from the loudest, is in place of severityRank when not empty.
+func atLeast(a, b string, order []string) bool {
 	if a == b {
 		return true
 	}
-	x, y := severityRank[strings.ToLower(a)], severityRank[strings.ToLower(b)]
+	x, y := rankOf(a, order), rankOf(b, order)
 	return x > 0 && y > 0 && x >= y
+}
+
+// rankOf is how loud severity s is, letter case aside: the higher the
+// louder, 0 when not known.
+func rankOf(s string, order []string) int {
+	if len(order) == 0 {
+		return severityRank[strings.ToLower(s)]
+	}
+	i := slices.IndexFunc(order, func(o string) bool { return strings.EqualFold(o, s) })
+	if i < 0 {
+		return 0
+	}
+	return len(order) - i
 }
 
 // Credit works out what each rule adds to the others, which a rule's
@@ -32,7 +49,8 @@ func atLeast(a, b string) bool {
 //
 // A rule is Spare when it caught SpareAfter incidents or more and, for each,
 // another rule covers it: one that isn't noisy, can still fire, caught it as
-// soon or sooner, and is of the same severity or above. Of rules that caught it
+// soon or sooner, and is of the same severity or above (critical, warning
+// and info, in that order; Report.Credit takes another). Of rules that caught it
 // at the same moment, the first by name covers the rest, and isn't covered by
 // them; a noisy rule never covers, and any rule beside it covers it. So covering
 // has no cycles, and every spare rule could be taken away at once: on each
@@ -47,12 +65,13 @@ func atLeast(a, b string) bool {
 // never really watching the incident. Credit counts none; CreditCounting
 // counts them as any other (--depends-count-catches).
 func Credit(rs []RuleResult, incs []IncidentResult, inEffect func(rule string) bool) {
-	CreditCounting(rs, incs, inEffect, false)
+	CreditCounting(rs, incs, inEffect, false, nil)
 }
 
 // CreditCounting is Credit, with dependency saying whether a catch made only
-// by the service graph counts as any other.
-func CreditCounting(rs []RuleResult, incs []IncidentResult, inEffect func(rule string) bool, dependency bool) {
+// by the service graph counts as any other, and order the severities from the
+// loudest (Options.SeverityOrder), nil for critical, warning and info.
+func CreditCounting(rs []RuleResult, incs []IncidentResult, inEffect func(rule string) bool, dependency bool, order []string) {
 	weak := func(c Catch) bool { return !dependency && len(c.Dependency) > 0 }
 	index := make(map[string]int, len(rs))
 	covered := make([]bool, len(rs))
@@ -83,7 +102,7 @@ func CreditCounting(rs []RuleResult, incs []IncidentResult, inEffect func(rule s
 			rs[i].Incidents++
 			cover := false
 			for _, o := range in.CaughtBy {
-				if o.Rule == c.Rule || o.Noisy || weak(o) || !live(o.Rule) || !atLeast(rs[index[o.Rule]].Severity, rs[i].Severity) {
+				if o.Rule == c.Rule || o.Noisy || weak(o) || !live(o.Rule) || !atLeast(rs[index[o.Rule]].Severity, rs[i].Severity, order) {
 					continue
 				}
 				cover = cover || o.Delay < c.Delay || (o.Delay == c.Delay && (c.Noisy || o.Rule < c.Rule))
@@ -114,9 +133,9 @@ func CreditCounting(rs []RuleResult, incs []IncidentResult, inEffect func(rule s
 
 // Credit works out what each rule in the report adds to the others. When the
 // report is of some of the rules, only how many incidents each caught can be
-// said.
-func (r *Report) Credit(inEffect func(rule string) bool) {
-	CreditCounting(r.Rules, r.Incidents, inEffect, r.Settings != nil && r.Settings.Depends != nil && r.Settings.Depends.CountCatches)
+// said. order is as CreditCounting takes it.
+func (r *Report) Credit(inEffect func(rule string) bool, order []string) {
+	CreditCounting(r.Rules, r.Incidents, inEffect, r.Settings != nil && r.Settings.Depends != nil && r.Settings.Depends.CountCatches, order)
 	if r.SomeRules {
 		for i := range r.Rules {
 			r.Rules[i].First, r.Rules[i].Alone, r.Rules[i].Spare = 0, 0, false

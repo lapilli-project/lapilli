@@ -550,6 +550,12 @@ Judging:
                       --check-content; with --redact, the values of the
                       labels named stay, as severity's do. Rules copied in are
                       still told apart by severity itself
+  --severity-order LIST
+                      the severities from the loudest, comma-separated, such
+                      as P1,P2,P3, in place of critical, warning, info: a
+                      rule is spare only for rules of its severity or louder.
+                      One LIST doesn't name compares only with its own.
+                      Letter case is ignored
   --noisy-firings N, --noisy-precision P
                       a rule that fired N times or more (default 10) with
                       under P of its firings catching anything (default 20%)
@@ -1322,6 +1328,24 @@ func readFlagsAs(rn *flagNames, args []string, serve func(name, val string) (boo
 			}
 			if n == 0 {
 				return nil, fmt.Errorf("--severity-labels %q: want the labels a severity is in, like severity,priority", val)
+			}
+		case "--severity-order":
+			// One after another, as --severity-labels are, but an entry
+			// left empty or named twice says no order.
+			for _, sev := range strings.Split(val, ",") {
+				sev = strings.TrimSpace(sev)
+				switch {
+				case sev == "":
+					return nil, fmt.Errorf("--severity-order %q: want the severities from the loudest, like P1,P2,P3", val)
+				case slices.ContainsFunc(f.opts.SeverityOrder, func(s string) bool { return strings.EqualFold(s, sev) }):
+					return nil, fmt.Errorf("--severity-order %q: %q is named twice", val, sev)
+				case len(sev) > ledger.MaxGoalSeverityLen || len(f.opts.SeverityOrder) == ledger.MaxGoalCritical:
+					return nil, fmt.Errorf("--severity-order: %d severities at most, each %d bytes at most", ledger.MaxGoalCritical, ledger.MaxGoalSeverityLen)
+				}
+				if err := ledger.CheckSeverities([]string{sev}); err != nil {
+					return nil, fmt.Errorf("--severity-order %q: %w", val, err)
+				}
+				f.opts.SeverityOrder = append(f.opts.SeverityOrder, sev)
 			}
 		case "--text-annotations":
 			n := 0
@@ -2783,7 +2807,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			for _, r := range versions[len(versions)-1].Rules {
 				names[r.Name] = true
 			}
-			rep.Credit(func(rule string) bool { return names[rule] })
+			rep.Credit(func(rule string) bool { return names[rule] }, f.opts.SeverityOrder)
 		}
 		// Rules replayed as one version can be replayed again with a
 		// longer "for"; the metrics and the CSV alone don't show

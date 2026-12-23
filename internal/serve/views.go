@@ -766,7 +766,7 @@ func (s *Server) workCredit(ctx context.Context, t *tallies, n int) (map[string]
 		inEffect = func(rule string) bool { return names[rule] }
 	}
 	rep := verdict.Report{Rules: rs, Incidents: results, SomeRules: t.o.SomeRules}
-	rep.Credit(inEffect)
+	rep.Credit(inEffect, t.o.SeverityOrder)
 	out := make(map[string]verdict.RuleResult, len(rs))
 	for _, r := range rs {
 		out[r.Rule] = r

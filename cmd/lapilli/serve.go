@@ -354,6 +354,9 @@ each history API (lapilli_serve_history_*). Off by default:
                       kept in the ledger follows the flag from its next run,
                       and rules copied in are still told apart by severity
                       itself
+  --severity-order LIST
+                      as for lapilli verdict: which rules are called spare,
+                      on the pages, the API and the metrics
   --critical-severities LIST
                       the severities the summary, and a critical.* goal that
                       names none, count as critical, comma-separated, such as

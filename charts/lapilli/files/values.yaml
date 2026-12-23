@@ -251,6 +251,11 @@ noisyPrecision: null
 # value, such as [severity, priority]: --severity-labels, in both modes;
 # severity is read last when the list doesn't have it, and alone when empty.
 severityLabels: []
+# The severities from the loudest, such as [P1, P2, P3], in place of
+# critical, warning, info, for which rules are called spare:
+# --severity-order, in both modes. One the list doesn't name compares only
+# with its own.
+severityOrder: []
 # What people did when a rule fired (docs/responses.md), in both modes, each
 # passed only when set. rollouts: true passes --rollouts, which reads from the
 # history (prometheus.url or prometheus.googleProject), from kube-state-metrics, the

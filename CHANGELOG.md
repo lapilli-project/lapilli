@@ -4,6 +4,11 @@
 
 ### Added
 
+- `--severity-order LIST` (`verdict`, `serve`, `preflight`; the chart's
+  `severityOrder`): the severities from the loudest, such as `P1,P2,P3`, in
+  place of `critical`, `warning`, `info`, so a P2 rule that a P1 rule always
+  beats is called spare. The report's `settings` has `severity_order` when
+  it is given.
 - `lapilli serve` reads Datadog's metric monitors with `--alarms
   SOURCE=https://api.SITE`, `--datadog URL` of the same site and its key
   files, every `--alarms-every`, and replays them in its runs, with no

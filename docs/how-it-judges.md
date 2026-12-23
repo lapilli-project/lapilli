@@ -421,7 +421,10 @@ those no other rule caught; a noisy rule's catch doesn't count beside one by a
 rule that isn't noisy. A rule that caught two incidents or more is called
 spare when, for each, a rule that isn't noisy and can still fire caught it as
 soon or sooner, at the same severity or above (`critical`, `warning`, `info`;
-other severities only cover their own). Of rules that caught it at the same
+other severities only cover their own). Teams with other names give theirs
+from the loudest, such as `--severity-order P1,P2,P3` (the chart's
+`severityOrder`): that list is then the order, letter case aside, and one it
+doesn't name, `critical` too, only covers its own. Of rules that caught it at the same
 moment, the first by name stays, so every spare rule could go at once and each
 incident would still be caught as soon. This is a question to ask, not a verdict:
 it says only what happened in the period, and only among the rules that could be

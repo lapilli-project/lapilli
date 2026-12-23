@@ -571,6 +571,12 @@ Judging:
                       --check-content; with --redact, the values of the
                       labels named stay, as severity's do. Rules copied in are
                       still told apart by severity itself
+  --severity-order LIST
+                      the severities from the loudest, comma-separated, such
+                      as P1,P2,P3, in place of critical, warning, info: a
+                      rule is spare only for rules of its severity or louder.
+                      One LIST doesn't name compares only with its own.
+                      Letter case is ignored
   --noisy-firings N, --noisy-precision P
                       a rule that fired N times or more (default 10) with
                       under P of its firings catching anything (default 20%)
@@ -1202,6 +1208,9 @@ each history API (lapilli_serve_history_*). Off by default:
                       kept in the ledger follows the flag from its next run,
                       and rules copied in are still told apart by severity
                       itself
+  --severity-order LIST
+                      as for lapilli verdict: which rules are called spare,
+                      on the pages, the API and the metrics
   --critical-severities LIST
                       the severities the summary, and a critical.* goal that
                       names none, count as critical, comma-separated, such as
