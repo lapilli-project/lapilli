@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The tests in two parts, as CI runs them on macOS (.github/workflows/ci.yml,
-# test-macos): serve's package, which takes the most, and every other
-# package. What isn't serve's is the rest's, so a new package is in a part
-# without being named here.
+# The tests in two parts, as CI runs them on macOS and on the latest Go
+# (.github/workflows/ci.yml, test-macos and latest-go): serve's package,
+# which takes the most, and every other package. What isn't serve's is the
+# rest's, so a new package is in a part without being named here.
 #
-#   test/macos.sh serve|"the rest" [go test flags]
+#   test/parts.sh serve|"the rest" [go test flags]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,7 +28,7 @@ case $part in
     exec go test "$@" $rest
     ;;
   *)
-    echo 'usage: test/macos.sh serve|"the rest" [go test flags]' >&2
+    echo 'usage: test/parts.sh serve|"the rest" [go test flags]' >&2
     exit 2
     ;;
 esac

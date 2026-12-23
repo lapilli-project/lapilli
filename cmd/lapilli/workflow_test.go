@@ -97,20 +97,22 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		t.Errorf("concurrency group %q: a pull request's by its number, any other run's its own", g)
 	}
 
-	for id, name := range map[string]string{"test": "test on ubuntu-latest", "latest-go": "test on the latest Go", "vulnerabilities": "govulncheck"} {
+	for id, name := range map[string]string{"test": "test on ubuntu-latest", "vulnerabilities": "govulncheck"} {
 		j, ok := w.Jobs[id]
 		if !ok || j.Name != name || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("required check %s: named %q, if %q, needs %v; want %q, run on every pull request", id, j.Name, j.If, j.Needs.Value, name)
 		}
 	}
-	// macOS's, in parts, and the required check of them all, which runs
+	// Those in parts, and the required check of all a job's parts, which runs
 	// whatever became of them, as a job skipped passes.
-	if j := w.Jobs["test-macos"]; !reflect.DeepEqual(j.Strategy.Matrix.Part, []string{"serve", "the rest"}) || j.If != "" || j.Needs.Kind != 0 {
-		t.Errorf("test-macos: parts %v, if %q, needs %v", j.Strategy.Matrix.Part, j.If, j.Needs.Value)
-	}
-	if j := w.Jobs["test-macos-all"]; j.Name != "test on macos-latest" || j.If != "${{ always() }}" || j.Needs.Value != "test-macos" ||
-		len(j.Steps) != 1 || j.Steps[0].Run != `test "$RESULT" = success` || j.Steps[0].Env["RESULT"] != "${{ needs.test-macos.result }}" {
-		t.Errorf("the required check of macOS's parts: %+v", j)
+	for id, name := range map[string]string{"test-macos": "test on macos-latest", "latest-go": "test on the latest Go"} {
+		if j := w.Jobs[id]; !reflect.DeepEqual(j.Strategy.Matrix.Part, []string{"serve", "the rest"}) || j.If != "" || j.Needs.Kind != 0 {
+			t.Errorf("%s: parts %v, if %q, needs %v", id, j.Strategy.Matrix.Part, j.If, j.Needs.Value)
+		}
+		if j := w.Jobs[id+"-all"]; j.Name != name || j.If != "${{ always() }}" || j.Needs.Value != id ||
+			len(j.Steps) != 1 || j.Steps[0].Run != `test "$RESULT" = success` || j.Steps[0].Env["RESULT"] != "${{ needs."+id+".result }}" {
+			t.Errorf("the required check of %s's parts: %+v", id, j)
+		}
 	}
 
 	_, all := reached(t)
@@ -122,7 +124,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		}
 		switch {
 		case j.If == "":
-		case id == "test-macos-all": // checked above
+		case id == "test-macos-all", id == "latest-go-all": // checked above
 		case id == "fuzz" && j.If == "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'":
 		// A pull request's short fuzzing of what it changes: fuzz, on the
 		// schedule and when asked, runs every fuzz test longer.
@@ -198,7 +200,7 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"internal/serve/templates/layout.html"}, proposals},
 		{[]string{"internal/serve/templates/flow.html"}, proposals},
 		{[]string{"internal/serve/static/lapilli.css", "internal/serve/board.go"}, lapilli},
-		{[]string{"test/macos.sh"}, nil},
+		{[]string{"test/parts.sh"}, nil},
 		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go"}, checks},
 		{[]string{"cmd/lapilli/verdict.go", "cmd/lapilli/check.go", "internal/verdict/check.go"}, checksDiff},
 		{[]string{"internal/firing/firing.go"}, fires},
