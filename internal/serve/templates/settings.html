@@ -124,7 +124,7 @@ line on what it does, and what serve was started with. */}}
 {{if eq .HistoryOff "too many"}}<br><strong class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Grafana's alert state history held more changes of state over %s than are read at once: its rules weren't checked that day." (day $loc .EmptyDay)}}</strong>{{end}}
 {{with .Elsewhere}}<br>{{t "Really fired over the last week, with no rule given by that name: %s." (join . ", ")}}{{end}}</p>{{end}}
 {{with .OnCall}}<h2 id="oncall-h">{{t "On-call schedules"}}</h2>
-<div class="scroll" tabindex="0" role="region" aria-labelledby="oncall-h"><table><thead><tr><th scope="col">{{t "Schedule"}}</th><th scope="col">{{t "Read"}}</th><th scope="col">{{t "Turns kept"}}</th><th scope="col">{{t "From and to"}}</th></tr></thead>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="oncall-h"><table><thead><tr><th scope="col">{{t "Schedule"}}</th><th scope="col">{{t "Read"}}</th><th scope="col" class="n">{{t "Turns kept"}}</th><th scope="col">{{t "From and to"}}</th></tr></thead>
 <tbody>{{range .}}<tr><td>{{.Name}}</td><td class="t">{{if .OK.IsZero}}{{t "not yet"}}{{else}}{{at $loc .OK}}{{end}}</td><td class="n">{{.Turns}}</td><td class="t">{{if .Turns}}{{at $loc .From}} → {{at $loc .To}}{{end}}</td></tr>
 {{with .Err}}<tr><td colspan="4"><strong class="status-bad"><span aria-hidden="true">✕</span> {{t "The last read failed, and the turns kept stay: %s" (flagsAsCode .)}}</strong></td></tr>{{end}}
 {{with .Unknown}}<tr><td colspan="4">{{tbdi "Its turns name people --on-call doesn't, whose turns go by the team's hours: %s." (join . ", ")}}</td></tr>{{end}}

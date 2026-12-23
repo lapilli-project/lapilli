@@ -10,7 +10,7 @@
 // way (target-24, WCAG 2.5.8); and that at 320 by 844 the bar's team and
 // period share one row, the period shown, and "All teams" not cut
 // (bar-row-320); and that a heat map's row under the pointer keeps every
-// week's shade (heat-hover); and that a list that opens is over the page and
+// week's shade (heat-hover), and any other table's row its bar (row-bar); and that a list that opens is over the page and
 // inside the window (layers). Run by axe.sh.
 //
 // BASE is where the pages are served. Prints the violations by rule, and
@@ -364,6 +364,17 @@ async function heatHover(lang) {
         if (lost.length) {
           found.push({ rule: 'diff-hover', impact: 'moderate', path, lang, scheme: `${width}px ${scheme}`, nodes: lost.length,
             targets: lost.slice(0, 3), help: 'A split diff\'s removed and added cells under the pointer keep their colours' });
+        }
+      }
+      // A row under the pointer has its bar, whatever ground it is given
+      // (docs/design/pointer.md); a phone has no pointer.
+      const barred = page.locator('.scroll:not(.panel) > table:not(.heat, .timeline, .look-table, .diff-split) > tbody > tr:has(> :first-child:not([colspan])):visible').first();
+      if (!mobile && await barred.count()) {
+        await barred.hover();
+        const image = await barred.evaluate((tr) => getComputedStyle(tr.firstElementChild).backgroundImage);
+        if (image === 'none') {
+          found.push({ rule: 'row-bar', impact: 'moderate', path, lang, scheme: `${width}px ${scheme}`, nodes: 1,
+            targets: [await barred.evaluate((tr) => tr.textContent.trim().slice(0, 40))], help: 'A table\'s row under the pointer has no bar at its start' });
         }
       }
       const rows = await page.locator('table.heat tbody tr').count();
