@@ -1787,7 +1787,7 @@ tied by `alarm_id`), which is then its record. One that is replayed is judged
 by its replay.
 
 The runs ask Datadog, for each replayed monitor, its query over the hours
-replayed and two hourly counts of how often its groups report: three requests
+replayed and two counts of how often its groups report: three requests
 a run, so about 72 a day at `--every 1h`, and each metric's type once a day; one
 with `.as_count()` or `.as_rate()` needs no counts, a third of that.
 Monitors of one query share them. The list is read 100 monitors at a

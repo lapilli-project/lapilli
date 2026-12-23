@@ -493,7 +493,7 @@ instead of one.
 | 1,000 | 7 | 10,000 | 16.7 h | 6.3 h |
 
 `lapilli serve`'s hourly runs ask, of each replayed monitor, its query over
-the hours replayed and two hourly counts (none of these with `.as_count()` or
+the hours replayed and two counts of points (none of these with `.as_count()` or
 `.as_rate()`): 72 requests a day, and each
 metric's type once a day. The list is a page of 100 monitors every
 `--alarms-every` (144 a day at 10 minutes). Monitors of one query share.
@@ -1103,18 +1103,27 @@ What the replay does with it:
   `default_zero`, for that range and the later ones: refused when the interval
   itself is coarser, as before, and read when the metric is only slow.
 - How often the groups report, each and together, is asked first, two
-  requests for the whole period: in how many of an hour's 10 second
-  intervals there was a point.
+  requests for up to a month: in how many of 5 minutes' 10 second intervals
+  there was a point (of an hour's, for a window of a day or more).
 - Where the groups together have a point every 10 seconds, an interval holds
   what an evaluation reads, but for a group that reports less often than once
   a minute, whose next point isn't known yet. Where they don't, it doesn't
   for a group with a point in half of the 10 second intervals or fewer, nor,
-  for a `sum`, for one with any missing. Those groups are asked again at 10
-  seconds, with what is filled in and without: two requests a day, more
-  where the answer would hold more than half of `--max-samples`. Each
+  for a `sum`, for one with any missing. While that is so of a group, and
+  where it paused (5 minutes with half the points of those beside, or none),
+  it is read at 10 seconds, from 10 minutes before to 10 after, with what is
+  filled in and without: two requests a day from the first such stretch of any
+  group to the last, more where the answer would hold more than half of
+  `--max-samples`. Each
   evaluation then reads what was known a minute after it. A window of days
   over many such groups holds more points than it did, and meets
   `--max-samples` sooner.
+- Each 5 minutes is judged by itself and those beside it, so a firing comes out
+  the same whatever period is replayed. Judged by how many slow hours a whole
+  period had, as at first, a group back after a 12 minute pause recovered at
+  14:14 in a replay of two hours and at 14:10 in one of a day; the account said
+  14:13. A pause of a minute or two may go unseen, and where groups are read at
+  both, an `avg` weighs a minute as the six intervals it is of.
 - For a window of a day or more, read every 10 minutes, only a group with no
   point in a quarter of those is asked again, but for a `sum`: the window's
   edges are little of it.
@@ -1162,7 +1171,7 @@ and 3 were the replay's alone. Of 63 of
 the first experiment, most over five minutes, 62 were.
 
 What the replay takes from it: a query's `.as_count()` or `.as_rate()` is asked
-with `.fill(null)`, with no hourly counts before it; the firings of groups
+with `.fill(null)`, with no counts of points before it; the firings of groups
 alike under `notify_by` are one's; and near misses and room take, of such
 groups, the value nearest to firing at each evaluation. An `avg` of
 `.as_rate()` is asked at 10 seconds, whatever its window and `--datadog-step`,
