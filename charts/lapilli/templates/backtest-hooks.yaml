@@ -125,6 +125,10 @@ spec:
             - {{ printf "--chat-rate=%d" (int $h.chat.rate) | quote }}
             {{- end }}
             {{- end }}
+          {{- with include "lapilli.proxyEnv" (dict "root" .) }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
           ports:
             - name: hooks
               containerPort: {{ int $h.port }}

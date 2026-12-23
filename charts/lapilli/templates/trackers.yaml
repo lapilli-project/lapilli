@@ -83,6 +83,9 @@ spec:
                   value: {{ $t.comments | toString | quote }}
                 - name: TMPDIR
                   value: /tmp
+                {{- with include "lapilli.proxyEnv" (dict "root" $ "env" $t.env) }}
+                {{- . | nindent 16 }}
+                {{- end }}
                 {{- range $k, $v := $t.env }}
                 - name: {{ $k }}
                   value: {{ $v | toString | quote }}

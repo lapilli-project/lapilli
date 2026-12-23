@@ -114,6 +114,10 @@
   lists it as ended. Schema 037: a release before this one can't open the
   ledger after, so keep a copy first
   ([docs/design/serviceaccounts.md](docs/design/serviceaccounts.md)).
+- For clusters with their own rules, the chart takes `imagePullSecrets`,
+  `priorityClassName`, `proxy` (`http`, `https`, `no`), `extraEnv`,
+  `podSecurityContext` (`runAsUser: null` for a UID the cluster assigns) and
+  serve's `topologySpreadConstraints`.
 
 ### Changed
 
