@@ -97,7 +97,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		t.Errorf("concurrency group %q: a pull request's by its number, any other run's its own", g)
 	}
 
-	for id, name := range map[string]string{"test": "test on ubuntu-latest", "vulnerabilities": "govulncheck"} {
+	for id, name := range map[string]string{"vulnerabilities": "govulncheck"} {
 		j, ok := w.Jobs[id]
 		if !ok || j.Name != name || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("required check %s: named %q, if %q, needs %v; want %q, run on every pull request", id, j.Name, j.If, j.Needs.Value, name)
@@ -105,7 +105,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 	}
 	// Those in parts, and the required check of all a job's parts, which runs
 	// whatever became of them, as a job skipped passes.
-	for id, name := range map[string]string{"test-macos": "test on macos-latest", "latest-go": "test on the latest Go"} {
+	for id, name := range map[string]string{"test": "test on ubuntu-latest", "test-macos": "test on macos-latest", "latest-go": "test on the latest Go"} {
 		if j := w.Jobs[id]; !reflect.DeepEqual(j.Strategy.Matrix.Part, []string{"serve", "the rest"}) || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("%s: parts %v, if %q, needs %v", id, j.Strategy.Matrix.Part, j.If, j.Needs.Value)
 		}
@@ -124,7 +124,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		}
 		switch {
 		case j.If == "":
-		case id == "test-macos-all", id == "latest-go-all": // checked above
+		case id == "test-all", id == "test-macos-all", id == "latest-go-all": // checked above
 		case id == "fuzz" && j.If == "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'":
 		// A pull request's short fuzzing of what it changes: fuzz, on the
 		// schedule and when asked, runs every fuzz test longer.
