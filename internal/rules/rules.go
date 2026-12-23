@@ -29,6 +29,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/jsontext"
 	"lapilli.dev/internal/nrql"
 	"lapilli.dev/internal/sse"
 )
@@ -951,6 +952,7 @@ func parse(b []byte, rec *[]Recording) ([]Rule, error) {
 // files a ConfigMap or an Amazon namespace holds, as of one input
 // (OneInput), its size counted once (counted).
 func parseContext(ctx context.Context, b []byte, rec *[]Recording) ([]Rule, error) {
+	b = jsontext.ForYAML(b)
 	if err := Nodes(b); err != nil {
 		return nil, unread{err, textShaped(b)}
 	}
@@ -1023,6 +1025,7 @@ func unreadAs(err error, n *yaml.Node, b []byte) error {
 // is unread, in the shape of rules or not (unreadAs), so that where a
 // stream is picked, one in the shape of rules is said, not passed over.
 func decodeRules(ctx context.Context, data []byte) ([]any, error) {
+	data = jsontext.ForYAML(data)
 	if err := Nodes(data); err != nil {
 		return nil, unread{err, textShaped(data)}
 	}

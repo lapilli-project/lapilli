@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/jsontext"
 	"lapilli.dev/internal/routing"
 )
 
@@ -31,6 +32,7 @@ import (
 // matcher or a regular expression that doesn't parse, a time interval that is
 // wrong, a route naming a receiver that isn't there) is an error.
 func ReadAlertmanagerRouting(config []byte) (*routing.Config, error) {
+	config = jsontext.ForYAML(config)
 	m, err := yamlMap(config)
 	if err != nil {
 		return nil, fmt.Errorf("Alertmanager's configuration: %w", err)
