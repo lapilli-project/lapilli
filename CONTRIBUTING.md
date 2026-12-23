@@ -108,7 +108,7 @@ firing fails on any machine.
   three reviews of 0.20.0's new ports, all of what they did, missed that
   one read a body before its token (GHSA-ggwv-m6g7-jchx).
 - **CI runs:**
-  - the tests on Linux, macOS and the latest Go (these two in two parts each,
+  - the tests on Linux, macOS and the latest Go (in two parts each,
     `test/parts.sh`), govulncheck, and
     staticcheck (with the checks `staticcheck.conf` names): the checks a
     pull request must pass to merge

@@ -38,6 +38,7 @@ type ciWorkflow struct {
 }
 
 type ciStep struct {
+	If  string            `yaml:"if"`
 	Run string            `yaml:"run"`
 	Env map[string]string `yaml:"env"`
 }
@@ -97,7 +98,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		t.Errorf("concurrency group %q: a pull request's by its number, any other run's its own", g)
 	}
 
-	for id, name := range map[string]string{"test": "test on ubuntu-latest", "vulnerabilities": "govulncheck"} {
+	for id, name := range map[string]string{"vulnerabilities": "govulncheck", "staticcheck": "staticcheck"} {
 		j, ok := w.Jobs[id]
 		if !ok || j.Name != name || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("required check %s: named %q, if %q, needs %v; want %q, run on every pull request", id, j.Name, j.If, j.Needs.Value, name)
@@ -105,13 +106,38 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 	}
 	// Those in parts, and the required check of all a job's parts, which runs
 	// whatever became of them, as a job skipped passes.
-	for id, name := range map[string]string{"test-macos": "test on macos-latest", "latest-go": "test on the latest Go"} {
+	for id, name := range map[string]string{"test": "test on ubuntu-latest", "test-macos": "test on macos-latest", "latest-go": "test on the latest Go"} {
 		if j := w.Jobs[id]; !reflect.DeepEqual(j.Strategy.Matrix.Part, []string{"serve", "the rest"}) || j.If != "" || j.Needs.Kind != 0 {
 			t.Errorf("%s: parts %v, if %q, needs %v", id, j.Strategy.Matrix.Part, j.If, j.Needs.Value)
 		}
 		if j := w.Jobs[id+"-all"]; j.Name != name || j.If != "${{ always() }}" || j.Needs.Value != id ||
 			len(j.Steps) != 1 || j.Steps[0].Run != `test "$RESULT" = success` || j.Steps[0].Env["RESULT"] != "${{ needs."+id+".result }}" {
 			t.Errorf("the required check of %s's parts: %+v", id, j)
+		}
+		// A step whose condition names no part is skipped in both, and passes.
+		once := []string{"go vet ./..."}
+		if id == "test" {
+			once = append(once, "go mod tidy -diff", `test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }`)
+		}
+		tests := 0
+		for _, s := range w.Jobs[id].Steps {
+			switch {
+			case strings.HasPrefix(s.Run, `test/parts.sh "$PART" `):
+				tests++
+				if s.If != "" || s.Env["PART"] != "${{ matrix.part }}" {
+					t.Errorf("%s's tests run if %q, of the part %q", id, s.If, s.Env["PART"])
+				}
+			case slices.Contains(once, s.Run):
+				once = slices.DeleteFunc(once, func(run string) bool { return run == s.Run })
+				if s.If != "matrix.part == 'the rest'" {
+					t.Errorf("%s runs %q if %q", id, s.Run, s.If)
+				}
+			case s.If != "":
+				t.Errorf("%s runs a step only if %q", id, s.If)
+			}
+		}
+		if tests != 1 || len(once) > 0 {
+			t.Errorf("%s runs its tests in %d steps, and never runs %q", id, tests, once)
 		}
 	}
 
@@ -124,7 +150,7 @@ func TestWorkflowMainRunsEverything(t *testing.T) {
 		}
 		switch {
 		case j.If == "":
-		case id == "test-macos-all", id == "latest-go-all": // checked above
+		case id == "test-all", id == "test-macos-all", id == "latest-go-all": // checked above
 		case id == "fuzz" && j.If == "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'":
 		// A pull request's short fuzzing of what it changes: fuzz, on the
 		// schedule and when asked, runs every fuzz test longer.
