@@ -20,6 +20,13 @@
   `datadog.tokenSecret` and `datadog.maxRate`. No change to a monitor is
   proposed, and nothing is written to Datadog
   ([docs/design/datadog.md](docs/design/datadog.md), step 2, in part).
+- Datadog monitors on counts are replayed: `.as_count()`, `.as_rate()` and count
+  metrics asked with neither, each filled in, or not, as a real account
+  evaluated them. So are monitors with `notify_by`, whose firings are of the
+  groups alike in its keys, and `on_missing_data` is read: with `resolve` a
+  firing ends when its data stops, and with `default` a count's empty window
+  is 0
+  ([docs/design/datadog.md](docs/design/datadog.md#counts-and-rates)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

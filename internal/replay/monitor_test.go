@@ -311,7 +311,6 @@ func TestMonitorRefusedAtReplay(t *testing.T) {
 	r := monitor(t, "max(last_5m):avg:a.b{*} > 10", map[string]any{"thresholds": th(10)})
 	from, to := ddT0, ddT0.Add(time.Hour)
 	for why, d := range map[string]*ddPoints{
-		"is a count":    {kind: "count"},
 		"--max-samples": {max: 3, groups: map[string]map[time.Time]float64{"": byMinute(ddT0, slices.Repeat([]float64{11}, 30)...)}},
 	} {
 		known, fs := Run(context.Background(), WithDatadog(noHistory{}, d), []Version{{Rules: []rules.Rule{r}}}, from, to, time.Minute, 1)

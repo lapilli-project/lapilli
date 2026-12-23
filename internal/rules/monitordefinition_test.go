@@ -16,7 +16,7 @@ func TestMonitorDefinition(t *testing.T) {
 		"creator":{"email":"maker@example.com","name":"A Maker"},"modified":"2026-01-02","created":"2026-01-01","overall_state":"Alert",
 		"matching_downtimes":[{"id":1}],"restricted_roles":["r"],"org_id":7,"deleted":null,
 		"options":{"thresholds":{"critical":5,"warning":4,"critical_recovery":3,"warning_recovery":2,"ok":1},
-			"silenced":{"*":null},"notify_no_data":true,"no_data_timeframe":20,"require_full_window":true,"evaluation_delay":60,
+			"silenced":{"*":null},"notify_no_data":true,"no_data_timeframe":20,"on_missing_data":"default","require_full_window":true,"evaluation_delay":60,
 			"new_host_delay":120,"timeout_h":2,"notify_by":["host"],"renotify_interval":30,"include_tags":true,
 			"scheduling_options":{"evaluation_window":{},"other":1}}}`
 	var doc map[string]any

@@ -243,7 +243,7 @@ func terraformRules(ctx context.Context, doc map[string]any, rec *[]Recording) (
 // replayKeys are the datadog_monitor attributes a replay reads, which a
 // plan that doesn't know one refuses.
 var replayKeys = []string{"type", "query", "draft_status", "monitor_thresholds", "evaluation_delay", "new_group_delay", "new_host_delay",
-	"no_data_timeframe", "notify_no_data", "require_full_window", "timeout_h", "notify_by", "scheduling_options", "variables"}
+	"no_data_timeframe", "notify_no_data", "on_missing_data", "require_full_window", "timeout_h", "notify_by", "scheduling_options", "variables"}
 
 // unknownValues are, of each datadog_monitor a plan changes, by address,
 // the attributes a replay reads that are unknown until it is applied. Each
@@ -293,7 +293,7 @@ func anyTrue(v any, depth int) bool {
 // the API would answer for them.
 func terraformMonitor(addr string, v map[string]any, unknown []string) Rule {
 	options := map[string]any{"thresholds": first(v["monitor_thresholds"]), "scheduling_options": first(v["scheduling_options"])}
-	for _, k := range []string{"evaluation_delay", "new_host_delay", "no_data_timeframe", "notify_no_data", "require_full_window",
+	for _, k := range []string{"evaluation_delay", "new_host_delay", "no_data_timeframe", "notify_no_data", "on_missing_data", "require_full_window",
 		"timeout_h", "notify_by", "variables"} {
 		options[k] = v[k]
 	}

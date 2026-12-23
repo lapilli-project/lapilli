@@ -171,14 +171,11 @@ Refused in step 1, each with its reason as the rule's `Unsupported`:
 | `change(...)`, `pct_change(...)` | a second window shifted by a timeshift, and `pct_change` is per bucket on the classic path and per window on the `as_count` path ("as_count() in Monitor Evaluations"); later |
 | arithmetic between metrics (`a / b`), or with a number | on the classic path arithmetic is per bucket, and a bucket where either side is missing is NaN, which "skips" the evaluation ("Monitor Arithmetic and Sparse Metrics"); the bucket isn't documented for monitors (below); later |
 | `.rollup(...)`, `moving_rollup(...)` | in monitors a rollup's intervals are aligned to UNIX time, not to the window, so a monitor may evaluate an incomplete interval ("Rollup"); which ones depends on the evaluation's second, which isn't documented; later |
-| `.as_count()`, `.as_rate()` | the `as_count` evaluation path aggregates before arithmetic, and only `sum` makes sense with it; with count metrics, below; later |
 | `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, `fill`, `default_zero`, ...) | each changes the series or no data in its own way; `default_zero()` locks the no-data behaviour ("Configure Monitors"); later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
 | a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
 | `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
 | `variables` (formula queries), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
-| `notify_by` other than the query's own `by` keys | which group a notification's event names then isn't documented, so the replay couldn't be tied to the history. On an account `notify_by: ["*"]` gave one event, of group `*`, while any group fired; later |
-| a metric whose type is `count` (step 1 asks `GET /api/v1/metrics/{metric_name}`) | an empty evaluation of a "Count query" is zero, of any other the last status ("Configure Monitors"). Whether a count metric queried without `as_count()` is a "Count query" isn't documented, and it decides when an alert ends: on an account the two ended at different times; later |
 
 ## How Datadog evaluates a metric monitor, and what step 1 does
 
@@ -350,17 +347,25 @@ timeframe defaults to twice the window ("Create a monitor"). The no-data
 choices are "Evaluate as zero / Show last known status", "Show NO DATA",
 "Show NO DATA and notify" and "Show OK". "Count queries default to
 Evaluate as zero, other query types default to Show last known status"
-("Configure Monitors", "No data"). `on_missing_data` applies to a metric
-monitor only with `scheduling_options.custom_schedule`, which step 1
-refuses.
+("Configure Monitors", "No data"). `on_missing_data` is said there to
+apply to a metric monitor only with `scheduling_options.custom_schedule`,
+which step 1 refuses, but it did on an account without one ("Counts and
+rates").
 
-Step 1 replays the default of a non-count query: an empty evaluation
-keeps the group's last state. With `notify_no_data`, a group with no
-points for `no_data_timeframe` goes to No Data. Count metrics are refused
-(above). No Data doesn't end a firing: `datadog.jq` passes over its events, so the history reads a run from Alert
-through No Data to OK as one firing. The replay ends it the same way, at
-OK. *Exact*, as far as the events go: whether a No Data event closes
-anything in Datadog's own history isn't documented **(account)**.
+An evaluation with no point is replayed by the monitor's `on_missing_data`:
+
+| `on_missing_data` | a group's state |
+|---|---|
+| none given, or `default` for any query but a count's | kept |
+| `default` for `.as_count()`, `.as_rate()` or a metric whose type is `count` | that of a value of 0 |
+| `resolve` | OK, which ends a firing |
+| `show_no_data`, `show_and_notify_no_data` | No Data |
+
+With `notify_no_data`, a group with no points for `no_data_timeframe` goes to
+No Data. No Data doesn't end a firing: `datadog.jq` passes over its events, so
+the history reads a run from Alert through No Data to OK as one firing, and so
+does the replay. An account sent "No Data" as an `error` event, and another
+`error` for a group in Alert again when its data came back.
 
 A group that went to No Data from Alert keeps no memory of it: at its next
 points, a value between the critical threshold and the critical recovery
@@ -488,7 +493,8 @@ instead of one.
 | 1,000 | 7 | 10,000 | 16.7 h | 6.3 h |
 
 `lapilli serve`'s hourly runs ask, of each replayed monitor, its query over
-the hours replayed and two hourly counts: 72 requests a day, and each
+the hours replayed and two hourly counts (none of these with `.as_count()` or
+`.as_rate()`): 72 requests a day, and each
 metric's type once a day. The list is a page of 100 monitors every
 `--alarms-every` (144 a day at 10 minutes). Monitors of one query share.
 
@@ -873,8 +879,6 @@ Where the code differs from "Step 2" below, or adds to it:
   client lives as long as it does.
 - Sweeps of the threshold, near misses and the room of a catch are there.
   Every change to a monitor is refused, and no page offers one.
-- A count metric is found only as it is asked, so such a monitor counts as
-  replayed where ties are made, and its copied history is not tied to it.
 - `--yield-on-429` applies to Datadog's requests, but `/metrics`'
   `lapilli_serve_history_*` don't list them.
 
@@ -953,8 +957,9 @@ labels come to the firing's.
 
 ### Step 3: more of the query
 
-`.rollup()` (asking the same rollup), arithmetic and formulas (v2's
-`formulas`), `as_count()` and count metrics, `change` and `pct_change`,
+`.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
+and rates", below). Left: `.rollup()` (asking the same rollup), arithmetic and
+formulas (v2's `formulas`), `change` and `pct_change`,
 `fill` and `default_zero`, `top`, and percentiles on distributions. Each
 comes with what `--check-replay` on a real account showed. Then
 composites of replayed monitors.
@@ -1113,6 +1118,58 @@ What the replay does with it:
 - For a window of a day or more, read every 10 minutes, only a group with no
   point in a quarter of those is asked again, but for a `sum`: the window's
   edges are little of it.
+
+### Counts and rates
+
+On 2026-12-23 the account was given counts and a rate, steady, in bursts, as
+single events and stopping, with 21 monitors, among them five of groups by
+two keys under `notify_by` (`TestMonitorNotifyByAsRecorded`).
+
+- **`.as_count()` and `.as_rate()` have nothing filled in**: a group has its own
+  points alone, and what is added up is those in the window. So neither has
+  to be asked how often a group reports. The API takes `.as_count()` with `sum`
+  alone.
+- **A count asked with neither is filled in as a gauge is**, for 300 seconds.
+  Two monitors of one count, with and without `.as_count()`, recovered five
+  minutes apart.
+- **A window with no point keeps the last state, for counts too**, unless
+  `on_missing_data` says otherwise. The documentation has a count's come to
+  zero: a monitor made through the API without the option doesn't.
+- **`on_missing_data` works without a custom schedule**, on 25 more monitors
+  whose groups stopped for four minutes: `resolve` ended a firing at the first
+  evaluation with no point, `default` had a count's window be 0 (which starts a
+  firing of `<` and ends one of `>`) and left a gauge as it was, and with the
+  two of No Data it went on until data came back. Not asked: a metric whose type
+  is `rate` with neither `.as_count()` nor `.as_rate()`, replayed as a gauge.
+- **A full window** (`require_full_window`) is one of counts however few they
+  are: one event in five minutes was enough. One of `.as_rate()` isn't: with one
+  point left of two its firing went on, by the rule a gauge's follows.
+- `.as_count()` of a gauge adds up its points, and of a rate its values times
+  its interval.
+- **`notify_by`**: groups alike in its keys fire as one, from the first to fire
+  to the last to recover, and an event names those keys' tags alone, or with
+  `["*"]` none. The API refuses a list of all the query's keys.
+
+Each monitor is evaluated at a second of the minute of its own, which nothing
+says beforehand; its events do. With the data moved so that a replay's
+evaluations fall on it, every firing of the 34 monitors compared is the
+account's to the minute (`TestMonitorCountsAsRecorded`,
+`TestMonitorMissingAsRecorded`). `lapilli verdict` evaluates on whole minutes,
+and so did worse where data starts or stops on one, as the experiment's did: a
+window that holds a part of the last minute, and is below a threshold for it,
+isn't seen. Of 41 firings of counts below 5 over one minute, 17 were,
+and 3 were the replay's alone. Of 63 of
+the first experiment, most over five minutes, 62 were.
+
+What the replay takes from it: a query's `.as_count()` or `.as_rate()` is asked
+with `.fill(null)`, with no hourly counts before it; the firings of groups
+alike under `notify_by` are one's; and near misses and room take, of such
+groups, the value nearest to firing at each evaluation. An `avg` of
+`.as_rate()` is asked at 10 seconds, whatever its window and `--datadog-step`,
+as minutes with fewer points would weigh as much as others: more points against
+`--max-samples`. A firing the runs before
+found on is gone on with by whichever of its groups hasn't recovered: one
+silent for longer than a run reads isn't known.
 
 ## Sources
 
