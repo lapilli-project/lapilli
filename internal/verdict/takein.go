@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"lapilli.dev/internal/jsontext"
 )
 
 // TakeIn is an expectations file with a draft taken in (docs/design/
@@ -35,7 +37,7 @@ func TakeIn(file []byte, draft []Expectation) ([]byte, error) {
 		return nil, fmt.Errorf("the expectations file can't be read: %w", err)
 	}
 	var doc yaml.Node
-	dec := yaml.NewDecoder(bytes.NewReader(file))
+	dec := yaml.NewDecoder(bytes.NewReader(jsontext.ForYAML(file)))
 	if err := dec.Decode(&doc); err != nil {
 		return nil, err
 	}

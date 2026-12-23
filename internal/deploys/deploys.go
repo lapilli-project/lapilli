@@ -20,6 +20,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/jsontext"
 )
 
 // What was deployed, and when (docs/design/noc.md): --deploys names a file
@@ -74,6 +75,7 @@ func Read(path string) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
+	b = jsontext.ForYAML(b)
 	var raw struct {
 		Deploys yaml.Node `yaml:"deploys"`
 	}

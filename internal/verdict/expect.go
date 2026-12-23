@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/jsontext"
 	"lapilli.dev/internal/rules"
 )
 
@@ -136,6 +137,7 @@ func ReadExpectations(r io.Reader) (*Expectations, error) {
 	if len(b) > MaxExpectations {
 		return nil, fmt.Errorf("more than %d bytes", MaxExpectations)
 	}
+	b = jsontext.ForYAML(b)
 	// Read first as the rules are, in time linear in it, its values and
 	// what its aliases expand to bounded: a file from a pull request,
 	// which lapilli serve's backtests read too.

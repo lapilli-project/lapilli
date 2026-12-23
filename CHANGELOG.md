@@ -160,6 +160,10 @@
 
 ### Fixed
 
+- JSON files of rules, incidents, deploys and expectations that write an
+  emoji as two escapes (`\ud83d\udea8`), as Datadog's API and Python's `json`
+  do, are read. They were refused with "invalid Unicode character escape
+  code".
 - `--proxy-jwt aws-alb` takes a load balancer of the European Sovereign
   Cloud (`arn:aws-eusc:`), whose ARN was refused, and one of China
   (Beijing), whose keys were asked of a host that doesn't exist, so that no

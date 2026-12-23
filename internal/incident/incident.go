@@ -18,6 +18,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/jsontext"
 	"lapilli.dev/internal/prom"
 )
 
@@ -310,6 +311,7 @@ func Load(path string) ([]Incident, error) {
 		// /dev/zero, or a file made to take a reader's memory.
 		return nil, fmt.Errorf("%s: more than %d MiB: a file of incidents is less", path, MaxFile>>20)
 	}
+	b = jsontext.ForYAML(b)
 	var raw struct {
 		Incidents yaml.Node `yaml:"incidents"`
 	}

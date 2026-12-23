@@ -12,6 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"lapilli.dev/internal/jsontext"
 	"lapilli.dev/internal/rules"
 )
 
@@ -52,6 +53,7 @@ const (
 // sent with one is told. A receiver's field that doesn't parse fails when
 // Alertmanager sends with it, and is told likewise.
 func ReadAlertmanager(config []byte, files []TemplateFile) (n *Notifications, skipped []string, err error) {
+	config = jsontext.ForYAML(config)
 	m, err := yamlMap(config)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Alertmanager's configuration: %w", err)

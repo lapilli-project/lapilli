@@ -12,6 +12,8 @@ import (
 	"sync"
 
 	"go.yaml.in/yaml/v3"
+
+	"lapilli.dev/internal/jsontext"
 )
 
 // What a rule document may be, as read from a file, a ruler, a Grafana or
@@ -658,6 +660,7 @@ func aliasRatio(decoded int) float64 {
 // what aliases expand to counted for them all (OneInput), given up when
 // ctx ends.
 func DecodeYAML(ctx context.Context, data []byte) ([]any, error) {
+	data = jsontext.ForYAML(data)
 	if err := Nodes(data); err != nil {
 		return nil, err
 	}
@@ -687,6 +690,7 @@ func DecodeYAML(ctx context.Context, data []byte) ([]any, error) {
 // UnmarshalYAML is the first YAML document in data as yaml.Unmarshal
 // decodes it into an any, in time linear in data (DecodeYAML).
 func UnmarshalYAML(data []byte) (any, error) {
+	data = jsontext.ForYAML(data)
 	if err := Nodes(data); err != nil {
 		return nil, err
 	}
