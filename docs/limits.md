@@ -271,8 +271,9 @@
   `lapilli serve` (those it reads with `--alarms`, one source), not by a pull
   request's recipe or MCP, with no proposals of a change and no writes to
   Datadog. Only the plain query form is replayed, with `.as_count()` or
-  `.as_rate()` or neither. Each monitor is evaluated at a second of the minute
-  that Datadog doesn't say, and a replay on whole minutes: a firing may start
+  `.as_rate()` or neither, and arithmetic of such metrics and numbers. Each
+  monitor is evaluated at a second of the minute that Datadog doesn't say, and
+  a replay on whole minutes: a firing may start
   or end a minute apart, and a short one, of a window of a minute or two that
   holds a part of a group's first or last minute, may be missed. An answer with two series whose tags come to
   the same labels fails the rule, as they can't be told apart. With
@@ -289,7 +290,8 @@
   firing stays firing unless its `on_missing_data` ends it, and the report says
   so: Datadog drops it from the
   monitor after 24 hours without data, or sooner for monitors with many groups,
-  and whether that sends a recovery needs a real account
+  which wrote a recovery on that account for a monitor with `notify_by: ["*"]`
+  alone
   ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
 - New Relic's static NRQL conditions are replayed by `lapilli verdict`
   ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier

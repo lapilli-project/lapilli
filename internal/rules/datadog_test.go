@@ -1,8 +1,12 @@
 package rules
 
 import (
+	"encoding/json"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -23,27 +27,27 @@ func TestMonitorQuery(t *testing.T) {
 		inner string
 	}{
 		{"avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90",
-			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, ""},
+			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil},
 			"rollup(avg:system.cpu.user{env:prod} by {host}.rollup(avg, 10), 'avg', 60)"},
 		{"max(last_1h):sum:checkout.errors{*} >= 1.5",
-			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, ""},
+			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil},
 			"rollup(sum:checkout.errors{*}.rollup(avg, 10), 'max', 60)"},
 		{"min(last_1d):min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device} < -2e3",
-			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, ""},
+			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil},
 			"rollup(min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(avg, 10), 'min', 60)"},
 		{"sum(last_1w):max:queue.depth{team:a,!env:dev} != 0",
-			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, ""},
+			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil},
 			"rollup(max:queue.depth{team:a,!env:dev}.rollup(avg, 10), 'sum', 60)"},
 		// A tag's value may look like a function: it is the scope's, sent as
 		// it is.
 		{"sum(last_5m):sum:checkout.errors{env:prod} by {service}.as_count() > 20",
-			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count"},
+			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil},
 			"rollup(sum:checkout.errors{env:prod} by {service}.as_count().fill(null).rollup(sum, 10), 'sum', 60)"},
 		{"avg(last_5m):sum:checkout.errors{*}.as_rate() > 0.5",
-			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate"},
+			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil},
 			"rollup(sum:checkout.errors{*}.as_rate().fill(null).rollup(avg, 10), 'avg', 60)"},
 		{"avg(last_15m):avg:a.b{path:/x.rollup(1)} == 1",
-			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, ""},
+			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil},
 			"rollup(avg:a.b{path:/x.rollup(1)}.rollup(avg, 10), 'avg', 60)"},
 	} {
 		got, err := parseMonitorQuery(c.query)
@@ -64,41 +68,105 @@ func TestMonitorQuery(t *testing.T) {
 		}
 	}
 	for query, why := range map[string]string{
-		"avg(last_4h):anomalies(avg:a.b{*}, 'basic', 2) >= 1":            "Datadog's own model",
-		"avg(last_4h):outliers(avg:a.b{*} by {host}, 'DBSCAN', 3) > 0":   "Datadog's own model",
-		"max(next_1w):forecast(avg:a.b{*}, 'linear', 1) >= 90":           "Datadog's own model",
-		"change(sum(last_5m),last_5m):sum:a.b{*} > 1":                    "change and pct_change",
-		"pct_change(avg(last_5m),last_1h):avg:a.b{*} > 1":                "change and pct_change",
-		"percentile(last_5m):p95:a.b{*} > 1":                             "percentile",
-		"avg(last_5m):sum:a.b{*}.as_count() > 1":                         "as_count with the time aggregation sum",
-		"sum(last_5m):sum:a.b{*}.as_count().as_rate() > 1":               "plain form",
-		"sum(last_5m):sum:a.b{*}.as_count() / sum:c.d{*}.as_count() > 1": "arithmetic",
-		"avg(last_5m):avg:a.b{*}.rollup(sum, 30) > 1":                    "rollup",
-		"avg(last_5m):moving_rollup(avg:a.b{*}, 60, 'sum') > 1":          "rollup",
-		"avg(last_5m):abs(avg:a.b{*}) > 1":                               "the function abs",
-		"avg(last_5m):avg:a.b{*} / avg:c.d{*} > 1":                       "arithmetic",
-		"avg(last_5m):(avg:a.b{*}) > 1":                                  "arithmetic",
-		"avg(last_5m):100 * avg:a.b{*} > 1":                              "arithmetic",
-		"median(last_5m):avg:a.b{*} > 1":                                 "time aggregation median",
-		"avg(last_0m):avg:a.b{*} > 1":                                    "past what Datadog documents",
-		"avg(last_2d):avg:a.b{*} > 1":                                    "past what Datadog documents",
-		"avg(current_1mo):avg:a.b{*} > 1":                                "window",
-		"avg(last_5m):avg:a.b{} > 1":                                     "plain form",
-		"avg(last_5m):avg:a.b{env:{x}} > 1":                              "",
-		"avg(last_5m):avg:a.b{env:a)} > 1":                               "parentheses",
-		"avg(last_5m):avg:a.b{env:a\x01} > 1":                            "don't show",
-		"avg(last_5m):avg:a.b{env:a‮} > 1":                               "don't show",
-		"avg(last_5m):avg:a.b{*} by {host,host} > 1":                     "plain form",
-		"avg(last_5m):avg:a.b{*} > x":                                    "isn't a number",
-		"avg(last_5m):avg:a.b{*} > NaN":                                  "isn't a number",
-		"avg(last_5m):avg:a.b{*} > 1 or 2":                               "plain form",
-		"avg(last_5m):avg:a.b{" + strings.Repeat("x", 2000) + "} > 1":    "scope is over",
-		"avg(last_5m):avg:a.b{*} > 1" + strings.Repeat(" ", 5000):        "over 4096 bytes",
-		`"disk.space".over("env:prod").last(2).count_by_status()`:        "plain form",
+		"avg(last_4h):anomalies(avg:a.b{*}, 'basic', 2) >= 1":                                       "Datadog's own model",
+		"avg(last_4h):outliers(avg:a.b{*} by {host}, 'DBSCAN', 3) > 0":                              "Datadog's own model",
+		"max(next_1w):forecast(avg:a.b{*}, 'linear', 1) >= 90":                                      "Datadog's own model",
+		"change(sum(last_5m),last_5m):sum:a.b{*} > 1":                                               "change and pct_change",
+		"pct_change(avg(last_5m),last_1h):avg:a.b{*} > 1":                                           "change and pct_change",
+		"percentile(last_5m):p95:a.b{*} > 1":                                                        "percentile",
+		"avg(last_5m):sum:a.b{*}.as_count() > 1":                                                    "as_count with the time aggregation sum",
+		"sum(last_5m):sum:a.b{*}.as_count().as_rate() > 1":                                          "plain form",
+		"avg(last_5m):avg:a.b{*}.rollup(sum, 30) > 1":                                               "rollup",
+		"avg(last_5m):moving_rollup(avg:a.b{*}, 60, 'sum') > 1":                                     "rollup",
+		"avg(last_5m):avg:a.b{*} / > 1":                                                             "plain form",
+		"avg(last_5m):(avg:a.b{*} > 1":                                                              "plain form",
+		"avg(last_5m):avg:a.b{*}) > 1":                                                              "plain form",
+		"avg(last_5m):avg:a.b{*} % 2 > 1":                                                           "plain form",
+		"avg(last_5m):avg:a.b{*} 2 > 1":                                                             "plain form",
+		"avg(last_5m):2 * 3 > 1":                                                                    "numbers alone",
+		"avg(last_5m):avg:a.b{*} * 1e999 > 1":                                                       "isn't one",
+		"avg(last_5m):avg:a.b{*} by {x} / avg:a.b{*} by {y} > 1":                                    "grouped by keys",
+		"avg(last_5m):" + strings.Repeat("(", 40) + "avg:a.b{*}" + strings.Repeat(")", 40) + " > 1": "nested too deep",
+		"avg(last_5m):" + strings.Repeat("-", 40) + "avg:a.b{*} > 1":                                "nested too deep",
+		"avg(last_5m):avg:a.b{*}" + manyMetrics(17) + " > 1":                                        "more than 16 metrics",
+		"avg(last_5m):abs(avg:a.b{*}) > 1":                                                          "the function abs",
+		"median(last_5m):avg:a.b{*} > 1":                                                            "time aggregation median",
+		"avg(last_0m):avg:a.b{*} > 1":                                                               "past what Datadog documents",
+		"avg(last_2d):avg:a.b{*} > 1":                                                               "past what Datadog documents",
+		"avg(current_1mo):avg:a.b{*} > 1":                                                           "window",
+		"avg(last_5m):avg:a.b{} > 1":                                                                "plain form",
+		"avg(last_5m):avg:a.b{env:{x}} > 1":                                                         "",
+		"avg(last_5m):avg:a.b{env:a)} > 1":                                                          "parentheses",
+		"avg(last_5m):avg:a.b{env:a\x01} > 1":                                                       "don't show",
+		"avg(last_5m):avg:a.b{env:a‮} > 1":                                                          "don't show",
+		"avg(last_5m):avg:a.b{*} by {host,host} > 1":                                                "plain form",
+		"avg(last_5m):avg:a.b{*} > x":                                                               "isn't a number",
+		"avg(last_5m):avg:a.b{*} > NaN":                                                             "isn't a number",
+		"avg(last_5m):avg:a.b{*} > 1 or 2":                                                          "plain form",
+		"avg(last_5m):avg:a.b{" + strings.Repeat("x", 2000) + "} > 1":                               "scope is over",
+		"avg(last_5m):avg:a.b{*} > 1" + strings.Repeat(" ", 5000):                                   "over 4096 bytes",
+		`"disk.space".over("env:prod").last(2).count_by_status()`:                                   "plain form",
 	} {
 		if _, err := parseMonitorQuery(query); err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%.80q: %v, want %q", query, err, why)
 		}
+	}
+}
+
+func manyMetrics(n int) string {
+	var b strings.Builder
+	for i := range n - 1 {
+		fmt.Fprintf(&b, " + avg:a.c%d{*}", i)
+	}
+	return b.String()
+}
+
+// Arithmetic is worked out as Datadog reads it, * and / first and from the
+// left, of its metrics, each asked by itself and once.
+func TestMonitorArithmetic(t *testing.T) {
+	of := map[string]float64{"a": 12, "b": 4, "c": 2}
+	for _, c := range []struct {
+		math, by, asked string
+		want            float64
+	}{
+		{"avg:a{*} / avg:b{*}", "", "avg:a{*} avg:b{*}", 3},
+		{"avg:a{*} by {x} - avg:b{*} * avg:c{*} by {y,x}", "y,x", "avg:a{*} by {x} avg:b{*} avg:c{*} by {y,x}", 4},
+		{"avg:a{*}/avg:b{*}/avg:c{*}", "", "avg:a{*} avg:b{*} avg:c{*}", 1.5},
+		{"( avg:a{*} - avg:b{*} ) / avg:a{*} * 100", "", "avg:a{*} avg:b{*}", 100 * 8. / 12},
+		{"100 - avg:a{*} -1", "", "avg:a{*}", 87},
+		{"-avg:a{*} * -2.5e0", "", "avg:a{*}", 30},
+		{"sum:a{*}.as_rate() / sum:b{*}.as_rate()", "", "sum:a{*}.as_rate().fill(null) sum:b{*}.as_rate().fill(null)", 3},
+		{"(avg:a{*}) * 1", "", "avg:a{*}", 12},
+	} {
+		q, err := parseMonitorQuery("avg(last_5m):" + c.math + " > 1")
+		if err != nil {
+			t.Errorf("%s: %v", c.math, err)
+			continue
+		}
+		if got := strings.Join(q.By, ","); got != c.by {
+			t.Errorf("%s: grouped by %s", c.math, got)
+		}
+		var vs []float64
+		var asked []string
+		for _, m := range q.Metrics() {
+			vs = append(vs, of[m.Metric])
+			asked = append(asked, strings.TrimSuffix(strings.TrimPrefix(m.Inner(time.Minute), "rollup("), ".rollup(avg, 10), 'avg', 60)"))
+		}
+		if got := strings.Join(asked, " "); got != c.asked {
+			t.Errorf("%s: asked %s, want %s", c.math, got, c.asked)
+		}
+		if got := q.Value(vs); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%s: %v, want %v", c.math, got, c.want)
+		}
+	}
+	// One metric alone, whatever is around it, is the plain query it was.
+	plain, _ := parseMonitorQuery("avg(last_5m):avg:a{*} > 1")
+	if q, err := parseMonitorQuery("avg(last_5m):((avg:a{*})) > 1"); err != nil || !reflect.DeepEqual(q, plain) {
+		t.Errorf("%+v %v", q, err)
+	}
+	b, _ := json.Marshal(plain)
+	if strings.Contains(string(b), "math") || strings.Contains(string(b), `"of"`) {
+		t.Errorf("a plain query's digest is another: %s", b)
 	}
 }
 
@@ -109,23 +177,26 @@ func FuzzMonitorQuery(f *testing.F) {
 	f.Add("max(last_1d):sum:a.b{x IN (1,2)} <= -1.5e3")
 	f.Add("sum(last_5m):sum:a.b{*} by {host}.as_count() > 1")
 	f.Add("change(sum(last_5m),last_5m):sum:a.b{*} > 1")
+	f.Add("avg(last_5m):100 - (avg:a.b{*} by {host} / -avg:c.d{*}) * 1e2 > 1")
 	f.Fuzz(func(t *testing.T, s string) {
 		q, err := parseMonitorQuery(s)
 		if err != nil {
 			return
 		}
-		in := q.Inner(time.Minute)
-		want := 1
-		if len(q.By) > 0 {
-			want = 2
-		}
-		if strings.Count(in, "{") != want || strings.Count(in, "}") != want || len(q.Scope) > maxScope || len(q.Metric) > maxMetricName || len(q.By) > maxByKeys || q.Window <= 0 {
-			t.Errorf("%q: accepted as %+v", s, q)
-		}
-		for _, r := range in {
-			if turns(r) || r < ' ' && r != '\t' && r != '\n' {
-				t.Errorf("%q: sends %q", s, in)
+		for _, q := range q.Metrics() {
+			in := q.Inner(time.Minute)
+			want := 1 + min(len(q.By), 1)
+			if strings.Count(in, "{") != want || strings.Count(in, "}") != want || len(q.Scope) > maxScope || len(q.Metric) > maxMetricName || len(q.By) > maxByKeys || q.Window <= 0 {
+				t.Errorf("%q: accepted as %+v", s, q)
 			}
+			for _, r := range in {
+				if turns(r) || r < ' ' && r != '\t' && r != '\n' {
+					t.Errorf("%q: sends %q", s, in)
+				}
+			}
+		}
+		if len(q.Math) > 0 {
+			q.Value(make([]float64, len(q.Of)))
 		}
 	})
 }

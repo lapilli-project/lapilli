@@ -128,6 +128,20 @@ type MonitorQuery struct {
 	Threshold float64  `json:"threshold"`
 	// Mod is as_count or as_rate, or "" for neither.
 	Mod string `json:"mod,omitempty"`
+	// Math is, of arithmetic, how its metrics (Of) come to one value; none for
+	// a query of one metric. SpaceAgg, Metric, Scope and Mod are then the
+	// first metric's, and By the keys of the one grouped by the most.
+	Math []MathStep `json:"math,omitempty"`
+	Of   []Measured `json:"of,omitempty"`
+}
+
+// Measured is one metric of a query's arithmetic.
+type Measured struct {
+	SpaceAgg string   `json:"spaceAgg"`
+	Metric   string   `json:"metric"`
+	Scope    string   `json:"scope"`
+	By       []string `json:"by,omitempty"`
+	Mod      string   `json:"mod,omitempty"`
 }
 
 // Finest is the interval a gauge's points are read at before the window's
@@ -142,7 +156,8 @@ const Finest = 10 * time.Second
 // points at the finest interval: a plain .rollup(max, 60) would take each
 // source's own maximum first, and two that peak in turn would come to more
 // than the monitor ever saw. Datadog fills the intervals between a slower
-// source's points, as its evaluation does: a sum counts them.
+// source's points, as its evaluation does: a sum counts them. Of arithmetic
+// each metric is asked by itself (Metrics).
 func (q MonitorQuery) Inner(every time.Duration) string {
 	if q.Unfilled() {
 		return q.rolled(ownFill, q.TimeAgg, every)
@@ -153,10 +168,22 @@ func (q MonitorQuery) Inner(every time.Duration) string {
 // Unfilled reports whether a group has its own points alone: Datadog fills
 // nothing in for .as_count() and .as_rate(), as it does for any other query,
 // a count's among them.
-func (q MonitorQuery) Unfilled() bool { return q.Mod != "" }
+func (q MonitorQuery) Unfilled() bool {
+	if len(q.Math) > 0 {
+		return !slices.ContainsFunc(q.Of, func(m Measured) bool { return m.Mod == "" })
+	}
+	return q.Mod != ""
+}
 
-// Counted reports whether the query is evaluated as counts, .as_count().
-func (q MonitorQuery) Counted() bool { return q.Mod == "as_count" }
+// Counted reports whether the query is evaluated as counts, .as_count(): of
+// arithmetic with one of them in it, each metric's window is aggregated
+// first, and the arithmetic is of what they come to.
+func (q MonitorQuery) Counted() bool {
+	if len(q.Math) > 0 {
+		return slices.ContainsFunc(q.Of, func(m Measured) bool { return m.Mod == "as_count" })
+	}
+	return q.Mod == "as_count"
+}
 
 // OwnCounts is how many of the finest intervals each group had a point of its
 // own in, by each: how often it reports.
@@ -175,19 +202,21 @@ var (
 )
 
 func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
-	var b strings.Builder
-	b.WriteString(q.SpaceAgg + ":" + q.Metric + "{" + q.Scope + "}")
-	if len(q.By) > 0 {
-		b.WriteString(" by {" + strings.Join(q.By, ",") + "}")
+	return fmt.Sprintf("rollup(%s, '%s', %d)", q.first().finest(fill), agg, every/time.Second)
+}
+
+// first is the query's metric, of one with no arithmetic.
+func (q MonitorQuery) first() Measured {
+	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod}
+}
+
+// finest is the metric at the finest interval, its group's sources brought
+// together, filled in as fill says.
+func (m Measured) finest(fill string) string {
+	if m.Mod == "as_count" {
+		return m.query() + fill + countedFinest
 	}
-	finest := rolledFinest
-	if q.Mod != "" {
-		b.WriteString("." + q.Mod + "()")
-		if q.Counted() {
-			finest = countedFinest
-		}
-	}
-	return fmt.Sprintf("rollup(%s%s%s, '%s', %d)", b.String(), fill, finest, agg, every/time.Second)
+	return m.query() + fill + rolledFinest
 }
 
 // OwnPoints is an Inner asked for each group's own points alone. Without it
@@ -261,6 +290,9 @@ func (m *Monitor) Delay(late time.Duration) (delay time.Duration, rounded bool) 
 func (m *Monitor) baseStep(fine time.Duration) time.Duration {
 	switch {
 	case m.Query.Unfilled() && m.Query.TimeAgg == "avg":
+		return Finest
+	case len(m.Query.Math) > 0 && !(m.Query.Counted() && m.Query.Unfilled()):
+		// Worked out at each time there is a point.
 		return Finest
 	case fine > 0:
 		return fine
@@ -778,7 +810,7 @@ var (
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count() or .as_rate() or neither, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count() or .as_rate() or neither, or arithmetic of such metrics, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -819,57 +851,16 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 	}
 	q.Window = time.Duration(n) * map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[w[2]]
 	rest = rest[len(head[0]):]
-	sp := monitorSpace.FindStringSubmatch(rest)
-	if sp == nil {
-		if rest != "" && strings.ContainsRune("(-+0123456789", rune(rest[0])) {
-			return q, errArithmetic
-		}
-		return q, errNotPlain
-	}
-	q.SpaceAgg = sp[1]
-	rest = rest[len(sp[0]):]
-	q.Metric = monitorMetric.FindString(rest)
-	if q.Metric == "" || len(q.Metric) > maxMetricName {
-		return q, errNotPlain
-	}
-	rest = rest[len(q.Metric):]
-	if !strings.HasPrefix(rest, "{") {
-		return q, errNotPlain
-	}
-	end := strings.IndexByte(rest, '}')
-	if end < 0 {
-		return q, errNotPlain
-	}
-	q.Scope = rest[1:end]
-	if err := scopeOK(q.Scope); err != nil {
+	x := &mathParser{rest: rest}
+	if err := x.sum(0); err != nil {
 		return q, err
 	}
-	rest = rest[end+1:]
-	if by := monitorBy.FindStringSubmatch(rest); by != nil {
-		for _, k := range strings.Split(by[1], ",") {
-			k = strings.TrimSpace(k)
-			if !monitorByKey.MatchString(k) || len(k) > 128 || slices.Contains(q.By, k) {
-				return q, errNotPlain
-			}
-			q.By = append(q.By, k)
-		}
-		if len(q.By) > maxByKeys {
-			return q, fmt.Errorf("its query is grouped by more than %d keys", maxByKeys)
-		}
-		rest = rest[len(by[0]):]
+	if err := q.measure(x.of, x.steps); err != nil {
+		return q, err
 	}
-	if mod := monitorMod.FindStringSubmatch(rest); mod != nil {
-		q.Mod = mod[1]
-		if q.Counted() && q.TimeAgg != "sum" {
-			return q, errors.New("Datadog takes as_count with the time aggregation sum alone")
-		}
-		rest = rest[len(mod[0]):]
-	}
+	rest = x.rest
 	tail := monitorTail.FindStringSubmatch(rest)
 	if tail == nil {
-		if after := strings.TrimSpace(rest); after != "" && strings.ContainsRune("+-*/", rune(after[0])) {
-			return q, errArithmetic
-		}
 		return q, errNotPlain
 	}
 	q.Op = tail[1]
@@ -880,8 +871,6 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 	q.Threshold = v
 	return q, nil
 }
-
-var errArithmetic = errors.New("arithmetic isn't replayed: Datadog skips an evaluation where either side is missing, at buckets it doesn't document")
 
 // unreplayed says why a query with one of the forms step 1 refuses isn't
 // replayed, or nil. Only what is outside the braces of a scope is looked at:

@@ -164,12 +164,16 @@ own in internal/rules/datadog.go, not a general Datadog query parser:
   `options.thresholds.critical`. The API refuses a monitor where they
   differ, and so does the replay, of one from a file.
 
+Since then `.as_count()` and `.as_rate()` are read ("Counts and rates",
+below), and arithmetic of such metrics and numbers, with `+`, `-`, `*`, `/`
+and parentheses ("Arithmetic", below): 16 metrics and 32 levels at most, their
+`by` keys among one another's, as the API has it.
+
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
 | In the query | Why not in step 1 |
 |---|---|
 | `change(...)`, `pct_change(...)` | a second window shifted by a timeshift, and `pct_change` is per bucket on the classic path and per window on the `as_count` path ("as_count() in Monitor Evaluations"); later |
-| arithmetic between metrics (`a / b`), or with a number | on the classic path arithmetic is per bucket, and a bucket where either side is missing is NaN, which "skips" the evaluation ("Monitor Arithmetic and Sparse Metrics"); the bucket isn't documented for monitors (below); later |
 | `.rollup(...)`, `moving_rollup(...)` | in monitors a rollup's intervals are aligned to UNIX time, not to the window, so a monitor may evaluate an incomplete interval ("Rollup"); which ones depends on the evaluation's second, which isn't documented; later |
 | `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, `fill`, `default_zero`, ...) | each changes the series or no data in its own way; `default_zero()` locks the no-data behaviour ("Configure Monitors"); later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
@@ -401,7 +405,9 @@ nothing, and the replay ignores renotify. *Exact*.
 - **Group retention**: a group without data is dropped after 24 hours, or
   sooner with dynamic retention for monitors of many groups, by a rule
   that isn't documented ("Configure Monitors", "Group retention time").
-  Whether dropping a group writes an `ok` event isn't documented. The
+  Whether dropping a group writes an `ok` event isn't documented: an account
+  wrote one of a monitor with `notify_by: ["*"]`, 24 hours and 11 minutes after
+  the data stopped, and none of its others. The
   replay ends a firing only at OK, as `datadog.jq` does, so one whose
   group was dropped has no end in either. Dynamic retention isn't
   replayed. *Approximated* for monitors whose groups come and go
@@ -411,8 +417,7 @@ nothing, and the replay ignores renotify. *Exact*.
   history leaves a run with no `ok` open: after 24 hours of silence it is
   kept as where its firing began and how far it is held, not a sample an
   evaluation. The report marks the monitor: Datadog drops the group at 24
-  hours or sooner, and **whether that sends a recovery needs a real
-  account** **(account)**.
+  hours or sooner.
 - **Resolved by a person** (the Resolve button): the group goes to OK,
   and if it still alerts it alerts again at the next evaluation ("Monitor
   Status Page (Legacy)"). This is a person's act, so the replay doesn't
@@ -461,7 +466,7 @@ ago is refused, saying so, rather than read as no data, which would send
 every group to No Data or its last state. A request is at most 1,440
 intervals (a day at 60 seconds, ten days at 10 minutes), under the 1,500
 points "Rollup" names, or 8,640 at 10 seconds, a day, for a group that
-reports seldom. An account answered 43,200; the spacing check above catches
+reports seldom and for arithmetic. An account answered 43,200; the spacing check above catches
 one that doesn't.
 
 ### Requests and memory, against the rate limit
@@ -958,9 +963,9 @@ labels come to the firing's.
 ### Step 3: more of the query
 
 `.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
-and rates", below). Left: `.rollup()` (asking the same rollup), arithmetic and
-formulas (v2's `formulas`), `change` and `pct_change`,
-`fill` and `default_zero`, `top`, and percentiles on distributions. Each
+and rates", below), and arithmetic ("Arithmetic", below). Left: `.rollup()`
+(asking the same rollup), formulas (v2's `formulas`), `change` and
+`pct_change`, `fill` and `default_zero`, `top`, and percentiles on distributions. Each
 comes with what `--check-replay` on a real account showed. Then
 composites of replayed monitors.
 
@@ -1057,8 +1062,7 @@ What else it showed:
   differ.
 - `new_host_delay: 300` held a new host back 300 seconds, as the replay
   does.
-What it didn't: whether dropping a group after 24 hours without data writes
-a recovery, dynamic retention, groups of several keys, windows of a day or
+What it didn't: dynamic retention, groups of several keys, windows of a day or
 more, how long old data keeps its resolution, and any monitor on an
 integration's or an agent's own metrics.
 
@@ -1179,6 +1183,63 @@ as minutes with fewer points would weigh as much as others: more points against
 `--max-samples`. A firing the runs before
 found on is gone on with by whichever of its groups hasn't recovered: one
 silent for longer than a run reads isn't known.
+
+### Arithmetic
+
+On 2026-12-24 the account was given counts and gauges whose groups each lose
+one side of an arithmetic for a while, both, or never have it, and 145 monitors
+on them, of ratios, differences, sums and shares (`100 - a / b * 100`), whose
+events say the value as each threshold was crossed. With the data moved to each
+monitor's second, a replay's firings are the account's to the minute in 144
+(`TestMonitorArithmeticAsRecorded`); the other was evaluated a second after a
+point it didn't have yet.
+`lapilli verdict`, on whole minutes and through the API, had the firings of 634
+of the 664 groups within a minute of the account's: 10 of the others alerted
+again after No Data, which is one firing in a replay, and the rest had a window
+that held a part of the minute their data changed in.
+
+What Datadog does:
+
+- **With `.as_count()` on any of the metrics, each metric's window is
+  aggregated by itself, and the arithmetic is of what they come to**, whatever
+  the others are: the sum of errors over the sum of requests, not the mean of
+  each moment's ratio. "as_count() in Monitor Evaluations" says so of `sum`. An
+  `avg`, `max` or `min` of a ratio of counts, where the API takes one, is that of
+  each metric's window too, and not of the ratio.
+- **Otherwise it is worked out every 10 seconds, and the window's aggregator is
+  over that.** A gauge, or a count asked with neither, is filled in at every time
+  any of the metrics has a point, for 300 seconds after its own last.
+- **Counts and rates that are missing are 0, when the arithmetic is of nothing
+  else.** A service that never had an error has an error rate of 0, and one
+  whose errors stop comes down to it. Before its first point a group isn't
+  there. Once every metric with its every key has stopped, it has no data where
+  there is `.as_count()`, and otherwise stays at 0 while other groups report,
+  which `resolve` doesn't end; the replay has it so until the group is dropped,
+  at 24 hours.
+- **With a gauge among them, a group that lacks any of them has no data**: no
+  evaluation, or `on_missing_data`. Zeros aren't filled in then, for the counts
+  either.
+- **But a metric no group has a value of in the window is 0 for every group**, a
+  gauge too: `a - b` where no `b` reports is `a`.
+- **`x / 0` neither starts a firing nor ends one**, with `resolve` too. **`0 / 0`
+  is no data**, which `resolve` ends a firing at. With `default` every metric is
+  0, and what comes of that is evaluated: a sum's 0, while a ratio's `0 / 0`
+  leaves a firing as it was.
+- **The API** refuses metrics grouped by keys that aren't among one another's,
+  and takes `sum:e{*} by {node} / sum:h{*}`, each node's share of the whole.
+
+What the replay does with it: it asks each metric by itself, once however often
+it is written, and works out the rest. That is at every 10 seconds whatever
+`--datadog-step` says, but for a `sum`, `max` or `min` of `.as_count()` with
+nothing filled in, and a metric that is filled in has its own points asked as a
+second request: up to two requests a metric for each day of the period and the
+day before it, and more where a day of its groups would hold more than half of
+`--max-samples`. So it can say what a request of the arithmetic as a whole
+couldn't: which side is missing.
+
+Not asked: `default` with a gauge among counts, replayed as leaving a firing as it
+was; and numbers past what the account's API was tried with, such as `%` and
+`**`, which are refused.
 
 ## Sources
 

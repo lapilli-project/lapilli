@@ -181,7 +181,9 @@ func (f *verdictFlags) sayDatadog(w io.Writer, h history, sets ...[]replay.Versi
 		for _, v := range versions {
 			for _, r := range v.Rules {
 				if r.Monitor != nil && r.Unsupported == "" {
-					metrics[r.Monitor.Query.Metric] = true
+					for _, q := range r.Monitor.Query.Metrics() {
+						metrics[q.Metric] = true
+					}
 				}
 			}
 		}

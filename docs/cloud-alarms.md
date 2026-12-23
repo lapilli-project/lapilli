@@ -138,7 +138,9 @@ bound the run with `--timeout` (10 minutes unless you say otherwise).
 What is replayed is the plain form
 `time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with
 `avg`, `sum`, `min` or `max`, and `.as_count()` or `.as_rate()` after the
-metric. Arithmetic (a ratio of two counts is one), formulas, `change`, anomaly,
+metric, or arithmetic of such metrics and numbers with `+`, `-`, `*`, `/` and
+parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
+sum:hits{*}.as_count() * 100 > 5`. Formulas (`variables`), `change`, anomaly,
 outlier and forecast monitors, percentiles, `.rollup()`, composite and SLO
 monitors and drafts are listed with why, not replayed. With `notify_by`, a
 firing is of the groups alike in its keys, as Datadog notifies of them.

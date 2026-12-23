@@ -84,15 +84,25 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 	delay, _ := m.Delay(r.Late)
 	_, last := monitorEvals(m, from, to)
 	lo := from.Add(-monitorLookback(m, delay)).Truncate(every)
-	hi := last.Add(-delay)
-	for a := lo; a.Before(hi); a = a.Add(chunk * every) {
-		b := a.Add(chunk * every)
+	hi := last.Add(-delay).Truncate(every)
+	size := chunk * every
+	b := lo.Add(size)
+	if len(m.Query.Math) > 0 {
+		if every == rules.Finest {
+			size = mathPiece * every
+		}
+		// The short one first: how many groups it has says how much of the
+		// others to ask at once.
+		b = lo.Add(size)
+		if part := hi.Sub(lo) % size; part > 0 {
+			b = lo.Add(part)
+		}
+	}
+	for a := lo; a.Before(hi); a, b = b, b.Add(size) {
 		if b.After(hi) {
-			b = hi.Truncate(every)
+			b = hi
 		}
-		if a.Before(b) {
-			pieces = append(pieces, [2]time.Time{a, b})
-		}
+		pieces = append(pieces, [2]time.Time{a, b})
 	}
 	return every, pieces
 }
@@ -100,6 +110,27 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 // monitorRanges are what a replay of r's evaluations in [from, to] asks.
 func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 	every, pieces := monitorPieces(r, from, to)
+	if q := r.Monitor.Query; len(q.Math) > 0 {
+		var out []askedRange
+		delay, _ := r.Monitor.Delay(r.Late)
+		for _, m := range q.Metrics() {
+			expr := m.Inner(every)
+			var to time.Time
+			for _, p := range pieces {
+				if p = mathRange(m, p, delay); p[0].Before(to) {
+					p[0] = to
+				}
+				if to = p[1]; !p[0].Before(p[1]) {
+					continue
+				}
+				out = append(out, askedRange{expr: expr, start: p[0], end: p[1], step: every})
+				if !m.Unfilled() {
+					out = append(out, askedRange{expr: rules.OwnPoints(expr), start: p[0], end: p[1], step: every})
+				}
+			}
+		}
+		return out
+	}
 	expr := r.Monitor.Query.Inner(every)
 	out := make([]askedRange, len(pieces))
 	for i, p := range pieces {
@@ -155,6 +186,15 @@ type monitorGroup struct {
 	// assumed says it starts firing for another's sake (held0), until an
 	// evaluation of its own: one gone before any was never seen to.
 	assumed bool
+	// Of arithmetic: of are the keys of its metrics' groups, done how far win
+	// has the times of, gone the metrics read as 0 in it, and divided the last
+	// time of those it divided by zero at.
+	// looked is the end of the last window evaluated.
+	of      []string
+	looked  time.Time
+	done    time.Time
+	gone    uint64
+	divided time.Time
 }
 
 // window holds the points of the last window, aggregated as they come and
@@ -412,6 +452,7 @@ type monitorRun struct {
 	values       bool
 	// zero says an evaluation with no point is one of 0.
 	zero          bool
+	none          float64 // what the query comes to of zeros
 	groups        map[string]*monitorGroup
 	held, maxHeld int
 	// let are the firings, or values, of groups let go of (evaluate), by
@@ -435,6 +476,8 @@ type monitorRun struct {
 	// their key: a group of theirs with a point before heldTill starts so.
 	held0    map[string]bool
 	heldTill time.Time
+	// math is what is read of arithmetic, in place of points and slow.
+	math *mathRun
 }
 
 // fillFor is how long after a group's own point Datadog fills in for it, at
@@ -521,6 +564,95 @@ func (g *monitorGroup) weight() int {
 	return 1 + size/32
 }
 
+// heldWindow is what a group's window holds at an evaluation.
+type heldWindow struct {
+	v          float64
+	some, full bool
+	// empty says no point is in it, and spent that none read is still to come.
+	empty, spent bool
+	// divided says there are, but that they came to a division by zero.
+	divided bool
+	// every is the interval of the group's newest point.
+	every time.Duration
+}
+
+// windowOf brings a group's window to the evaluation at e, whose window is from
+// start to end.
+func (mr *monitorRun) windowOf(g *monitorGroup, e, start, end time.Time) heldWindow {
+	m := mr.m
+	if mr.math != nil {
+		return mr.math.windowOf(g, e, start, end)
+	}
+	every := mr.every
+	var held []time.Time
+	slow := g.slow.has(end.Add(-1))
+	switch {
+	case slow:
+		if !g.fine && g.fed && g.known.Before(g.last) {
+			// From an interval of every's: known to its end.
+			g.known = g.last
+			if !g.slow.has(g.last) {
+				g.known = g.last.Add(mr.every - rules.Finest)
+			}
+		}
+		every, held = rules.Finest, mr.known(g, e, start, end)
+	case len(g.own) > 0:
+		i, _ := slices.BinarySearchFunc(g.own, end, time.Time.Compare)
+		g.own = g.own[i:]
+	}
+	g.fine = slow
+	for g.next < len(g.points) && g.points[g.next].T.Before(end) && !(slow && g.points[g.next].T.After(g.known)) {
+		p := g.points[g.next]
+		g.newest(p.T)
+		g.value, g.fed = p.V, true
+		if m.Query.TimeAgg == "sum" && !g.slow.has(p.T) {
+			g.value *= float64(rules.Finest) / float64(mr.every) // one of those it adds up
+		}
+		g.win.add(p)
+		g.next++
+	}
+	if len(held) > 0 {
+		g.newest(held[len(held)-1])
+	}
+	// Filled in after the newest known, and no window's any more.
+	for slow && g.next < len(g.points) && g.points[g.next].T.Before(start) {
+		g.next++
+	}
+	g.win.drop(start)
+	// An empty window holds nothing, and points all fed nothing: freed,
+	// so that a group gone quiet costs no more than its labels.
+	if g.win.len() == 0 {
+		g.win = window{agg: g.win.agg, bucket: g.win.bucket, weigh: g.win.weigh}
+	}
+	switch {
+	case g.next == len(g.points):
+		g.points, g.next = nil, 0
+	case g.next > len(g.points)/2 && g.next > 64:
+		g.points = append(g.points[:0:0], g.points[g.next:]...)
+		g.next = 0
+	}
+	if g.slow.has(g.last) {
+		every = rules.Finest
+	}
+	w := heldWindow{every: every, empty: g.win.len()+len(held) == 0}
+	w.spent = w.empty && g.points == nil && len(g.own) == 0
+	// Counts make a full window however few: an interval without one is a
+	// count of none.
+	w.full = !m.RequireFullWindow || m.Query.Counted() || g.win.full(start, end, every, held)
+	w.v, w.some = g.win.value(len(held), g.value)
+	return w
+}
+
+// newest has g's newest point be at t.
+func (g *monitorGroup) newest(t time.Time) {
+	if g.last.IsZero() || t.Sub(g.last) >= newGroupAfter {
+		g.since = t
+	}
+	if t.After(g.last) {
+		g.last, g.resolved = t, false
+	}
+}
+
 // evaluate works out, of each group, the evaluation at e.
 func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 	m := mr.m
@@ -531,68 +663,13 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 		delay = max(delay, m.HostDelay)
 	}
 	for key, g := range mr.groups {
-		every := mr.every
-		var held []time.Time
-		slow := g.slow.has(end.Add(-1))
-		switch {
-		case slow:
-			if !g.fine && g.fed && g.known.Before(g.last) {
-				// From an interval of every's: known to its end.
-				g.known = g.last
-				if !g.slow.has(g.last) {
-					g.known = g.last.Add(mr.every - rules.Finest)
-				}
-			}
-			every, held = rules.Finest, mr.known(g, e, start, end)
-		case len(g.own) > 0:
-			i, _ := slices.BinarySearchFunc(g.own, end, time.Time.Compare)
-			g.own = g.own[i:]
-		}
-		g.fine = slow
-		newest := func(t time.Time) {
-			if g.last.IsZero() || t.Sub(g.last) >= newGroupAfter {
-				g.since = t
-			}
-			if t.After(g.last) {
-				g.last, g.resolved = t, false
-			}
-		}
-		for g.next < len(g.points) && g.points[g.next].T.Before(end) && !(slow && g.points[g.next].T.After(g.known)) {
-			p := g.points[g.next]
-			newest(p.T)
-			g.value, g.fed = p.V, true
-			if m.Query.TimeAgg == "sum" && !g.slow.has(p.T) {
-				g.value *= float64(rules.Finest) / float64(mr.every) // one of those it adds up
-			}
-			g.win.add(p)
-			g.next++
-		}
-		if len(held) > 0 {
-			newest(held[len(held)-1])
-		}
-		// Filled in after the newest known, and no window's any more.
-		for slow && g.next < len(g.points) && g.points[g.next].T.Before(start) {
-			g.next++
-		}
-		g.win.drop(start)
-		// An empty window holds nothing, and points all fed nothing: freed,
-		// so that a group gone quiet costs no more than its labels.
-		if g.win.len() == 0 {
-			g.win = window{agg: g.win.agg, bucket: g.win.bucket, weigh: g.win.weigh}
-		}
-		switch {
-		case g.next == len(g.points):
-			g.points, g.next = nil, 0
-		case g.next > len(g.points)/2 && g.next > 64:
-			g.points = append(g.points[:0:0], g.points[g.next:]...)
-			g.next = 0
-		}
+		w := mr.windowOf(g, e, start, end)
 		// Let go of, as Datadog drops a group without data after 24 hours
 		// ("Configure Monitors", "Group retention time"): one that isn't
 		// firing is new again at its next point anyway (newGroupAfter), so
 		// nothing but what it gave is kept. A firing one is held, as only
 		// OK ends a firing.
-		if !g.firing && g.points == nil && len(g.own) == 0 && g.win.len()+len(held) == 0 && !g.last.IsZero() && end.Sub(g.last) >= newGroupAfter {
+		if !g.firing && w.spent && !g.last.IsZero() && end.Sub(g.last) >= newGroupAfter {
 			mr.letGo(key, g)
 			continue
 		}
@@ -600,7 +677,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 		// or change it without a point has: it isn't resolved (timeout_h),
 		// and No Data, which what a value does after depends on, has come.
 		if g.firing && m.Timeout == 0 && (m.NoData == 0 || g.state == stateNoData) && len(g.out) > 0 &&
-			g.points == nil && len(g.own) == 0 && g.win.len()+len(held) == 0 && end.Sub(g.last) >= newGroupAfter {
+			w.spent && end.Sub(g.last) >= newGroupAfter {
 			mr.park(key, g)
 			continue
 		}
@@ -608,29 +685,23 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			continue // nothing of it yet
 		}
 		// Since the data stopped: from the end of the newest interval.
-		if g.slow.has(g.last) {
-			every = rules.Finest
-		}
-		silent := end.Sub(g.last.Add(every))
+		silent := end.Sub(g.last.Add(w.every))
 		if !mr.values {
 			if m.Timeout > 0 && silent >= m.Timeout && g.firing {
 				g.state, g.firing, g.resolved = stateOK, false, true
 			}
-			if m.NoData > 0 && silent >= m.NoData && g.win.len()+len(held) == 0 {
+			if m.NoData > 0 && silent >= m.NoData && w.empty {
 				g.state = stateNoData // a firing stays until OK
 			}
 		}
-		// Counts make a full window however few: an interval without one is a
-		// count of none.
-		full := !m.RequireFullWindow || m.Query.Counted() || g.win.full(start, end, every, held)
-		v, some := g.win.value(len(held), g.value)
-		if g.assumed && !some {
+		v, some, full := w.v, w.some, w.full
+		if g.assumed && !some && !w.divided {
 			g.state, g.firing, g.assumed = stateOK, false, false
 		}
 		switch {
-		case some:
+		case some || w.divided:
 		case mr.zero:
-			v, some, full = 0, true, true
+			v, some, full = mr.none, !math.IsNaN(mr.none) && !math.IsInf(mr.none, 0), true
 		case mr.values:
 		case m.OnMissing == "resolve":
 			g.state, g.firing = stateOK, false
@@ -706,6 +777,9 @@ func (mr *monitorRun) series() []prom.Series {
 // --max-samples.
 func (mr *monitorRun) within() error {
 	n := mr.held + len(mr.times)
+	if mr.math != nil {
+		n += mr.math.size()
+	}
 	for _, at := range mr.ahead {
 		n += len(at)
 	}
@@ -725,36 +799,53 @@ func (mr *monitorRun) within() error {
 // of a key: a tag's own value is lower case.
 const noTag = "N/A"
 
+var errOrder = &notReplayed{"its metric's points for one group don't come in time order"}
+
+// grouped reports whether labels have a value for every one of keys.
+func grouped(labels map[string]string, keys []string) bool {
+	return !slices.ContainsFunc(keys, func(k string) bool { return labels[k] == "" || labels[k] == noTag })
+}
+
+// group is the group of labels, whose key is k, with points from first on.
+func (mr *monitorRun) group(k string, labels map[string]string, first time.Time) *monitorGroup {
+	g := mr.groups[k]
+	if g != nil {
+		return g
+	}
+	// Back with points: evaluated again from where the replay is.
+	if g = mr.parked[k]; g != nil {
+		mr.heldTo(g)
+		delete(mr.parked, k)
+		mr.groups[k] = g
+		return g
+	}
+	g = &monitorGroup{labels: maps.Clone(labels), win: window{agg: mr.m.Query.TimeAgg, bucket: mr.m.Bucket()}}
+	mr.groups[k] = g
+	if !first.IsZero() && first.Before(mr.heldTill) && mr.held0[sse.PairKey(mr.m.Notified(labels))] {
+		g.state, g.firing, g.assumed = stateAlert, true, true
+	}
+	return g
+}
+
 // add keeps a piece's series with their groups: those without a value for
 // every key the query groups by are no group of the monitor's. A group's
 // points come in time order, as its windows are read: any that don't are
 // refused.
 func (mr *monitorRun) add(series []prom.Series) error {
 	for _, s := range series {
-		if slices.ContainsFunc(mr.m.Query.By, func(k string) bool { return s.Labels[k] == "" || s.Labels[k] == noTag }) {
+		if !grouped(s.Labels, mr.m.Query.By) {
 			continue
 		}
 		k := sse.PairKey(s.Labels)
-		g := mr.groups[k]
-		if g == nil {
-			// Back with points: evaluated again from where the replay is.
-			if g = mr.parked[k]; g != nil {
-				mr.heldTo(g)
-				delete(mr.parked, k)
-				mr.groups[k] = g
-			}
+		var first time.Time
+		if len(s.Samples) > 0 {
+			first = s.Samples[0].T
 		}
-		if g == nil {
-			g = &monitorGroup{labels: maps.Clone(s.Labels), win: window{agg: mr.m.Query.TimeAgg, bucket: mr.m.Bucket()}}
-			mr.groups[k] = g
-			if len(s.Samples) > 0 && s.Samples[0].T.Before(mr.heldTill) && mr.held0[sse.PairKey(mr.m.Notified(s.Labels))] {
-				g.state, g.firing, g.assumed = stateAlert, true, true
-			}
-		}
+		g := mr.group(k, s.Labels, first)
 		mr.readSlow(g, k)
 		for _, p := range s.Samples {
 			if !p.T.After(g.read) {
-				return &notReplayed{"its metric's points for one group don't come in time order"}
+				return errOrder
 			}
 			g.read = p.T
 		}
@@ -1008,10 +1099,10 @@ func (mr *monitorRun) judge(ctx context.Context, h History, pieces [][2]time.Tim
 // under what an answer of Datadog's is read to.
 const finePart = 4_000_000
 
-// parts are a piece of so many groups in parts that at rules.Finest hold no
-// more than half of --max-samples.
-func (mr *monitorRun) parts(groups int, p [2]time.Time) [][2]time.Time {
-	size := time.Duration(min(mr.maxHeld/2, finePart)/groups) * rules.Finest
+// parts are a piece of so many groups in parts that, with a point at each
+// step, hold no more than half of --max-samples.
+func (mr *monitorRun) parts(groups int, p [2]time.Time, step time.Duration) [][2]time.Time {
+	size := time.Duration(min(mr.maxHeld/2, finePart)/max(groups, 1)) * step
 	size = max(size/mr.every, 1) * mr.every
 	var out [][2]time.Time
 	for a := p[0]; a.Before(p[1]); a = a.Add(size) {
@@ -1055,7 +1146,7 @@ func (mr *monitorRun) slowParts(series []prom.Series, p [2]time.Time) (parts [][
 	if p[0].Before(a) {
 		parts, slow = append(parts, [2]time.Time{p[0], a}), append(slow, false)
 	}
-	for _, x := range mr.parts(len(series), [2]time.Time{a, b}) {
+	for _, x := range mr.parts(len(series), [2]time.Time{a, b}, rules.Finest) {
 		parts, slow = append(parts, x), append(slow, true)
 	}
 	if b.Before(p[1]) {
@@ -1183,18 +1274,26 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 		return nil, errNoDatadog
 	}
 	m := r.Monitor
-	kind, err := dd.MetricType(ctx, m.Query.Metric)
-	if err != nil {
-		return nil, err
+	metrics := m.Query.Metrics()
+	kinds := make([]string, len(metrics))
+	for i, q := range metrics {
+		if kinds[i], err = dd.MetricType(ctx, q.Metric); err != nil {
+			return nil, err
+		}
 	}
 	every, pieces := monitorPieces(r, from, to)
 	delay, _ := m.Delay(r.Late)
 	first, last := monitorEvals(m, from, to)
 	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
-		zero:   m.OnMissing == "default" && (m.Query.Mod != "" || kind == "count"),
+		zero:   m.OnMissing == "default" && (m.Query.Mod != "" || kinds[0] == "count"),
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}
 	if mr.maxHeld <= 0 {
 		mr.maxHeld = prom.DefaultMaxSamples
+	}
+	if len(m.Query.Math) > 0 {
+		mr.math = newMathRun(mr, kinds)
+		mr.none = m.Query.Value(make([]float64, len(metrics)))
+		mr.zero = m.OnMissing == "default" && mr.math.zero
 	}
 	e := first
 	if warm && len(pieces) > 0 {
@@ -1204,21 +1303,31 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 			e = first
 		}
 	}
-	if err := mr.judge(ctx, target, pieces); err != nil {
-		return nil, err
+	if mr.math == nil {
+		if err := mr.judge(ctx, target, pieces); err != nil {
+			return nil, err
+		}
 	}
 	if warm && !values && len(pieces) > 0 {
 		mr.holdFiring(r, firingOf(ctx, r.Name), pieces[0][0], e, first)
 	}
 	expr := m.Query.Inner(every)
 	for _, p := range pieces {
-		series, err := target.QueryRange(ctx, expr, p[0], p[1], every)
-		if err != nil {
-			return nil, err
+		var series []prom.Series
+		parts, slow := [][2]time.Time{p}, []bool{false}
+		if mr.math == nil {
+			if series, err = target.QueryRange(ctx, expr, p[0], p[1], every); err != nil {
+				return nil, err
+			}
+			parts, slow = mr.slowParts(series, p)
+		} else {
+			parts = mr.parts(mr.math.series(), p, every)
+			slow = make([]bool, len(parts))
 		}
-		parts, slow := mr.slowParts(series, p)
 		for i, p := range parts {
 			switch {
+			case mr.math != nil:
+				err = mr.math.read(ctx, target, p)
 			case len(parts) == 1 && !slow[i]:
 				err = mr.add(series)
 			case slow[i]:
@@ -1247,6 +1356,9 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 			// Of the times, those a window still to come may hold.
 			if i, _ := slices.BinarySearchFunc(mr.times, e.Add(-delay-m.Query.Window), time.Time.Compare); i > 0 {
 				mr.times = slices.Clone(mr.times[i:])
+			}
+			if mr.math != nil {
+				mr.math.done(e.Add(-delay - m.Query.Window))
 			}
 		}
 	}
