@@ -157,7 +157,7 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
 	defer cancel()
-	ran, fired := replay.RunEach(rctx, s.withNewRelic(s.h), [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
+	ran, fired := replay.RunEach(rctx, s.withOthers(s.h), [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
 	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, err
@@ -176,11 +176,11 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	if err != nil {
 		return nil, err
 	}
-	rep.NearMisses, _, _ = source.NearMisses(rctx, s.h, []replay.Version{{Rules: withoutNewRelic(current)}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
+	rep.NearMisses, _, _ = source.NearMisses(rctx, s.withOthers(s.h), []replay.Version{{Rules: withoutNewRelic(current)}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
 	// And, when it was caught, how much room each rule that caught it had.
 	if !s.cfg.NoRooms {
 		var roomDone bool
-		rep.Rooms, roomDone, _ = source.Rooms(rctx, s.h, []replay.Version{{Rules: withoutNewRelic(current)}}, &only, o, step, s.cfg.Parallel)
+		rep.Rooms, roomDone, _ = source.Rooms(rctx, s.withOthers(s.h), []replay.Version{{Rules: withoutNewRelic(current)}}, &only, o, step, s.cfg.Parallel)
 		rep.RoomsCut = !roomDone
 	}
 	v, ok := verdict.ViewIncident(rep, in.ID, in.Start)
@@ -242,6 +242,8 @@ func changedRule(current []rules.Rule, c incidentChange) ([]rules.Rule, error) {
 	}
 	r := current[i]
 	switch {
+	case r.Monitor != nil:
+		return nil, errors.New(notYetDatadogChange)
 	case r.Graph != nil:
 		return nil, fmt.Errorf("%s is a Grafana rule: only Prometheus rules are changed here", r.Name)
 	case r.Unsupported != "":

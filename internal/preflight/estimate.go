@@ -180,7 +180,7 @@ func (p *run) estimate(ctx context.Context, rd *read) {
 		p.hourly(ctx, rs)
 		p.backfill(ctx, rs)
 	}
-	p.beside(rd)
+	p.beside(ctx, rd)
 	p.whileBacktest()
 	p.backtests(ctx, rd)
 	p.memory(rs)
@@ -191,6 +191,8 @@ func (p *run) apiOf(planned string) string {
 	switch {
 	case planned == "":
 		return "prometheus"
+	case planned == "datadog":
+		return "datadog"
 	case strings.HasPrefix(planned, "grafana/") && p.c.Serve.Grafana != "":
 		return "grafana"
 	}
@@ -546,7 +548,7 @@ func (p *run) nights(catchUp []map[string]int, at float64) {
 }
 
 // beside counts what serve asks a day beside the runs.
-func (p *run) beside(rd *read) {
+func (p *run) beside(ctx context.Context, rd *read) {
 	s := p.c.Serve
 	by := map[string]int{}
 	watch := int(24 * time.Hour / max(s.Watch, time.Second))
@@ -571,6 +573,18 @@ func (p *run) beside(rd *read) {
 	if rd != nil {
 		if n := newRelicRequests(rd.all); n > 0 {
 			by["newrelic"] = n
+		}
+		asked, pages := p.datadogRequests(ctx, rd.all)
+		if asked > 0 {
+			by["datadog"] = asked
+		}
+		// The list of Datadog's monitors is read in pages.
+		if pages > 1 {
+			every := s.AlarmsEvery
+			if every <= 0 {
+				every = 10 * time.Minute
+			}
+			by["alarms"] += (pages - 1) * int(24*time.Hour/every)
 		}
 	}
 	if rd != nil && s.CheckReplay && len(replayable(rd.all)) > 0 {
@@ -668,12 +682,48 @@ func newRelicRequests(rs []rules.Rule) int {
 	return n + len(types)*24
 }
 
+// datadogRequests is how many requests Datadog's monitors cost a day of
+// serve's hourly runs, as replay.Plan counts each run's, and each metric's
+// type once a day; and pages, how many requests reading their list takes.
+func (p *run) datadogRequests(ctx context.Context, rs []rules.Rule) (asked, pages int) {
+	var monitors []rules.Rule
+	listed := 0
+	metrics := map[string]bool{}
+	for _, r := range rs {
+		if r.Monitor == nil {
+			continue
+		}
+		listed++
+		if r.Unsupported == "" {
+			monitors = append(monitors, r)
+			metrics[r.Monitor.Query.Metric] = true
+		}
+	}
+	if listed > 0 {
+		pages = listed/100 + 1
+	}
+	if len(monitors) == 0 {
+		return 0, pages
+	}
+	s := p.c.Serve
+	day := p.now.Truncate(24 * time.Hour)
+	for k := 1; k <= max(int(24*time.Hour/s.Every), 1); k++ {
+		to := day.Add(time.Duration(k) * s.Every).Truncate(s.Step)
+		asked += p.piece(ctx, monitors, to.Add(-s.Every-s.Settle).Truncate(s.Step), to)["datadog"]
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return asked + len(metrics), pages
+}
+
 // besideSaid says what each of Beside's keys counts.
 var besideSaid = map[string]string{
 	"rules":                 "the rules read every --watch",
 	"loki_rules":            "--loki's rules read every --watch",
 	"alarms":                "the alarms read every --alarms-every",
 	"newrelic":              "New Relic's conditions' history, a chunk of each day of a window (docs/design/newrelic.md), and the first day it keeps of each data type, each hour",
+	"datadog":               "Datadog's monitors' metrics, asked by each run, and each metric's type once a day (docs/design/datadog.md)",
 	"check_replay":          "the replay check",
 	"scrape_intervals":      "the scrape intervals",
 	"grafana_notifications": "Grafana's templates",

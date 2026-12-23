@@ -2,6 +2,7 @@ package preflight
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -89,7 +90,7 @@ func TestEstimateNewRelic(t *testing.T) {
 	c := config()
 	c.Serve.Alarms = []serve.AlarmsAt{{Source: "newrelic-prod", URL: nrURL}}
 	p := newRun(c)
-	p.beside(&read{all: rs})
+	p.beside(context.Background(), &read{all: rs})
 	if b := p.r.Estimates.Beside; b == nil || b.By["newrelic"] != 4+1+8+24 || b.By["alarms"] != 144 {
 		t.Errorf("%+v", b)
 	}

@@ -223,7 +223,7 @@ func TestSearchesNotWithDatadog(t *testing.T) {
 	}{
 		{[]string{"--rules", monitors}, "--grafana-searches replays the rules --grafana reads"},
 		{[]string{"--rules", monitors, "--grafana", srv.URL}, "say where the firings come from"},
-		{[]string{"--grafana", srv.URL}, "--datadog replays the monitors among --rules"},
+		{[]string{"--grafana", srv.URL}, "--datadog replays Datadog's monitors"},
 	} {
 		var stdout, stderr strings.Builder
 		if code := run(slices.Concat(base, c.args), &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), c.want) {

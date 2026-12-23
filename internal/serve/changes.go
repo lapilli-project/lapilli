@@ -638,7 +638,7 @@ func (s *Server) proposalRooms(ctx context.Context, cmp *verdict.Comparison, bef
 	} else {
 		rctx, cancel := context.WithTimeout(s.askedFor(ctx), left)
 		defer cancel()
-		if _, err := source.CompareRooms(rctx, s.h, []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, judged, judged, s.cfg.Step, s.cfg.Parallel); err != nil && rctx.Err() == nil {
+		if _, err := source.CompareRooms(rctx, s.withOthers(s.h), []replay.Version{{Rules: before}}, []replay.Version{{Rules: after}}, cmp, judged, judged, s.cfg.Step, s.cfg.Parallel); err != nil && rctx.Err() == nil {
 			s.log.Warn("looking at room in a proposal's catches", "err", err)
 		}
 	}
@@ -820,7 +820,8 @@ func apiPath(path string) bool {
 // Mimir's, a Cortex's or an Amazon ruler's, has no off: retiring it is
 // deleting it.
 func (s *Server) offable(f found) bool {
-	return f.rule.UID != "" || f.rule.Cloud != "" || (s.rulerKept(f) && s.ruler.Kind == source.RulerAzure)
+	// Nothing is written to Datadog, so a monitor isn't turned off.
+	return f.rule.UID != "" || f.rule.Cloud != "" && f.rule.Monitor == nil || (s.rulerKept(f) && s.ruler.Kind == source.RulerAzure)
 }
 
 // isOff reports whether a rule is off: paused in Grafana, or disabled.
@@ -846,6 +847,9 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 	f, err := s.current(ctx, q.Rule, false)
 	if err != nil {
 		return 0, err
+	}
+	if f.rule.Monitor != nil {
+		return 0, bad("Not yet for Datadog's monitors: a change to one is made in Datadog, and its backtest isn't run.")
 	}
 	// Reading the rules again, from where they are kept, costs whatever a
 	// proposal is refused for after it: each read is a try, a reader's

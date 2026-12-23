@@ -395,7 +395,7 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 			if stopped() {
 				return math.MaxInt
 			}
-			pl := replay.Plan(p.lane, []replay.Version{{Rules: rulesOf(b)}}, b.from, b.to, step)
+			pl := replay.Plan(s.withOthers(p.lane), []replay.Version{{Rules: rulesOf(b)}}, b.from, b.to, step)
 			// A Grafana rule may ask more than Plan counts (replay.Planned
 			// says Unsure): an allowance of twice the queries a rule of its
 			// kind has at most, which a query of data returning nothing and
@@ -438,7 +438,7 @@ func (s *Server) replayLeftAlone(ctx context.Context, held *leftAloneHeld, pr *p
 		wg.Go(func() {
 			defer func() { <-sem }()
 			rs := rulesOf(b)
-			got, fired := replay.RunEach(rctx, s.withNewRelic(p.lane), [][]replay.Version{{{Rules: rs}}}, b.from, b.to, step, p.parallel)
+			got, fired := replay.RunEach(rctx, s.withOthers(p.lane), [][]replay.Version{{{Rules: rs}}}, b.from, b.to, step, p.parallel)
 			// The cases each rule is asked for, by name.
 			cases := map[string][][]int{}
 			for i, r := range rs {

@@ -675,7 +675,7 @@ func (s *Server) runs(ctx context.Context, o verdict.Options) {
 			// failed for nothing of its own.
 			s.hold(ctx, kind, from, now, yieldedWait(err))
 			return
-		case unfinished && to.Sub(cursor) > s.cfg.Every:
+		case unfinished && to.Sub(cursor) > s.shortest(ctx, found, from, to):
 			// Too much at once for the time given: half as much.
 			piece = to.Sub(cursor) / 2
 			s.log.Warn("a run didn't finish within --timeout; replaying less at once", "hours", piece.Hours())
@@ -780,6 +780,47 @@ func margin(r rules.Rule, step time.Duration) time.Duration {
 		}
 	}
 	return need
+}
+
+// monitorPiece is the shortest a run is cut to for Datadog's monitors alone:
+// each reads about a day before what it replays, so that less at once asks
+// hardly less of Datadog, and replays every other rule over again.
+const monitorPiece = 6 * time.Hour
+
+// shortest is the period a run that didn't finish is cut down to: a run's
+// own, --every, or monitorPiece when nothing but monitors were left and
+// another rule was replayed. What is left then is replayed by a later run
+// from where it was missed.
+func (s *Server) shortest(ctx context.Context, f ledger.Found, from, to time.Time) time.Duration {
+	if s.cfg.Datadog == nil || monitorPiece <= s.cfg.Every {
+		return s.cfg.Every
+	}
+	left := map[string]bool{}
+	for name, why := range f.Run.Failed {
+		if why == replay.Unfinished {
+			left[name] = true
+		}
+	}
+	vs, err := s.versions(ctx, from, to)
+	if err != nil || len(left) == 0 {
+		return s.cfg.Every
+	}
+	others := false
+	for _, v := range vs {
+		for _, r := range v.Rules {
+			switch {
+			case r.Monitor != nil:
+			case left[r.Name]:
+				return s.cfg.Every
+			default:
+				others = others || r.Unsupported == ""
+			}
+		}
+	}
+	if !others {
+		return s.cfg.Every
+	}
+	return monitorPiece
 }
 
 // find replays [from, to] and asks for the impact windows in it. It reports
@@ -911,6 +952,7 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 			continue
 		}
 		var set []replay.Version
+		var monitors []string
 		for _, v := range vs {
 			rv := replay.Version{From: v.Since}
 			if !v.Since.After(since) {
@@ -918,12 +960,26 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 			}
 			for _, r := range v.Rules {
 				if groups[since][r.Name] {
+					if r.Monitor != nil {
+						monitors = append(monitors, r.Name)
+					}
 					rv.Rules = append(rv.Rules, r)
 				}
 			}
 			set = append(set, rv)
 		}
-		ran, fs := replay.Run(ctx, s.withNewRelic(s.h), set, since, to, s.cfg.Step, s.cfg.Parallel)
+		// A Datadog monitor fires until it recovers, however long ago that
+		// began: from what the runs before found.
+		rctx := ctx
+		if len(monitors) > 0 {
+			slices.Sort(monitors)
+			on, err := s.l.ReplayedOn(ctx, slices.Compact(monitors), since)
+			if err != nil {
+				return slow(ctx, err)
+			}
+			rctx = replay.WithFiring(ctx, on)
+		}
+		ran, fs := replay.Run(rctx, s.withOthers(s.h), set, since, to, s.cfg.Step, s.cfg.Parallel)
 		fs, over := withinSeries(fs)
 		for _, r := range ran {
 			if over[r.Name] {
@@ -1211,7 +1267,7 @@ func (s *Server) replayedAs() rules.Replaying {
 	s.places.Lock()
 	places := s.places.m
 	s.places.Unlock()
-	p := rules.Replaying{Late: s.cfg.Late, Scrape: s.cfg.ScrapeInterval, DataSources: ds, Kinds: kinds, PromQLTypes: s.cfg.GrafanaPromQLTypes, Places: places,
+	p := rules.Replaying{Points: s.cfg.DatadogStep, Late: s.cfg.Late, Scrape: s.cfg.ScrapeInterval, DataSources: ds, Kinds: kinds, PromQLTypes: s.cfg.GrafanaPromQLTypes, Places: places,
 		NoLoki: s.cfg.Loki == "", NoGrafanaLoki: s.cfg.Loki == "" && s.cfg.Grafana == "", OneLoki: s.cfg.Loki != "" && s.cfg.Grafana == "", NoGrafanaPoints: s.cfg.NoGrafanaPoints}
 	s.listing.Lock()
 	p.Listing, p.LokiListing, p.Unplaced = s.listing.prom, s.listing.loki, s.listing.unplaced
@@ -1378,6 +1434,10 @@ func identity(r rules.Rule) string {
 	// as it was.
 	if r.Logs != "" && r.Graph == nil {
 		id += fmt.Sprintf(" logs %q", r.Logs)
+	}
+	// Two Datadog monitors may have one name and the same tags.
+	if r.Monitor != nil {
+		id += fmt.Sprintf(" %q", r.Identity())
 	}
 	return id
 }
@@ -1996,7 +2056,7 @@ func (s *Server) replayCompared(ctx context.Context, h replay.History, parallel 
 func (s *Server) replayComparedBy(ctx context.Context, h replay.History, parallel int, gone, came []rules.Rule, same int, from, to time.Time, timeout time.Duration, o verdict.Options) (*verdict.Comparison, verdict.Options, error) {
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), timeout)
 	defer cancel()
-	ran, fired := replay.RunEach(rctx, s.withNewRelic(h), [][]replay.Version{{{Rules: gone}}, {{Rules: came}}}, from, to, s.cfg.Step, parallel)
+	ran, fired := replay.RunEach(rctx, s.withOthers(h), [][]replay.Version{{{Rules: gone}}, {{Rules: came}}}, from, to, s.cfg.Step, parallel)
 	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, o, err
@@ -2156,15 +2216,15 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 				if byFirings, ok, err := s.suggestReport(ctx, rep, from, to, o); err != nil {
 					return true, err
 				} else if ok {
-					sugg, _ = source.Suggest(rctx, s.h, steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
+					sugg, _ = source.Suggest(rctx, s.withOthers(s.h), steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 					// A keep_firing_for for the rules that fired again soon
 					// after resolving, in the same time. Cut short, what was
 					// found stands, as the longer fors' does.
-					keep, _ = source.SuggestKeep(rctx, s.h, steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
+					keep, _ = source.SuggestKeep(rctx, s.withOthers(s.h), steady, byFirings, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 				}
 			}
 			var done bool
-			near, done, err = source.NearMisses(rctx, s.h, in.versions, rep, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
+			near, done, err = source.NearMisses(rctx, s.withOthers(s.h), in.versions, rep, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 			if !done {
 				s.log.Warn("the digest's near misses weren't all looked for", "err", err)
 			}
@@ -2197,7 +2257,7 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 			if !s.cfg.NoRooms {
 				var done bool
 				var rerr error
-				rooms, done, rerr = source.Rooms(rctx, s.h, in.versions, rep, in.o, s.cfg.Step, s.cfg.Parallel)
+				rooms, done, rerr = source.Rooms(rctx, s.withOthers(s.h), in.versions, rep, in.o, s.cfg.Step, s.cfg.Parallel)
 				if roomsCut = rerr != nil || !done; roomsCut {
 					s.log.Warn("the digest's room in the catches wasn't all worked out", "err", rerr)
 					rooms = source.RoomsComplete(rooms)
@@ -2650,7 +2710,7 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 			unkept[id] = true
 		}
 		if nearWork {
-			near, _, err := source.NearMisses(rctx, s.h, in.versions, some, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
+			near, _, err := source.NearMisses(rctx, s.withOthers(s.h), in.versions, some, in.incs, in.o, s.cfg.Step, s.cfg.Parallel, in.excuse)
 			if err != nil {
 				// Tried again later. What was kept stays: what was found may be
 				// short of it. An incident that had nothing kept gets what was
@@ -2690,7 +2750,7 @@ func (s *Server) nearLater(ctx context.Context, o verdict.Options) error {
 			if roomsAll {
 				looked = byWeek[w]
 			}
-			rooms, done, roomErr := source.Rooms(rctx, s.h, in.versions, reportOf(looked), in.o, s.cfg.Step, s.cfg.Parallel)
+			rooms, done, roomErr := source.Rooms(rctx, s.withOthers(s.h), in.versions, reportOf(looked), in.o, s.cfg.Step, s.cfg.Parallel)
 			incomplete := roomErr != nil || !done
 			if incomplete {
 				s.log.Warn("room in the catches wasn't all worked out", "week", from.Format(time.DateOnly), "err", roomErr)

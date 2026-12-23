@@ -269,6 +269,9 @@ func (s *Server) checkDay(ctx context.Context, known []rules.Rule, names map[str
 	}
 	replayed = verdict.Whole(replayed, verdict.WholeAlarms(alarms))
 	series := s.checkSeries(ofSeries)
+	if s.h == nil {
+		series = nil // cloud alarms alone: their copied history is all
+	}
 	// What Grafana's rules really fired, from its own state history where
 	// it serves one, and GRAFANA_ALERTS, read first where Grafana may keep
 	// it too, holds nothing (docs/design/grafanahistory.md).

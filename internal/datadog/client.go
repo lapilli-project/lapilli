@@ -88,22 +88,58 @@ type Client struct {
 	gaps  map[string]time.Duration
 	sent  time.Time
 	regap chan struct{}
-	types map[string]*metricType
+	// types are the metrics' types Datadog has answered, asking those being
+	// asked now.
+	types  map[string]metricType
+	asking map[string]*askedType
 	// kept are, by query and step, the ranges Datadog showed it answers at
 	// the step (gridded).
 	kept map[string]kept
+	// listing is a list of monitors being read (Monitors).
+	listing listing
 }
 
-// kept is a range answered at the step asked: from a on, any no longer.
+// kept is a range answered at the step asked, when it began age ago: any no
+// older and no longer is too. One the client outlives is older by then.
 type kept struct {
-	a    time.Time
-	span time.Duration
+	age, span time.Duration
 }
 
+// metricType is a type Datadog answered, and when.
 type metricType struct {
-	once sync.Once
+	typ string
+	at  time.Time
+}
+
+// askedType is a metric's type being asked for, which others wanting it
+// wait for. done is closed once typ and err are set; own says the request
+// failed for the asker's own time or yield, which says nothing to anyone
+// else.
+type askedType struct {
+	done chan struct{}
 	typ  string
 	err  error
+	own  bool
+}
+
+const (
+	// typeFor is how long a metric's type is kept: it can be changed in
+	// Datadog, and serve's client lives as long as serve does.
+	typeFor = 24 * time.Hour
+	// maxCached bounds the types and the ranges kept: past it, one is
+	// forgotten and asked for again.
+	maxCached = 10_000
+)
+
+// room makes room for one more in m, which holds maxCached at most.
+func room[V any](m map[string]V, key string) {
+	if _, ok := m[key]; ok || len(m) < maxCached {
+		return
+	}
+	for k := range m {
+		delete(m, k)
+		return
+	}
 }
 
 // New is a client of the site in o. Its key files are read once, to fail
@@ -113,7 +149,7 @@ func New(o Options) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{keys: o.Keys, max: o.MaxSamples, now: o.Now, perHour: o.PerHour,
-		gaps: map[string]time.Duration{}, regap: make(chan struct{}), types: map[string]*metricType{}, kept: map[string]kept{}}
+		gaps: map[string]time.Duration{}, regap: make(chan struct{}), types: map[string]metricType{}, asking: map[string]*askedType{}, kept: map[string]kept{}}
 	if c.max <= 0 {
 		c.max = prom.DefaultMaxSamples
 	}
@@ -314,40 +350,67 @@ func (c *Client) wait(ctx context.Context) error {
 }
 
 // MetricType is the type Datadog's metadata gives a metric (gauge, rate,
-// count, ...), asked once for each.
+// count, ...). An answer is kept a day; an error isn't, so that the metric
+// is asked for again.
 func (c *Client) MetricType(ctx context.Context, metric string) (string, error) {
 	// A metric's name is part of the path: none that would leave it.
 	if metric == "" || metric == "." || metric == ".." {
 		return "", fmt.Errorf("no metric is named %q", metric)
 	}
-	c.mu.Lock()
-	t := c.types[metric]
-	if t == nil {
-		t = &metricType{}
-		c.types[metric] = t
+	for {
+		c.mu.Lock()
+		if t, ok := c.types[metric]; ok && c.now().Sub(t.at) < typeFor {
+			c.mu.Unlock()
+			return t.typ, nil
+		}
+		a, waits := c.asking[metric]
+		if !waits {
+			a = &askedType{done: make(chan struct{})}
+			c.asking[metric] = a
+		}
+		c.mu.Unlock()
+		if !waits {
+			a.typ, a.err = c.askType(ctx, metric)
+			a.own = a.err != nil && (ctx.Err() != nil || errors.Is(a.err, prom.ErrPastDeadline) || prom.IsYielded(a.err))
+			c.mu.Lock()
+			delete(c.asking, metric)
+			if a.err == nil {
+				room(c.types, metric)
+				c.types[metric] = metricType{a.typ, c.now()}
+			}
+			c.mu.Unlock()
+			close(a.done)
+			return a.typ, a.err
+		}
+		select {
+		case <-a.done:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+		if !a.own {
+			return a.typ, a.err
+		}
 	}
-	c.mu.Unlock()
-	t.once.Do(func() {
-		if t.err = c.wait(ctx); t.err != nil {
-			return
-		}
-		b, err := c.api.Get(ctx, "/api/v1/metrics/"+url.PathEscape(metric), 64<<10)
-		if err != nil {
-			t.err = fmt.Errorf("the type of metric %s: %w", metric, err)
-			return
-		}
-		var meta struct {
-			Type *string `json:"type"`
-		}
-		if err := json.Unmarshal(b, &meta); err != nil {
-			t.err = fmt.Errorf("the type of metric %s: an answer that isn't its metadata", metric)
-			return
-		}
-		if meta.Type != nil {
-			t.typ = *meta.Type
-		}
-	})
-	return t.typ, t.err
+}
+
+func (c *Client) askType(ctx context.Context, metric string) (string, error) {
+	if err := c.wait(ctx); err != nil {
+		return "", err
+	}
+	b, err := c.api.Get(ctx, "/api/v1/metrics/"+url.PathEscape(metric), 64<<10)
+	if err != nil {
+		return "", fmt.Errorf("the type of metric %s: %w", metric, err)
+	}
+	var meta struct {
+		Type *string `json:"type"`
+	}
+	if err := json.Unmarshal(b, &meta); err != nil {
+		return "", fmt.Errorf("the type of metric %s: an answer that isn't its metadata", metric)
+	}
+	if meta.Type == nil {
+		return "", nil
+	}
+	return *meta.Type, nil
 }
 
 // QueryRange is the points of expr, a monitor's inner query, at every step
@@ -474,7 +537,8 @@ func (c *Client) gridded(ctx context.Context, expr string, a, b time.Time, step 
 	c.mu.Lock()
 	k, ok := c.kept[key]
 	c.mu.Unlock()
-	if ok && !a.Before(k.a) && b.Sub(a) <= k.span {
+	age := c.now().Sub(a)
+	if ok && age <= k.age && b.Sub(a) <= k.span {
 		return true, nil
 	}
 	ans, err := c.post(ctx, "default_zero("+rules.Ungrouped(expr)+")", a, b, step)
@@ -492,7 +556,8 @@ func (c *Client) gridded(ctx context.Context, expr string, a, b time.Time, step 
 		return false, nil
 	}
 	c.mu.Lock()
-	c.kept[key] = kept{a, b.Sub(a)}
+	room(c.kept, key)
+	c.kept[key] = kept{age, b.Sub(a)}
 	c.mu.Unlock()
 	return true, nil
 }

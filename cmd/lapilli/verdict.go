@@ -121,6 +121,10 @@ Where the firings come from (pick one; --firings may go beside any but --alerts)
                                     read with --newrelic-key-file's key;
                                     lapilli serve replays them too, each
                                     hour, without a --prometheus)
+                        Datadog     --datadog's URL (its metric monitors,
+                                    read with --datadog's keys; lapilli serve
+                                    replays them too, likewise. One SOURCE
+                                    of them at most)
                       An alarm and a rule of one name are told apart by the
                       source: "HighCPU [cloudwatch-prod]"
   --loki-rules PATH   also replay Loki ruler rule files, or a directory of
@@ -426,10 +430,15 @@ Where the history is (needed for --rules, --alerts and --impact):
                       Datadog's monitor API answers them or as Terraform's
                       JSON, against Datadog's metric history: URL is one of
                       Datadog's sites, such as https://api.datadoghq.com or
-                      https://api.datadoghq.eu
+                      https://api.datadoghq.eu. Also those of --alarms
+                      SOURCE=URL, this URL, read with the monitors_read
+                      permission. lapilli serve takes it with such an
+                      --alarms, and replays the monitors read in its runs.
+                      Nothing is written to Datadog
   --datadog-api-key-file FILE, --datadog-app-key-file FILE
                       the API key and the application key (metrics_read,
-                      timeseries_query) Datadog is asked with
+                      timeseries_query; monitors_read with --alarms)
+                      Datadog is asked with
   --datadog-token-file FILE
                       an access token instead of the two keys
   --datadog-max-rate N
@@ -1763,18 +1772,14 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 			given = append(given, src.flag)
 		}
 	}
-	// New Relic's conditions are asked of New Relic: a run of rules in
-	// files and its alarms needs no --prometheus for them. A rule written
-	// in PromQL beside them is listed, with why, without one.
-	nrAlarms := 0
-	for _, a := range f.alarms {
-		if k, _ := source.AlarmsKind(a.url); k == source.AlarmsNewRelic {
-			nrAlarms++
-		}
-	}
-	// Alone, they are asked of New Relic: a serve of them needs no history.
-	otherRules := sources > 0 || lokiToo || len(f.alarms) > nrAlarms
-	needsHistory := f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > nrAlarms || f.alerts || f.anyImpact() || f.depends != "" ||
+	// New Relic's conditions are asked of New Relic, and Datadog's monitors
+	// of Datadog: a run of rules in files and their alarms needs no
+	// --prometheus for them. A rule written in PromQL beside them is listed,
+	// with why, without one.
+	elsewhere := f.alarmsAskedElsewhere()
+	// Alone, they are asked there: a serve of them needs no history.
+	otherRules := sources > 0 || lokiToo || len(f.alarms) > elsewhere
+	needsHistory := f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > elsewhere || f.alerts || f.anyImpact() || f.depends != "" ||
 		f.newrelic == "" && (len(f.rules) > 0 || following || f.checkReplay && f.checkReplaySet)
 	rulesToo := sources > 0 || len(f.alarms) > 0 || lokiToo
 	if err := f.validDatadog(serve != nil); err != nil {
@@ -3429,7 +3434,7 @@ func readRules(ctx context.Context, f *verdictFlags, h history, stderr io.Writer
 		if err != nil {
 			return nil, err
 		}
-		a.Warn, a.NerdGraph = warnLine(stderr), f.nerdGraph
+		a.Warn, a.NerdGraph, a.Datadog = warnLine(stderr), f.nerdGraph, f.dd.client
 		more, _, err := a.Read(ctx)
 		if err != nil {
 			return nil, err
@@ -3646,9 +3651,9 @@ var newAlarms = func(ctx context.Context, at alarmsFlag) (*source.Alarms, error)
 	if err != nil {
 		return nil, err
 	}
-	// New Relic's are read with --newrelic's key, not a cloud's
-	// credentials.
-	if a.Kind == source.AlarmsNewRelic {
+	// New Relic's are read with --newrelic's key, and Datadog's with
+	// --datadog's, not a cloud's credentials.
+	if a.Kind == source.AlarmsNewRelic || a.Kind == source.AlarmsDatadog {
 		return a, nil
 	}
 	kind := source.AlarmsCredentials(a.Kind)

@@ -108,6 +108,13 @@ func TieKey(r rules.Rule) (id, name string, ok bool) {
 		}
 		return r.NRQL.ID, r.AlertName(), r.NRQL.ID != ""
 	}
+	if r.Monitor != nil {
+		// A Datadog monitor likewise: its document's source is its ID.
+		if r.Namespace == "" || r.Unsupported == "" {
+			return "", "", false
+		}
+		return r.Source, r.AlertName(), true
+	}
 	if r.Cloud == "" || r.Namespace == "" || r.Expr != "" {
 		return "", "", false
 	}

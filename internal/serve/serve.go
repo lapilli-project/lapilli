@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/cloud"
+	"lapilli.dev/internal/datadog"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/oncall"
 	"lapilli.dev/internal/prom"
@@ -83,8 +84,16 @@ type Config struct {
 	// Relic's reads are replayed against it, and read with it. nil for
 	// none (docs/design/newrelic.md).
 	NewRelic *source.NerdGraph
-	Alerts   bool
-	RuleRE   *regexp.Regexp
+	// Datadog is the Datadog site --datadog names, with its keys and its
+	// pace: the monitors an --alarms of Datadog's reads are read through it
+	// and replayed against it. One client for as long as serve runs. nil
+	// for none (docs/design/datadog.md).
+	Datadog *datadog.Client
+	// DatadogStep is --datadog-step: the interval monitors' points are read
+	// at, 0 for the replay's own.
+	DatadogStep time.Duration
+	Alerts      bool
+	RuleRE      *regexp.Regexp
 
 	Incidents string // the incidents file, read again each run
 	Impact    string
@@ -1135,6 +1144,20 @@ func (s *Server) newAlarms(ctx context.Context) error {
 			s.alarmWrites[a.Source] = source.Creds{}
 			continue
 		}
+		if a.Kind == source.AlarmsDatadog {
+			// Read with --datadog's client, as they are replayed. Only
+			// reads: nothing is written to Datadog.
+			if s.cfg.Datadog == nil {
+				return fmt.Errorf("--alarms %s: Datadog's monitors are read with --datadog and its key files", a.Source)
+			}
+			if slices.ContainsFunc(s.alarms, func(b *source.Alarms) bool { return b.Kind == source.AlarmsDatadog }) {
+				return fmt.Errorf("--alarms %s: one source of Datadog's monitors at most, --datadog's", a.Source)
+			}
+			a.Datadog = s.cfg.Datadog
+			s.alarms = append(s.alarms, a)
+			s.alarmWrites[a.Source] = source.Creds{}
+			continue
+		}
 		kind := source.AlarmsCredentials(a.Kind)
 		if a.Reads.Sign, err = requestAuth(ctx, kind, a.URL, ""); err != nil {
 			return fmt.Errorf("--alarms %s: %w", a.Source, err)
@@ -1185,16 +1208,33 @@ func (s *Server) alarmsEvery() time.Duration {
 	return 10 * time.Minute
 }
 
-// withNewRelic is h, the runs' history or a lane's of its own, beside
-// --newrelic's account, which New Relic's conditions are replayed against:
-// h as it is without one. What replays rules is given it; s.h stays nil
-// where New Relic is all there is to ask, which the steps that ask PromQL
-// go by.
-func (s *Server) withNewRelic(h replay.History) replay.History {
-	if s.cfg.NewRelic == nil {
+// withOthers is h, the runs' history or a lane's of its own, beside
+// --newrelic's account and --datadog's site, which New Relic's conditions
+// and Datadog's monitors are replayed against: h as it is without either.
+// What replays rules is given it; s.h stays nil where they are all there is
+// to ask, which the steps that ask PromQL go by.
+func (s *Server) withOthers(h replay.History) replay.History {
+	if s.cfg.NewRelic == nil && s.cfg.Datadog == nil {
 		return h
 	}
-	return replay.WithNewRelic(h, s.cfg.NewRelic)
+	if h == nil {
+		// A rule in PromQL an older version still holds fails, saying so.
+		h = noHistory{}
+	}
+	if s.cfg.NewRelic != nil {
+		h = replay.WithNewRelic(h, s.cfg.NewRelic)
+	}
+	if s.cfg.Datadog != nil {
+		h = replay.WithDatadog(h, s.cfg.Datadog)
+	}
+	return h
+}
+
+// noHistory is the history where there is none in PromQL.
+type noHistory struct{}
+
+func (noHistory) QueryRange(context.Context, string, time.Time, time.Time, time.Duration) ([]prom.Series, error) {
+	return nil, errors.New("there is no Prometheus to ask (--prometheus)")
 }
 
 // withoutNewRelic are rs but for New Relic's conditions: what the steps that

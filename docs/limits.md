@@ -267,10 +267,12 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's metric monitors are replayed by `lapilli verdict --datadog` alone,
-  from files: not by `lapilli serve`, a pull request's recipe or MCP, with no
-  window proposals and no writes to Datadog. Only the plain query form is
-  replayed, and no count metric. An answer with two series whose tags come to
+- Datadog's metric monitors are replayed by `lapilli verdict --datadog` and by
+  `lapilli serve` (those it reads with `--alarms`, one source), not by a pull
+  request's recipe or MCP, with no proposals of a change and no writes to
+  Datadog. Only the plain query form is replayed, and no count metric. That a
+  metric is a count is learnt as it is asked, so such a monitor's copied
+  history isn't tied to it. An answer with two series whose tags come to
   the same labels fails the rule, as they can't be told apart. With
   `--compare`, a pull request's monitors decide how many requests a run makes:
   they are paced by `--datadog-max-rate`, by default half the rate limit

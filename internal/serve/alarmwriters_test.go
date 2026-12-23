@@ -12,7 +12,8 @@ import (
 
 // Every kind --alarms reads is written, or says here why it isn't.
 func TestAlarmWriters(t *testing.T) {
-	readOnly := map[string]string{source.AlarmsNewRelic: "its conditions are read with a key that only reads"}
+	readOnly := map[string]string{source.AlarmsNewRelic: "its conditions are read with a key that only reads",
+		source.AlarmsDatadog: "its monitors are read with keys, and nothing is written to Datadog"}
 	for _, kind := range source.AlarmsKinds {
 		w, why := alarmWriters[kind], readOnly[kind]
 		if (w == nil) == (why == "") {
@@ -28,7 +29,7 @@ func TestAlarmWriters(t *testing.T) {
 
 func TestAlarmKindWithoutWriter(t *testing.T) {
 	ctx := context.Background()
-	for _, kind := range []string{source.AlarmsNewRelic, "unheard-of"} {
+	for _, kind := range []string{source.AlarmsNewRelic, source.AlarmsDatadog, "unheard-of"} {
 		s := &Server{alarms: []*source.Alarms{{Source: "x", Kind: kind}}}
 		s.cfg.ChangesIn = []string{"x:*"}
 		tg := alarmTarget{s}

@@ -92,7 +92,7 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 	if one[0].Graph != nil {
 		in.MaxPairs, in.Partial = sweepReplaysMost, true
 	}
-	rep, err := replay.SweepRule(rctx, s.h, in, s.cfg.Step)
+	rep, err := replay.SweepRule(rctx, s.withOthers(s.h), in, s.cfg.Step)
 	switch {
 	case err == nil:
 		return rep, one[0], nil
@@ -286,7 +286,8 @@ func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
 		case rep.NumberSwept:
 			x.Number = verdict.Number(row.Number)
 		}
-		if !row.Now {
+		// A Datadog monitor's change is made in Datadog: no row proposes one.
+		if !row.Now && r.Monitor == nil {
 			// A "for" of none is no proposal's: the row's number alone is.
 			differs := row.For != r.For
 			x.ProposeFor, x.NoFor = differs && row.For > 0, differs && row.For <= 0

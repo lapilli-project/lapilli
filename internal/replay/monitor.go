@@ -907,6 +907,9 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	if err := mr.judge(ctx, target, pieces); err != nil {
 		return nil, err
 	}
+	if warm && !values && len(pieces) > 0 {
+		mr.holdFiring(r, firingOf(ctx, r.Name), pieces[0][0], e, first)
+	}
 	expr := m.Query.Inner(every)
 	for _, p := range pieces {
 		series, err := target.QueryRange(ctx, expr, p[0], p[1], every)
@@ -958,6 +961,51 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 		noteVanished(ctx)
 	}
 	return mr.series(), nil
+}
+
+type firingKey struct{}
+
+// WithFiring is ctx under which a monitor's replay starts from what was
+// firing before it, by its rule's name, as the replays before it found: only
+// OK ends a firing, and what began it may be older than the metric read
+// before the period. Without it a group quiet, or between its threshold and
+// its recovery one, for longer than that would start as OK.
+func WithFiring(ctx context.Context, on map[string][]firing.Firing) context.Context {
+	return context.WithValue(ctx, firingKey{}, on)
+}
+
+func firingOf(ctx context.Context, name string) []firing.Firing {
+	on, _ := ctx.Value(firingKey{}).(map[string][]firing.Firing)
+	return on[name]
+}
+
+// holdFiring starts as firing the groups of on that fired from the first
+// evaluation worked out, warm, or before it, and still at first, the first
+// of the period: what is read from lo on then says what becomes of them.
+// Whether one was in Warn or Alert isn't known: in Alert, which comes down
+// to Warn, or OK, at the same values as from Warn or nearly.
+func (mr *monitorRun) holdFiring(r rules.Rule, on []firing.Firing, lo, warm, first time.Time) {
+	for _, f := range on {
+		if f.Start.After(warm) || !f.End.IsZero() && !f.End.After(first) {
+			continue
+		}
+		group := map[string]string{}
+		for _, k := range r.Monitor.Query.By {
+			if v, ok := f.Labels[k]; ok {
+				group[k] = v
+			}
+		}
+		// Its labels may not say its group: a tag another label hides.
+		if len(group) != len(r.Monitor.Query.By) || !maps.Equal(r.FiringLabels(group), f.Labels) {
+			continue
+		}
+		k := sse.PairKey(group)
+		if mr.groups[k] != nil {
+			continue
+		}
+		mr.groups[k] = &monitorGroup{labels: group, win: window{agg: r.Monitor.Query.TimeAgg, bucket: r.Monitor.Bucket()},
+			slow: mr.slow[k], last: lo, state: stateAlert, firing: true}
+	}
 }
 
 // monitorFirings are a monitor's firings from its series: the evaluations it

@@ -1769,6 +1769,9 @@ func (s *Server) ruleChangesOf(r *http.Request, v *ruleView) error {
 		}
 		return err
 	}
+	if f.rule.Monitor != nil {
+		return nil // nothing to propose: its page says where it is changed
+	}
 	if h, ok := f.rule.OneEventHolds(); ok {
 		v.EventWindow = verdict.Duration(h.Longest)
 		if h.Queried > 0 {

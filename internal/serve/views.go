@@ -1586,6 +1586,9 @@ type ruleView struct {
 	// NewRelic says it is a New Relic condition, whose sweep and change are
 	// not yet (newrelictext.go).
 	NewRelic bool `json:"-"`
+	// Datadog says it is a Datadog monitor, which nothing proposes a change
+	// to.
+	Datadog bool `json:"-"`
 	// EditNote opens the note's form (edit=note).
 	EditNote bool
 	// LastWeek is its replay beside what really fired over the last week,
@@ -1778,6 +1781,7 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 			v.For = verdict.Duration(last.For)
 			v.Grafana = last.Graph != nil
 			v.NewRelic = last.NRQL != nil
+			v.Datadog = last.Monitor != nil
 		}
 	}
 	if !v.Known {
@@ -2688,29 +2692,35 @@ type nearLine struct {
 	N      int
 	Gone   bool
 	NowFor string
+	// Datadog says the rule is a Datadog monitor, which nothing proposes a
+	// change to.
+	Datadog bool
 	nearCard
 }
 
 // forsNow are the "for"s of the rules in effect by the names the ledger
 // judges them under, when want; false when this server reads no rules of its
 // own, or hasn't yet, so that nothing is known of them.
-func (s *Server) forsNow(ctx context.Context, want bool) (map[string]time.Duration, bool, error) {
+func (s *Server) forsNow(ctx context.Context, want bool) (map[string]time.Duration, map[string]bool, bool, error) {
 	if !want || !s.replaying() {
-		return nil, false, nil
+		return nil, nil, false, nil
 	}
 	latest, ok, err := s.l.Latest(ctx)
 	if err != nil || !ok {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	all, names, err := s.named(ctx, latest.ID)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
-	out := map[string]time.Duration{}
+	out, monitors := map[string]time.Duration{}, map[string]bool{}
 	for i, n := range names {
 		out[n] = all[i].For
+		if all[i].Monitor != nil {
+			monitors[n] = true
+		}
 	}
-	return out, true, nil
+	return out, monitors, true, nil
 }
 
 // nearLooked says whether an incident's near misses were worked out: as it
@@ -2826,13 +2836,14 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		fors, read, err := s.forsNow(ctx, len(nms) > 0)
+		fors, monitors, read, err := s.forsNow(ctx, len(nms) > 0)
 		if err != nil {
 			return nil, err
 		}
 		for i, nm := range nms {
 			x := nearText(lang(r), nm)
 			x.N = i
+			x.Datadog = monitors[nm.Rule]
 			if now, ok := fors[nm.Rule]; read && !ok {
 				x.Gone = true
 			} else if read && nm.Value == nil && now <= nm.NewFor {

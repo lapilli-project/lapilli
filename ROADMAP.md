@@ -371,8 +371,10 @@ its own, the others held, the report naming which each row moves.
   judged through [recipes/firings](recipes/firings), one script a cloud;
   Datadog's monitors and New Relic's alert conditions the same way since
   0.67, from their events. Datadog's metric monitors of the plain query form
-  are also read from files and replayed by `lapilli verdict --datadog`
-  ([docs/design/datadog.md](docs/design/datadog.md), step 1), and New Relic's
+  are also replayed, from files by `lapilli verdict --datadog` and, read with
+  `--alarms`, by `lapilli serve` too
+  ([docs/design/datadog.md](docs/design/datadog.md), steps 1 and 2 in part),
+  and New Relic's
   static NRQL conditions by `lapilli verdict` against New Relic's own data
   ([docs/design/newrelic.md](docs/design/newrelic.md), step 1).
   `lapilli serve` keeps that history, copied in a source at a time, past
@@ -381,10 +383,8 @@ its own, the others held, the report naming which each row moves.
   in standing in for `ALERTS`, CloudWatch's replay put together as the
   alarm as a whole. Still to do, every cloud alike (see
   [GOVERNANCE.md](GOVERNANCE.md)):
-  - Datadog's monitors past step 1, now that a real account's `--check-replay`
-    has been read: `lapilli serve`, `--alarms` of kind datadog, the chart, pull
-    request backtests and MCP, window proposals, and holding `datadog.sh` to
-    the same list of sites.
+  - Datadog's monitors, the rest of step 2: pull request backtests and MCP,
+    window proposals, and holding `datadog.sh` to the same list of sites.
   - Per-series history: CloudWatch keeps a contributor's moves for an alarm
     on several series (`AlarmContributorStateUpdate`), in a form its
     documentation doesn't show; OCI keeps only the alarm's.

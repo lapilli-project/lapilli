@@ -31,9 +31,42 @@ const (
 	maxScope        = 1 << 10
 	maxMetricName   = 200
 	maxByKeys       = 32
-	maxMonitors     = 100_000
+	MaxMonitors     = 100_000
 	maxDelay        = 24 * time.Hour
 )
+
+// MonitorDefinition is a monitor as the API answers it, cut down to what
+// monitorRule reads. The rest is left out: who made it and who may edit it
+// are personal data, and its state, its downtimes and when it was changed
+// change by themselves, which would make each read a new version of the
+// rules.
+func MonitorDefinition(doc map[string]any) map[string]any {
+	out := only(doc, "id", "name", "type", "query", "message", "tags", "priority", "multi", "draft_status")
+	o, _ := doc["options"].(map[string]any)
+	kept := only(o, "variables", "notify_by", "require_full_window", "evaluation_delay", "new_group_delay",
+		"new_host_delay", "notify_no_data", "no_data_timeframe", "timeout_h")
+	if th, ok := o["thresholds"].(map[string]any); ok {
+		kept["thresholds"] = only(th, "critical", "warning", "critical_recovery", "warning_recovery", "critical_query", "critical_recovery_query")
+	}
+	if s, ok := o["scheduling_options"].(map[string]any); ok {
+		if s = only(s, "custom_schedule", "evaluation_window"); len(s) > 0 {
+			kept["scheduling_options"] = s
+		}
+	}
+	out["options"] = kept
+	return out
+}
+
+// only is the keys of m, of those m has and that say something.
+func only(m map[string]any, keys ...string) map[string]any {
+	out := map[string]any{}
+	for _, k := range keys {
+		if v, ok := m[k]; ok && v != nil {
+			out[k] = v
+		}
+	}
+	return out
+}
 
 // Monitor is a Datadog metric monitor as a replay reads it.
 type Monitor struct {
@@ -276,8 +309,8 @@ func monitorsWithin(rs []Rule) error {
 			n++
 		}
 	}
-	if n > maxMonitors {
-		return fmt.Errorf("more than %d Datadog monitors", maxMonitors)
+	if n > MaxMonitors {
+		return fmt.Errorf("more than %d Datadog monitors", MaxMonitors)
 	}
 	return nil
 }
@@ -311,6 +344,9 @@ var monitorTypes = map[string]string{
 }
 
 const otherEngine = "it queries another of Datadog's products, not metric history"
+
+// IsMonitor reports whether a document is read as a monitor.
+func IsMonitor(doc map[string]any) bool { return isMonitor(doc) }
 
 // isMonitor reports whether a document is a monitor as the API answers it.
 func isMonitor(doc map[string]any) bool {

@@ -300,6 +300,14 @@ func (p *run) allowAll() {
 			continue
 		}
 		api := "alarms:" + x.Source
+		if kind, _ := source.AlarmsKind(x.URL); kind == source.AlarmsDatadog {
+			// The monitors' list, a metric's type and its points, on that
+			// site, signed with the keys' headers, and nothing else.
+			a.add(allow{api: api, method: http.MethodGet, host: host, path: "/api/v1/monitor", query: monitorsQuery, header: datadogSigned})
+			a.add(allow{api: api, method: http.MethodGet, host: host, pathIs: datadogMetric, header: datadogSigned})
+			a.add(allow{api: api, method: http.MethodPost, host: host, path: "/api/v2/query/timeseries", body: datadogBody, header: datadogSigned})
+			continue
+		}
 		if kind, _ := source.AlarmsKind(x.URL); kind == source.AlarmsNewRelic {
 			// NerdGraph, that account's: a POST of one of the two documents
 			// Lapilli sends, signed by an API-Key header, and nothing else.
@@ -351,6 +359,46 @@ func nerdGraphBody(raw []byte) bool {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	return dec.Decode(&b) == nil && slices.Contains(source.NerdGraphDocuments, b.Query)
+}
+
+// datadogMetric is the path a metric's metadata is read at.
+var datadogMetric = regexp.MustCompile(`^/api/v1/metrics/[^/]+$`)
+
+// monitorsQuery is a page of the monitors' list.
+func monitorsQuery(q url.Values) bool {
+	if len(q) != 2 || len(q["id_offset"]) != 1 || len(q["page_size"]) != 1 {
+		return false
+	}
+	id, err := strconv.ParseUint(q.Get("id_offset"), 10, 63)
+	return err == nil && strconv.FormatUint(id, 10) == q.Get("id_offset") && q.Get("page_size") == "100"
+}
+
+// datadogSigned is a request signed one of the two ways Datadog takes.
+func datadogSigned(h http.Header) bool {
+	return h.Get("DD-API-KEY") != "" && h.Get("DD-APPLICATION-KEY") != "" || strings.HasPrefix(h.Get("Authorization"), "Bearer ")
+}
+
+// datadogBody is a body that asks for one metric query's points.
+func datadogBody(raw []byte) bool {
+	var b struct {
+		Data struct {
+			Type       string `json:"type"`
+			Attributes struct {
+				From     int64 `json:"from"`
+				To       int64 `json:"to"`
+				Interval int64 `json:"interval"`
+				Queries  []struct {
+					DataSource string `json:"data_source"`
+					Name       string `json:"name"`
+					Query      string `json:"query"`
+				} `json:"queries"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	q := &b.Data.Attributes.Queries
+	return dec.Decode(&b) == nil && b.Data.Type == "timeseries_request" && len(*q) == 1 && (*q)[0].DataSource == "metrics"
 }
 
 // ociOrAzureRoot is where a cloud's alarms are read under: OCI's, its

@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"lapilli.dev/internal/cloud"
+	"lapilli.dev/internal/datadog"
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/rules"
 )
@@ -34,6 +35,8 @@ const (
 	AlarmsAzure  = "azure"
 	AlarmsGoogle = "google"
 	AlarmsOCI    = "oci"
+	// AlarmsDatadog is Datadog's metric monitors.
+	AlarmsDatadog = "datadog"
 )
 
 // The API versions Azure's alert rules are read and written with.
@@ -60,7 +63,8 @@ var (
 // AlarmsKind says which cloud an --alarms URL is: CloudWatch in a region,
 // Azure Resource Manager (a subscription, or a resource group in one), a
 // Google Cloud project's alerting policies, OCI Monitoring's alarms in a
-// compartment, or a New Relic account's NRQL conditions.
+// compartment, a New Relic account's NRQL conditions, or a Datadog site's
+// monitors.
 func AlarmsKind(raw string) (string, error) {
 	// New Relic's is NerdGraph's, with the account in its query.
 	if u, err := url.Parse(raw); err == nil && slices.Contains(NewRelicHosts, strings.ToLower(u.Hostname())) {
@@ -74,6 +78,12 @@ func AlarmsKind(raw string) (string, error) {
 		return "", fmt.Errorf("--alarms %s: want a cloud's API over https, such as https://monitoring.eu-west-1.amazonaws.com", raw)
 	}
 	host := strings.ToLower(u.Hostname())
+	if datadogHost(host) {
+		if _, err := datadog.Site(raw); err != nil {
+			return "", fmt.Errorf("--alarms %s: %w", raw, err)
+		}
+		return AlarmsDatadog, nil
+	}
 	if service, _, ok := cloud.AWSHost(host); ok {
 		if service != "monitoring" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
 			return "", fmt.Errorf("--alarms %s: CloudWatch's alarms are read at https://monitoring.REGION.amazonaws.com", raw)
@@ -113,6 +123,8 @@ type Alarms struct {
 	Reads Creds
 	// NerdGraph, for New Relic's conditions, is what they are read with.
 	NerdGraph *NerdGraph
+	// Datadog, for Datadog's monitors, is what they are read with.
+	Datadog *datadog.Client
 	// Transport carries the requests; nil for the default.
 	Transport http.RoundTripper
 	// Now is the time, for when OCI's alarms are all got again; nil for

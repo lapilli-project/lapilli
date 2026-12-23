@@ -415,6 +415,21 @@ func (p *run) readAlarms(ctx context.Context, src, raw string) ([]rules.Rule, er
 		p.read("alarms:"+src, docs)
 		return rules.FromDocs(docs)
 	}
+	if a.Kind == source.AlarmsDatadog {
+		// Datadog's monitors, with --datadog's keys.
+		if p.c.Serve.Datadog == nil {
+			return nil, fmt.Errorf("--alarms %s: Datadog's monitors are read with --datadog and its key files", src)
+		}
+		a.Datadog = p.c.Serve.Datadog
+		each, cancel := context.WithTimeout(ctx, eachTime)
+		defer cancel()
+		docs, err := a.Docs(each, time.Minute)
+		if err != nil {
+			return nil, err
+		}
+		p.read("alarms:"+src, docs)
+		return rules.FromDocs(docs)
+	}
 	kind := source.AlarmsCredentials(a.Kind)
 	each, cancel := context.WithTimeout(ctx, eachTime)
 	defer cancel()
@@ -496,10 +511,19 @@ func (nothing) QueryRange(context.Context, string, time.Time, time.Time, time.Du
 // would have one for, as source.Logs gives them.
 func (p *run) planned() replay.History {
 	s := p.c.Serve
-	return replay.WithLogs(nothing{}, func(r rules.Rule) (replay.History, error) {
+	return replay.WithDatadog(replay.WithLogs(nothing{}, func(r rules.Rule) (replay.History, error) {
 		if r.Graph != nil && s.Grafana != "" || s.Loki != "" {
 			return nothing{}, nil
 		}
 		return nil, fmt.Errorf("no Loki")
-	})
+	}), nothingDatadog{})
 }
+
+// nothingDatadog is the Datadog replay.Plan is given, asked nothing.
+type nothingDatadog struct{ nothing }
+
+func (nothingDatadog) MetricType(context.Context, string) (string, error) {
+	return "", fmt.Errorf("not asked")
+}
+
+func (nothingDatadog) MaxSamples() int { return 0 }

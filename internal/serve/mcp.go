@@ -1572,7 +1572,7 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 			cmp.SetRooms(nil, nil, true, true)
 		} else {
 			rctx, cancel := context.WithTimeout(ctx, left/2)
-			if _, err := source.CompareRooms(rctx, s.h, []replay.Version{{Rules: gone}}, []replay.Version{{Rules: came}}, cmp, judged, judged, s.cfg.Step, s.cfg.Parallel); err != nil && rctx.Err() == nil {
+			if _, err := source.CompareRooms(rctx, s.withOthers(s.h), []replay.Version{{Rules: gone}}, []replay.Version{{Rules: came}}, cmp, judged, judged, s.cfg.Step, s.cfg.Parallel); err != nil && rctx.Err() == nil {
 				s.log.Warn("looking at room in compare's catches", "err", err)
 			}
 			cancel()
@@ -1603,7 +1603,7 @@ func (s *Server) toolCompare(ctx context.Context, _ *mcp.CallToolRequest, in com
 			cmp.SetSweeps(nil, len(tuned)+more, len(tuned) > 0)
 		} else {
 			rctx, cancel := context.WithTimeout(ctx, left/2)
-			if _, err := source.CompareSweeps(rctx, s.h, gone, came, cmp, judged, s.cfg.Step, 0, in.SweepGrid); err != nil && rctx.Err() == nil {
+			if _, err := source.CompareSweeps(rctx, s.withOthers(s.h), gone, came, cmp, judged, s.cfg.Step, 0, in.SweepGrid); err != nil && rctx.Err() == nil {
 				s.log.Warn("sweeping the numbers around compare's change", "err", err)
 			}
 			cancel()

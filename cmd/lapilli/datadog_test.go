@@ -42,6 +42,9 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"},
 			"X-Ratelimit-Name": {"q"}, "X-Ratelimit-Limit": {"4000000000"}, "X-Ratelimit-Period": {"1"}}, Body: io.NopCloser(bytes.NewReader(b))}, nil
 	}
+	if r.URL.Path == "/api/v1/monitor" {
+		return answer(json.RawMessage(ddMonitors))
+	}
 	if r.Method == http.MethodGet {
 		d.gets++
 		return answer(map[string]any{"type": "gauge"})
@@ -291,12 +294,12 @@ func TestDatadogFlags(t *testing.T) {
 		return append(append([]string{"--rules", rules, "--incidents", inc}, keys...), a...)
 	}
 	for want, args := range map[string][]string{
-		"one of Datadog's sites":                       with("--datadog", "https://api.example.com"),
-		"goes with --datadog":                          {"--rules", rules, "--incidents", inc, "--datadog-step", "10s"},
-		"want 10s":                                     with("--datadog-step", "5s"),
-		"requests an hour":                             with("--datadog-max-rate", "0"),
-		"--datadog-api-key-file":                       {"--rules", rules, "--incidents", inc, "--datadog", "https://api.datadoghq.com"},
-		"--datadog replays the monitors among --rules": append([]string{"--firings", inc, "--incidents", inc}, keys...),
+		"one of Datadog's sites":               with("--datadog", "https://api.example.com"),
+		"goes with --datadog":                  {"--rules", rules, "--incidents", inc, "--datadog-step", "10s"},
+		"want 10s":                             with("--datadog-step", "5s"),
+		"requests an hour":                     with("--datadog-max-rate", "0"),
+		"--datadog-api-key-file":               {"--rules", rules, "--incidents", inc, "--datadog", "https://api.datadoghq.com"},
+		"--datadog replays Datadog's monitors": append([]string{"--firings", inc, "--incidents", inc}, keys...),
 	} {
 		code, _, errs := ddRun(t, &ddStand{}, args...)
 		if code != 2 || !strings.Contains(errs, want) {
@@ -305,7 +308,7 @@ func TestDatadogFlags(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	if code := run(append([]string{"serve", "--rules", rules, "--prometheus", "http://p"}, keys...), &stdout, &stderr); code != 2 ||
-		!strings.Contains(stderr.String(), "lapilli serve doesn't take --datadog") {
+		!strings.Contains(stderr.String(), "--alarms SOURCE=URL, the same URL as --datadog's") {
 		t.Errorf("serve: exit %d, %q", code, stderr.String())
 	}
 }
