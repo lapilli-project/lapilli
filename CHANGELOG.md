@@ -44,6 +44,13 @@
   firing ends when its data stops, and with `default` a count's empty window
   is 0
   ([docs/design/datadog.md](docs/design/datadog.md#counts-and-rates)).
+- Datadog monitors on arithmetic are replayed: metrics and numbers with `+`,
+  `-`, `*`, `/` and parentheses, such as an error rate of two counts. With
+  `.as_count()` in it each metric's window is added up first and the arithmetic
+  is of the sums; without, it is worked out every 10 seconds, as a real account
+  did both. A group whose errors stop is one of 0 errors, and a division by zero
+  neither starts a firing nor ends one
+  ([docs/design/datadog.md](docs/design/datadog.md#arithmetic)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:
