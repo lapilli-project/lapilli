@@ -70,7 +70,7 @@ jobs:
       - if: matrix.part == 'the rest'
         run: go vet ./...
       # As test, above, runs them.
-      - run: test/macos.sh "$PART" -timeout 40m -parallel 8
+      - run: test/parts.sh "$PART" -timeout 40m -parallel 8
         env:
           PART: ${{ matrix.part }}
 
@@ -88,8 +88,14 @@ jobs:
           RESULT: ${{ needs.test-macos.result }}
 
   latest-go:
-    name: test on the latest Go
+    # In two parts as macOS's are: in one job the tests took 13 to 19
+    # minutes in December 2026.
+    name: tests on the latest Go, ${{ matrix.part }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [serve, the rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -97,19 +103,24 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: stable
-      - run: go vet ./...
-      # serve's tests that keep to their own ledger and server run in
-      # parallel (internal/serve/parallel_test.go), after those that run
-      # alone, as do the command's that keep to their own files and
-      # stand-ins (cmd/lapilli/parallel_test.go). Many of them wait more
-      # than they work: on a recipe's shell and curl, or on a second to
-      # pass. -parallel 8 lets more of them wait at once than a runner has
-      # cores: on three cores, serve's package
-      # took five minutes rather than seven. They took ten minutes on Linux
-      # and eighteen on macOS one at a time, where twenty left a slow
-      # runner's package unfinished (11-23): forty, so that a slow runner
-      # fails a test, not the clock. No test is bounded by time.
-      - run: go test -timeout 40m -parallel 8 ./...
+      - if: matrix.part == 'the rest'
+        run: go vet ./...
+      # As test, above, runs them.
+      - run: test/parts.sh "$PART" -timeout 40m -parallel 8
+        env:
+          PART: ${{ matrix.part }}
+
+  latest-go-all:
+    # The required check of both parts, as test-macos-all is macOS's.
+    name: test on the latest Go
+    needs: latest-go
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.latest-go.result }}
 
   postgres:
     # The ledger's, serve's and the command's tests with the ledger in

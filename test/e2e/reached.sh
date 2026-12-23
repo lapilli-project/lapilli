@@ -25,7 +25,7 @@
 # what replays the rules and sets the firings beside them (as e2e-kubernetes
 # is reached) and by what reads the history. A path that reaches none
 # is named so (Markdown, docs/, site/, assets/, Go's tests,
-# test/shard.sh, test/macos.sh and test/fuzz.sh, test/parsediff, test/promqldiff,
+# test/shard.sh, test/parts.sh and test/fuzz.sh, test/parsediff, test/promqldiff,
 # recipes/backtest/marketplace, other
 # workflows); a path named nowhere here reaches every job.
 # What serve's pages are drawn with alone (its templates, stylesheet, icons
@@ -68,7 +68,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     # test/replaydiff, a module of its own, and the rule sets it replays
     test/replaydiff/* | test/rulesets/*) to replaydiff ;;
     # test/parsediff and test/promqldiff, modules of their own, run by their own jobs
-    *_test.go | */testdata/* | test/shard.sh | test/macos.sh | test/fuzz.sh | test/screenshots/* | test/parsediff/* | test/promqldiff/*) ;;
+    *_test.go | */testdata/* | test/shard.sh | test/parts.sh | test/fuzz.sh | test/screenshots/* | test/parsediff/* | test/promqldiff/*) ;;
     # what reads the history, which e2e-compat and e2e-rollouts check too
     internal/prom/*) to $jobs ;;
     internal/source/*) to $e2es ;;
