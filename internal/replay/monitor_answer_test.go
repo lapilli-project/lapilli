@@ -41,7 +41,7 @@ func (d *outOfOrder) QueryRange(_ context.Context, _ string, start, end time.Tim
 // A window with a point and no minimum or maximum held has no value.
 func TestMonitorWindowNoValue(t *testing.T) {
 	w := window{agg: "max", vals: []prom.Sample{{T: ddT0, V: 1}}}
-	if v, ok := w.value(); ok {
+	if v, ok := w.value(0, 0); ok {
 		t.Errorf("value %v", v)
 	}
 }

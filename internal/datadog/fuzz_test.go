@@ -23,7 +23,10 @@ func (b read) QueryRange(_ context.Context, _ string, start, end time.Time, step
 	if err != nil {
 		return nil, err
 	}
-	return a.over(start, end, step)
+	if err := a.spaced(step); err != nil {
+		return nil, err
+	}
+	return a.over(start, end)
 }
 
 func (read) MetricType(context.Context, string) (string, error) { return "gauge", nil }

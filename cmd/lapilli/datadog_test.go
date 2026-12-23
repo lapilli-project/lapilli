@@ -53,7 +53,10 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 	d.posts++
 	var body struct {
 		Data struct {
-			Attributes struct{ From, To, Interval int64 }
+			Attributes struct {
+				From, To, Interval int64
+				Queries            []struct{ Query string }
+			}
 		}
 	}
 	sent, err := io.ReadAll(r.Body)
@@ -72,6 +75,9 @@ func (d *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 			if v = d.high; v == 0 {
 				v = 9
 			}
+		}
+		if strings.Contains(a.Queries[0].Query, "'count'") {
+			v = 360 // a point every ten seconds
 		}
 		times, values = append(times, t), append(values, v)
 	}
@@ -118,9 +124,10 @@ func TestDatadogVerdict(t *testing.T) {
 			t.Errorf("want %q in\n%s", want, out)
 		}
 	}
-	// The period and the day before it: two requests, said before, and one
+	// The period and the day before it, and how often its groups report, each
+	// and together: four requests, said before, and one
 	// for the metric's type.
-	if d.posts != 2 || d.gets != 1 || !strings.Contains(errs, "asks Datadog for their metrics 2 times") {
+	if d.posts != 4 || d.gets != 1 || !strings.Contains(errs, "asks Datadog for their metrics 4 times") {
 		t.Errorf("%d posts, %d gets\n%s", d.posts, d.gets, errs)
 	}
 	for _, h := range d.hosts {
@@ -135,7 +142,7 @@ func TestDatadogVerdict(t *testing.T) {
 	// A sweep asks the metric no more than a replay does.
 	d = &ddStand{}
 	code, out, errs = ddRun(t, d, append(ddKeys(t), "--rules", rules, "--incidents", inc, "--sweep", "Checkout latency")...)
-	if code != 0 || !strings.Contains(out, "> 5") || d.posts != 2 {
+	if code != 0 || !strings.Contains(out, "> 5") || d.posts != 4 {
 		t.Errorf("exit %d, %d posts\n%s%s", code, d.posts, out, errs)
 	}
 
@@ -143,7 +150,7 @@ func TestDatadogVerdict(t *testing.T) {
 	changed := write(t, "changed.json", strings.ReplaceAll(strings.ReplaceAll(ddMonitors, "> 5", "> 10"), `"critical": 5`, `"critical": 10`))
 	d = &ddStand{}
 	code, out, errs = ddRun(t, d, append(ddKeys(t), "--rules", rules, "--compare", changed, "--incidents", inc)...)
-	if code != 0 || !strings.Contains(out, "Checkout latency") || strings.Contains(out, "Nothing that decides") || d.posts != 2 {
+	if code != 0 || !strings.Contains(out, "Checkout latency") || strings.Contains(out, "Nothing that decides") || d.posts != 4 {
 		t.Errorf("exit %d, %d posts\n%s%s", code, d.posts, out, errs)
 	}
 }

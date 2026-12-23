@@ -189,13 +189,13 @@ func TestQueryRange(t *testing.T) {
 		return answerWith(200, points(q, q.interval, []string{"host:a", "env:prod", "novalue", "k:x", "k:y"}, []string{"host:b"}))
 	}
 	c := client(t, s)
-	from := now.Add(-48 * time.Hour)
-	to := from.Add(36 * time.Hour)
+	from := now.Add(-10 * 24 * time.Hour)
+	to := from.Add(7 * 24 * time.Hour)
 	got, err := c.QueryRange(context.Background(), "avg:a.b{*} by {host}.rollup(avg, 60)", from, to, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 36 hours at a minute: two requests, at 1,440 intervals a request, each
+	// Seven days at a minute: two requests, at 10,000 intervals a request, each
 	// from where the last ended.
 	if len(s.asked) != 2 || s.asked[0].from != from.UnixMilli() || s.asked[0].to != s.asked[1].from || s.asked[1].to != to.UnixMilli() ||
 		s.asked[0].interval != 60000 || s.asked[0].query != "avg:a.b{*} by {host}.rollup(avg, 60)" {
@@ -215,7 +215,7 @@ func TestQueryRange(t *testing.T) {
 			t.Errorf("labels %v", sr.Labels)
 		}
 		// A null is no point: one of each request's.
-		if n := len(sr.Samples); n != 36*60-2 {
+		if n := len(sr.Samples); n != 7*24*60-2 {
 			t.Errorf("%v: %d samples", sr.Labels, n)
 		}
 	}
@@ -261,6 +261,83 @@ func TestCoarser(t *testing.T) {
 	}
 	if last := s.asked[len(s.asked)-1]; last.to-last.from != time.Hour.Milliseconds() {
 		t.Errorf("asked %+v", s.asked)
+	}
+}
+
+// A metric that reports every four minutes answers as an answer at four
+// minutes would: Datadog leaves out the intervals with no point. Asked with
+// default_zero it shows its interval, once for a range and the later ones.
+func TestSlowMetric(t *testing.T) {
+	const expr = "rollup(avg:a.b{env:prod} by {host}.rollup(avg, 10), 'max', 60)"
+	s := &stand{}
+	s.answer = func(q query) *http.Response {
+		switch q.query {
+		case expr:
+			return answerWith(200, points(q, 4*q.interval, []string{"host:a"}))
+		case "default_zero(rollup(avg:a.b{env:prod}.rollup(avg, 10), 'max', 60))":
+			return answerWith(200, points(q, q.interval, []string{}))
+		}
+		t.Errorf("asked %s", q.query)
+		return answerWith(400, "")
+	}
+	c := client(t, s)
+	ask := func(from, to time.Time, requests int) {
+		t.Helper()
+		s.asked = nil
+		got, err := c.QueryRange(context.Background(), expr, from, to, time.Minute)
+		if err != nil || len(got) != 1 || len(got[0].Samples) != int(to.Sub(from)/(4*time.Minute))-1 {
+			t.Fatalf("%v %v", err, got)
+		}
+		if len(s.asked) != requests {
+			t.Errorf("%d requests, want %d: %+v", len(s.asked), requests, s.asked)
+		}
+	}
+	day := now.Add(-72 * time.Hour)
+	ask(day, day.Add(24*time.Hour), 2)
+	ask(day.Add(24*time.Hour), now.Add(-24*time.Hour), 1)
+	ask(day.Add(24*time.Hour), now, 2)  // longer than it was seen to answer
+	ask(day.Add(-24*time.Hour), day, 2) // older
+	ask(day.Add(-12*time.Hour), day, 1)
+}
+
+// An answer of one time shows no interval, so it is asked for.
+func TestOneTime(t *testing.T) {
+	for zeroStep, fine := range map[int64]bool{1: true, 60: false} {
+		s := &stand{}
+		s.answer = func(q query) *http.Response {
+			if strings.HasPrefix(q.query, "default_zero(") {
+				return answerWith(200, points(q, zeroStep*q.interval, []string{}))
+			}
+			return answerWith(200, points(q, q.to-q.from, []string{"host:a"}))
+		}
+		got, err := client(t, s).QueryRange(context.Background(), "q", now.Add(-time.Hour), now, time.Minute)
+		if (err == nil) != fine || fine && len(got) != 1 {
+			t.Errorf("default_zero every %d: %v %v", zeroStep, got, err)
+		}
+	}
+}
+
+// An answer that leaves out some of default_zero's intervals doesn't show
+// the metric is a slow one: refused, as a coarse answer is.
+func TestSlowMetricUnshown(t *testing.T) {
+	for what, zero := range map[string]func(q query) *http.Response{
+		"no times": func(q query) *http.Response { return answerWith(200, points(query{}, 1)) },
+		"half": func(q query) *http.Response {
+			q.to -= (q.to - q.from) / 2
+			return answerWith(200, points(q, q.interval, []string{}))
+		},
+		"finer": func(q query) *http.Response { return answerWith(200, points(q, q.interval/2, []string{})) },
+	} {
+		s := &stand{}
+		s.answer = func(q query) *http.Response {
+			if strings.HasPrefix(q.query, "default_zero(") {
+				return zero(q)
+			}
+			return answerWith(200, points(q, 4*q.interval, []string{"host:a"}))
+		}
+		if got, err := client(t, s).QueryRange(context.Background(), "q", now.Add(-time.Hour), now, time.Minute); err == nil {
+			t.Errorf("%s: read as %v", what, got)
+		}
 	}
 }
 

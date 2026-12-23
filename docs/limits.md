@@ -267,26 +267,24 @@
   PromQL condition, Azure's Prometheus rule groups). The rest are judged from
   their history, with `--firings` or copied into `lapilli serve`, and have
   no change reviews, longer `for`s, near misses or room.
-- Datadog's metric monitors are replayed by `lapilli verdict --datadog`
-  alone, from files: not by `lapilli serve`, a pull request's recipe or MCP,
-  with no window proposals and no writes to Datadog. Only the plain query
-  form is replayed, and no count metric. An answer with two series whose
-  tags come to the same labels fails the rule, as they can't be told apart.
-  With `--compare`, a pull request's monitors decide how many requests a run
-  makes: they are paced by `--datadog-max-rate`, by default half the rate
-  limit Datadog's answers say, and only `--timeout` bounds the total, so set
-  the rate lower where the organisation needs more of that limit. The replay
-  was set beside one trial account's monitors, on metrics made for it, on
-  2026-12-22 ([design](design/datadog.md#checked-on-an-account)). What points
-  an evaluation reads isn't documented, so `avg` over a window is
-  approximated, as is `new_host_delay`. A monitor on a metric that reports
-  less often than once a minute isn't replayed, and the report says so: its
-  answer can't be told from a coarser one. Downtimes, mutes and a person
-  resolving a group aren't replayed (**a monitor under a downtime writes no
-  events, so what the replay fires then isn't in its history**), and a group
-  that stops reporting while firing stays firing, and the report says so: Datadog drops it from the monitor after 24
-  hours without data, or sooner for monitors with many groups, and whether
-  that sends a recovery needs a real account
+- Datadog's metric monitors are replayed by `lapilli verdict --datadog` alone,
+  from files: not by `lapilli serve`, a pull request's recipe or MCP, with no
+  window proposals and no writes to Datadog. Only the plain query form is
+  replayed, and no count metric. An answer with two series whose tags come to
+  the same labels fails the rule, as they can't be told apart. With
+  `--compare`, a pull request's monitors decide how many requests a run makes:
+  they are paced by `--datadog-max-rate`, by default half the rate limit
+  Datadog's answers say, and only `--timeout` bounds the total, so set the rate
+  lower where the organisation needs more of that limit. The replay was set
+  beside one trial account's monitors, on metrics made for it, on 2026-12-22
+  ([design](design/datadog.md#checked-on-an-account)). What points an
+  evaluation reads isn't documented, so `avg` over a window is approximated, as
+  is `new_host_delay`. Downtimes, mutes and a person resolving a group aren't
+  replayed (**a monitor under a downtime writes no events, so what the replay
+  fires then isn't in its history**), and a group that stops reporting while
+  firing stays firing, and the report says so: Datadog drops it from the
+  monitor after 24 hours without data, or sooner for monitors with many groups,
+  and whether that sends a recovery needs a real account
   ([cloud-alarms.md](cloud-alarms.md#datadogs-metric-monitors)).
 - New Relic's static NRQL conditions are replayed by `lapilli verdict`
   ([verdict.md](verdict.md#new-relics-nrql-conditions)); anomaly and outlier

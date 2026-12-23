@@ -304,3 +304,15 @@ func TestMonitorPointsWhole(t *testing.T) {
 		}
 	}
 }
+
+func TestInnerVariants(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"rollup(avg:m{a:b,c:d} by {host,k}.rollup(avg, 10), 'max', 60)": {
+			"rollup(avg:m{a:b,c:d} by {host,k}.fill(null).rollup(avg, 10), 'max', 60)", "rollup(avg:m{a:b,c:d}.rollup(avg, 10), 'max', 60)"},
+		"rollup(avg:m{*}.rollup(avg, 10), 'max', 60)": {"rollup(avg:m{*}.fill(null).rollup(avg, 10), 'max', 60)", "rollup(avg:m{*}.rollup(avg, 10), 'max', 60)"},
+	} {
+		if own, one := OwnPoints(in), Ungrouped(in); own != want[0] || one != want[1] {
+			t.Errorf("%s: %q, %q", in, own, one)
+		}
+	}
+}

@@ -117,11 +117,14 @@ five minutes fails that rule, saying so. With no `--datadog-max-rate`, requests
 go at half the rate limit Datadog's answers say (`X-RateLimit-Limit` and
 `-Period`; a trial account's was 300 every 10 seconds, so 150), and at 600 an
 hour where they say none. 50 monitors of different queries over 28 days are
-some 1,450 requests: minutes at that account's limit, about two and a half
+some 1,550 requests: minutes at that account's limit, about two and a half
 hours at 600 an hour, so give `--timeout` that much; monitors of one query
-share their requests. `--max-samples` counts a monitor's groups as well as their
-points. `lapilli serve` takes no `--datadog` yet, so `--yield-on-429`, its
-flag, has nothing of Datadog's to yield to.
+share their requests. A metric with groups that report seldom, every 20 seconds
+or more alone, or less than once a minute beside others, is asked again for
+those at ten seconds, about three times the requests in all. `--max-samples`
+counts a monitor's groups as well as their points. `lapilli serve` takes no
+`--datadog` yet, so `--yield-on-429`, its flag, has nothing of Datadog's to
+yield to.
 
 With `--compare` in CI, the pull request's monitors decide how many requests a
 run makes. They are paced as above, by default at half of a limit the whole

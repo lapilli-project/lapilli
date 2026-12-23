@@ -44,6 +44,9 @@ func (d *ddPoints) QueryRange(_ context.Context, expr string, start, end time.Ti
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.asked = append(d.asked, expr+" "+start.Format(time.RFC3339)+" "+end.Format(time.RFC3339))
+	if strings.Contains(expr, "'count'") {
+		return nil, nil // how often each group reports: not said
+	}
 	var out []prom.Series
 	for host, pts := range d.groups {
 		s := prom.Series{Labels: map[string]string{}}
@@ -339,8 +342,9 @@ func TestMonitorRun(t *testing.T) {
 	planned := Plan(h, []Version{{Rules: rs}}, from, to, time.Minute)
 	known, fs := Run(context.Background(), h, []Version{{Rules: rs}}, from, to, time.Minute, 4)
 	// 28 days at a minute and the day before them, 1,440 intervals a request:
-	// 29 requests, for all 50.
-	if planned.By["datadog"] != 29 || len(d.asked) != 29 {
+	// 29 requests, and two of how often the groups report, for all
+	// 50.
+	if planned.By["datadog"] != 31 || len(d.asked) != 31 {
 		t.Errorf("planned %v, asked %d", planned.By, len(d.asked))
 	}
 	if len(known) != 50 || len(fs) != 50 {
@@ -587,7 +591,7 @@ func TestMonitorFullWindowCounted(t *testing.T) {
 			}
 			w.drop(from)
 			want := scanFull(w, from, end, c.every)
-			if got := w.full(from, end, c.every); got != want {
+			if got := w.full(from, end, c.every, nil); got != want {
 				t.Fatalf("%v: at %v full %v, want %v", c, end, got, want)
 			}
 			if want {
