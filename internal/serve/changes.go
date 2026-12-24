@@ -584,6 +584,8 @@ type evidence struct {
 	// says it wrote it (changesrendered.go).
 	Rendered bool         `json:"rendered,omitempty"`
 	Written  *writtenInto `json:"written,omitempty"`
+	// Back is, of an undo, the for or the threshold it puts back.
+	Back *putBack `json:"back,omitempty"`
 	// ownedBy is who owned its rule as it was proposed (bounds.go).
 	ownedBy
 }
@@ -1611,7 +1613,10 @@ func proposalEvidence(p ledger.Proposal) evidence {
 // what of the rule it touched, and nothing of why it was made. Its words,
 // whoever's, aren't the asker's, and its backtest says what the change
 // did, not what undoing it does: its page reads them from the change.
-func undoEvidence(ev evidence) evidence { return evidence{Edit: ev.Edit} }
+// Where a recipe wrote the undo is its own.
+func undoEvidence(ev evidence) evidence {
+	return evidence{Edit: ev.Edit, Rendered: ev.Rendered, Back: ev.Back, Written: ev.Written}
+}
 
 // formKey is what an approval form carries: good for one proposal as it
 // stood when the page was shown, for one person, for one thing to do.
@@ -1914,15 +1919,21 @@ func (s *Server) checkAgain(ctx context.Context, p ledger.Proposal) (ledger.Step
 	step.Backup = string(doc.Data)
 	if rules.Hash(doc.Data) != p.DocHash {
 		// The rest of the file changed: the change is made afresh in it,
-		// and read back again. An undo writes back the file as it was, so
-		// a file changed since is reverted in the repository instead.
-		if p.Kind == ledger.KindUndo || ev.Edit == nil || now == nil {
+		// and read back again. So is the undo of a for or a threshold, the
+		// one value put back; any other undo writes back the file as it
+		// was, so a file changed since is reverted in the repository
+		// instead.
+		if ev.Edit == nil || now == nil || p.Kind == ledger.KindUndo && ev.Back == nil {
 			return step, "", refusal{"the file changed since: revert the change in the repository"}
 		}
 		e := *ev.Edit
 		var out []byte
 		want := *now
-		if p.Kind == ledger.KindThreshold {
+		if p.Kind == ledger.KindUndo {
+			if want, out, err = ev.Back.in(doc.Data, *now, e); err == nil && hashOf(p, want) != p.AfterHash {
+				err = rules.ErrNotEditable
+			}
+		} else if p.Kind == ledger.KindThreshold {
 			b, v := rules.Bound{}, 0.0
 			if ev.Bound != nil && ev.Value != nil {
 				if j := slices.IndexFunc(now.Bounds(), func(x rules.Bound) bool { return x.At == *ev.Bound }); j >= 0 {

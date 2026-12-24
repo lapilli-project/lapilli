@@ -71,6 +71,9 @@ here.
 ## Changing rules, and checking a change
 
 - [changes.md](changes.md): changing rules, with a person's approval
+- [rollback.md](rollback.md): taking a change back when it misses an
+  incident the rule as it was would have caught, approved with the change
+  (accepted, its first step built)
 - [rendered-changes.md](rendered-changes.md): changing rules rendered from a
   chart's template and values (proposed)
 - [rulers.md](rulers.md): a managed Prometheus ruler's rules

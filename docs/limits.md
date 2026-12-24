@@ -469,8 +469,7 @@
 - With `RENDER`, a `for` or a threshold alone is written for a rendered rule,
   where its template reads it as one values key (no functions, no subchart
   templates, no `index`), and only for a rule `lapilli serve` read as a
-  document: one read with `--loaded-rules` is for a person, and an undo of
-  such a change is too. A `for` written as text in a template is written
+  document: one read with `--loaded-rules` is for a person. A `for` written as text in a template is written
   only with `RENDER_TEMPLATES`, when a line that is `for:` and that one
   duration sets it (not a variable, a helper, a value or a flow mapping),
   and not in a subchart. A threshold in a template is never written.

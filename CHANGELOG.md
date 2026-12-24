@@ -11,6 +11,10 @@
   `for`, which the pull request then lists. `lapilli serve` now hands a
   Grafana rule's `for` to the recipe. New commands: `lapilli rendered probe`
   and `lapilli rendered line`.
+- An undo of a `for` or a threshold that the changes recipe wrote into a
+  chart's values, a template or Kustomize's files is written there by the
+  recipe too. It was for a person. Such an undo also no longer fails because
+  other lines of the rule's file changed since: the one value is put back.
 - `lapilli verdict --compare` backtests a change to Grafana's rules on
   Elasticsearch and OpenSearch with `--grafana-searches`: `--grafana` is then
   only searched, no rule is read of it, a changed number or `for` searches as
