@@ -1891,6 +1891,39 @@ once it is judged again;
 `--grafana-history=false` turns it off
 ([docs/design/grafanajudged.md](design/grafanajudged.md)).
 
+### Backtests that search Elasticsearch or OpenSearch
+
+A rule judged from Grafana's history can't be backtested from it. With
+`--grafana-searches N`, one on an Elasticsearch or OpenSearch data source
+([what is replayed](verdict.md#grafana-rules-on-elasticsearch-and-opensearch))
+is, when you or your agent ask: a sweep, a proposed threshold or `for`, and
+the backtest made again when it is approved. `--grafana` must be https or a
+loopback address, and the token needs `datasources:query` (a Viewer's has
+it). The runs never search, so the rule is judged from Grafana's history as
+before, and its page says so.
+
+- `N` is the most searches of one backtest, and
+  `--grafana-searches-per-rule` (default 11,520) the most of one rule in it.
+  Both sides of a comparison read the same answers.
+- serve backtests up to twelve weeks. When that is more than the caps hold,
+  the period is shortened to its last whole days, and the page and the API
+  say to how many and by which flag. When not one day fits, it is refused
+  with the numbers.
+- A backtest whose search fails, or whose data source or Grafana's settings
+  can't be read, is refused: nothing is proposed on it. An approved change is
+  refused when its search fails too; when Grafana couldn't be read it waits
+  for the next round.
+- The period ends where the copies of Grafana's history of the rule end, when
+  that is up to a day before where it would end.
+- Beside it: how many firings the replay of the rule as it is found, and how
+  many Grafana's history has on at any time in the same period, when the
+  history was copied in over all of it: not when the last copy is more than a
+  day old. The replay reads what the index holds now.
+- A new `for` is written as any Grafana rule's is, after approval and only if
+  the rule is as it was backtested. A threshold of a Grafana rule is changed
+  by a person, in Grafana.
+- In the chart, `grafanaSearches` and `grafanaSearchesPerRule`.
+
 With the firings token, `--rules` and `--prometheus` are optional: a team
 with only cloud alarms runs `lapilli serve --jobs-listen :8082
 --firings-token-file FILE`, nothing is replayed, and what comes in is

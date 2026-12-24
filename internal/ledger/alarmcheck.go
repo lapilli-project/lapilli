@@ -41,6 +41,17 @@ func (l *Ledger) RecordedFirings(ctx context.Context, source string, from, to ti
 	return out, rows.Err()
 }
 
+// RuleFiringsOn counts the firings source recorded of the rule it sent as name
+// that were on at any time in [from, to): begun before from and not yet ended
+// by then, too.
+func (l *Ledger) RuleFiringsOn(ctx context.Context, source, name string, from, to time.Time) (int, error) {
+	var n int
+	err := l.r.QueryRowContext(ctx, `SELECT count(*) FROM firings f JOIN rules r ON r.id = f.rule_id
+		WHERE r.source = ? AND r.sent = ? AND f.start_at < ? AND (f.end_at IS NULL OR f.end_at > ?)`,
+		source, name, to.Unix(), from.Unix()).Scan(&n)
+	return n, err
+}
+
 // Covered reports whether a source's copies cover [from, to) without a
 // gap.
 func (l *Ledger) Covered(ctx context.Context, source string, from, to time.Time) (bool, error) {

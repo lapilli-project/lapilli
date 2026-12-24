@@ -24,12 +24,17 @@ const defaultSearchesPerRule = 11_520
 // newGrafanaSearch asks --grafana's query API, each data source by a Limiter
 // of its own, within the Grafana's pace and cap; replaced in tests.
 var newGrafanaSearch = func(f *verdictFlags, warn func(string)) replay.Searcher {
+	// Read with the rules, after this is made.
+	return grafanaSearcher(f, func(uid string) string { return f.searchInfo.PluginOf[uid] }, warn)
+}
+
+// grafanaSearcher is newGrafanaSearch with what each data source's plugin is
+// given, as lapilli serve reads it for each backtest.
+func grafanaSearcher(f *verdictFlags, pluginOf func(uid string) string, warn func(string)) replay.Searcher {
 	pace, most := f.grafanaLimits()
 	return &source.GrafanaSearch{Base: f.grafana, TokenFile: f.grafanaTk, Agent: "lapilli/" + buildVersion(),
-		MaxSamples: f.maxSamples, Warn: warn,
-		// Read with the rules, after this is made.
-		PluginOf: func(uid string) string { return f.searchInfo.PluginOf[uid] },
-		Limit:    func(string) *prom.Limiter { return prom.NewLimiterPaced(pace).Within(most) }}
+		MaxSamples: f.maxSamples, Warn: warn, PluginOf: pluginOf,
+		Limit: func(string) *prom.Limiter { return prom.NewLimiterPaced(pace).Within(most) }}
 }
 
 // withSearches is ctx with the run's searches, when --grafana-searches gives

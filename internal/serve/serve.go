@@ -165,7 +165,11 @@ type Config struct {
 	// rules really fired, read in place of GRAFANA_ALERTS where it keeps
 	// one it serves (docs/design/grafanahistory.md): --check-grafana's, or
 	// --grafana's without --check-series; nil for none.
-	History  *source.GrafanaHistory
+	History *source.GrafanaHistory
+	// Searches, with --grafana-searches, lets a backtest a person or their
+	// agent asks for search --grafana's Elasticsearch and OpenSearch data
+	// sources; nil for none. A run never searches.
+	Searches *Searches
 	Every    time.Duration
 	Settle   time.Duration
 	Backfill time.Duration // MaxBackfill at most
@@ -581,6 +585,8 @@ type Server struct {
 	// promtoolTurn is the one turn there is to run promtool, a round's
 	// scenario and an agent's alike (servePromtool).
 	promtoolTurn oneTurn
+	// searchRead is what Grafana last said of the data sources searched.
+	searchRead searchReads
 	// tries are, by reader, the proposals asked for in the last hour that
 	// read the rules again (propose); impactTries, the incident criteria
 	// tried or saved, which read Prometheus (impactTriesAnHour);

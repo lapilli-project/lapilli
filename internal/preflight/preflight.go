@@ -98,10 +98,8 @@ type Config struct {
 	// query at now, of where it is replayed (queries.go).
 	Queries bool
 	// Searches is --grafana-searches and SearchesPerRule
-	// --grafana-searches-per-rule, 0 for none; SearchPeriod the period
-	// verdict would replay them over (--since).
+	// --grafana-searches-per-rule, 0 for none.
 	Searches, SearchesPerRule int
-	SearchPeriod              time.Duration
 	// Timeout is the whole preflight's (--preflight-timeout).
 	Timeout time.Duration
 	// Version is lapilli's; Now the time it is.

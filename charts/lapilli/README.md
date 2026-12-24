@@ -1581,6 +1581,11 @@ labels a severity is read from, the first with a value, such as
 `severityOrder` (`--severity-order`, in both modes) lists the severities from
 the loudest, such as `[P1, P2, P3]`, in place of `critical`, `warning`,
 `info`: a rule is called spare only for rules of its severity or louder.
+`grafanaSearches` and `grafanaSearchesPerRule` (`--grafana-searches`,
+`--grafana-searches-per-rule`, both 0 for unset) replay Grafana's rules on
+Elasticsearch and OpenSearch by searching them: in `mode: cronjob` in each
+run; in `mode: serve` only when a backtest is asked for, the first being the
+most searches of one backtest.
 `serve.criticalSeverities` (`--critical-severities`) says which severities
 the summary, and a `critical.*` goal that names none, count as critical, such
 as `[critical, P1]` (`critical` when empty), and

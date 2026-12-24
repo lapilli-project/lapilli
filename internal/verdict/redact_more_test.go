@@ -127,6 +127,8 @@ func TestRedactEveryField(t *testing.T) {
 		"ResponseChange.Kind":           true, // rollout, rollback, scale, deploy
 		"ResponsePage.ResolvedBy":       true, // alert or person
 		"SweepReport.Grid":              true, // cross: Lapilli's word
+		"Searched.Flag":                 true, // flags' names
+		"Searched.Note":                 true, // Lapilli's own words
 		"IncidentCompareView.LeftAlone": true, // judged or not_known: Lapilli's word
 		"Settings.NoisyBy":              true, // caught or useful
 		// The notifications worked out: kinds of integrations, what muted

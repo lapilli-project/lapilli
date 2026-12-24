@@ -235,6 +235,8 @@ type SweepReport struct {
 	Replays     int        `json:"replays,omitempty"`
 	GridReplays int        `json:"grid_replays,omitempty"`
 	Rows        []SweepRow `json:"rows"`
+	// Searched is given by lapilli serve alone, of a rule it searched.
+	Searched *Searched `json:"searched,omitempty"`
 	// LeftOut is how many pairs of the grid weren't tried, for want of room
 	// (SweepInput.MaxPairs); absent when none were left out.
 	LeftOut int `json:"left_out,omitempty"`
@@ -277,6 +279,34 @@ type SweepRow struct {
 	// days against the rule as it is.
 	CheckedVsNow string `json:"checked_vs_now,omitempty"`
 }
+
+// Searched is what lapilli serve says beside a backtest or a sweep of a
+// Grafana rule it replayed by searching its data source
+// (--grafana-searches).
+type Searched struct {
+	Days  int    `json:"shortened_to_days,omitempty" jsonschema:"the period was shortened to this many days, its last, to fit the caps on searches"`
+	Flag  string `json:"shortened_by,omitempty" jsonschema:"the flags whose caps shortened it"`
+	Found *int   `json:"replayed_firings,omitempty" jsonschema:"how many firings the replay of the rule as it is found in the period; given only when Grafana's history was copied in over all of it"`
+	Real  *int   `json:"history_firings,omitempty" jsonschema:"how many firings Grafana's alert state history recorded in the same period"`
+	Note  string `json:"note,omitempty"`
+}
+
+// FoundFirings and RealFirings are Found and Real for a page, 0 when not
+// given.
+func (s Searched) FoundFirings() int { return deref(s.Found) }
+
+// RealFirings is Real, as FoundFirings is Found.
+func (s Searched) RealFirings() int { return deref(s.Real) }
+
+func deref(n *int) int {
+	if n == nil {
+		return 0
+	}
+	return *n
+}
+
+// SearchedNow is what Searched.Note says beside the two counts.
+const SearchedNow = "the replay reads what the index holds now"
 
 // A SweepPart is how a pair does over a part of the period: its firings,
 // black stones, firings with no record, the incidents about the rule, those

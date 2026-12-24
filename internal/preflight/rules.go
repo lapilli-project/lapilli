@@ -38,7 +38,7 @@ type read struct {
 	unread      int // data sources past the twenty read
 	// searchPlans and searchRefused are the rules on Elasticsearch and
 	// OpenSearch, with --grafana-searches (searches.go).
-	searchPlans   []replay.SearchPlan
+	searchPlans   []searchPlan
 	searchRefused []rules.Rule
 }
 

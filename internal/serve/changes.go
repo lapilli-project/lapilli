@@ -602,6 +602,8 @@ type backtest struct {
 	// which the page shows no weeks for, and for a rule added, which has
 	// no rule before it to set week by week beside.
 	Weeks *btWeeks `json:"weeks,omitempty"`
+	// Searched is given of a rule replayed by searching (searched.go).
+	Searched *verdict.Searched `json:"searched,omitempty"`
 	// Rooms is how much room the incidents the rule catches as proposed
 	// have, as the change leaves it and as it was: kept with the backtest, and
 	// nil for one made before they were kept and when --rooms=false.
@@ -872,7 +874,18 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 		}
 	}
 	e := rules.Edit{Name: r.Name, Group: r.Group, UID: r.UID, Namespace: r.Namespace}
+	// A new "for" or threshold is made to the rule as it can be
+	// backtested; what Lapilli proposes of its own accord searches nothing.
+	can := r
+	if (q.Kind == ledger.KindFor || q.Kind == ledger.KindThreshold) && by != ledger.Proposer {
+		if can, err = s.asBacktested(ctx, r); err != nil {
+			return 0, err
+		}
+	}
 	want := r
+	if searched(can) {
+		want = can
+	}
 	ev := evidence{From: q.From, Incident: q.Incident, Reason: q.Reason, Version: s.versionOf()}
 	if q.Kind == ledger.KindFor || q.Kind == ledger.KindThreshold {
 		ev.Semantics = semantics
@@ -888,8 +901,8 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 			return 0, bad("a \"for\" of more than nothing and %s at most", verdict.Duration(compareFor))
 		case q.For == r.For:
 			return 0, bad("that is its \"for\" already")
-		case r.Unsupported != "":
-			return 0, bad("it isn't backtested (%s): no backtest could check a change to it", r.Unsupported)
+		case can.Unsupported != "":
+			return 0, bad("it isn't backtested (%s): no backtest could check a change to it", can.Unsupported)
 		}
 		want.For, e.For, ev.For = q.For, &q.For, q.For
 		if h, ok := want.ForOutlasts(); ok {
@@ -899,12 +912,12 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 		if math.IsNaN(q.Value) || math.IsInf(q.Value, 0) {
 			return 0, bad("threshold %q: want a number", strconv.FormatFloat(q.Value, 'g', -1, 64))
 		}
-		i := slices.IndexFunc(r.Bounds(), func(x rules.Bound) bool { return x.At == q.Bound })
-		if i < 0 || r.Unsupported != "" {
+		i := slices.IndexFunc(can.Bounds(), func(x rules.Bound) bool { return x.At == q.Bound })
+		if i < 0 || can.Unsupported != "" {
 			return 0, bad("its condition has no such number to change")
 		}
-		b = r.Bounds()[i]
-		if want = r.WithBound(b, q.Value); want.Key() == r.Key() {
+		b = can.Bounds()[i]
+		if want = can.WithBound(b, q.Value); want.Key() == can.Key() {
 			return 0, bad("that is its threshold already")
 		}
 		ev.Bound, ev.Value = &q.Bound, &q.Value
@@ -1007,6 +1020,11 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 	}
 	p := ledger.Proposal{Rule: f.name, Kind: q.Kind, Path: ledger.PathNone, MadeBy: by, Agent: agent, Via: tokenMaker(ctx), Source: f.doc.Source,
 		Before: ruleText(r), BeforeHash: hash(r), Follows: q.Follows}
+	if searched(can) {
+		// The history's rule has no expression to show: its condition as it
+		// is searched.
+		p.Before = ruleText(can)
+	}
 	if q.Kind != ledger.KindDelete {
 		p.After, p.AfterHash = ruleText(want), hash(want)
 	}
@@ -1078,7 +1096,7 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 	case ledger.KindSays:
 		// It doesn't change when the rule fires: nothing to backtest.
 	case ledger.KindFor, ledger.KindThreshold:
-		if ev.Backtest, err = s.backtest(ctx, f.name, r, want, wait); err != nil {
+		if ev.Backtest, err = s.backtest(ctx, f.name, can, want, wait); err != nil {
 			return 0, err
 		}
 	default:
@@ -1378,22 +1396,54 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 	both[0].Name, both[1].Name = name, name
 	s.replayedAs().Apply(both)
 	s.askedInOnePlace().AskInOnePlace(both[:1], both[1:])
+	// A searched rule's period is what the caps let be searched.
+	bySearch := searched(both[0]) || searched(both[1])
+	h, days, flag := s.h, 0, ""
+	if bySearch {
+		if to, err = s.searchedEnd(ctx, name, from, to); err != nil {
+			return nil, err
+		}
+		if from, days, flag, err = s.fitSearched([][]rules.Rule{both[:1], both[1:]}, from, to); err != nil {
+			return nil, err
+		}
+		if ctx, err = s.searching(ctx, both...); err != nil {
+			return nil, err
+		}
+		if h == nil {
+			h = noHistory{}
+		}
+	}
 	if begun != nil {
 		if err := begun(); err != nil {
 			return nil, err
 		}
 	}
 	started := s.now()
-	cmp, judged, err := s.replayComparedBy(ctx, s.h, s.cfg.Parallel, both[:1], both[1:], 0, from, to, within, o)
+	cmp, judged, err := s.replayComparedBy(ctx, h, s.cfg.Parallel, both[:1], both[1:], 0, from, to, within, o)
 	if err != nil {
 		return nil, err
+	}
+	if bySearch {
+		// A comparison that left the rule out is no evidence.
+		for _, rc := range cmp.Rules {
+			for _, x := range []*verdict.RuleResult{rc.Before, rc.After} {
+				if rc.Rule == name && x != nil && x.Unsupported != "" && x.Unsupported != rules.Paused {
+					// Stopped with what asked for it, it was not left out.
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
+					return nil, cantSearch{bad("it couldn't be backtested: %s", verdict.Clean(clip(x.Unsupported, 300)))}
+				}
+			}
+		}
 	}
 	// The weeks are counted from the firings, which a proposal doesn't keep.
 	cmp.Summarize(true)
 	// How much room the catches it keeps have, within what is left of its
 	// time, when rooms are looked at.
 	var rooms *btRooms
-	if !s.cfg.NoRooms {
+	// Looking at room would search for longer "for"s past what was fitted.
+	if !s.cfg.NoRooms && !bySearch {
 		rooms = s.proposalRooms(ctx, cmp, both[:1], both[1:], judged, within-s.now().Sub(started))
 	}
 	cmp.ByWeeks()
@@ -1437,6 +1487,11 @@ func (s *Server) backtestWithin(ctx context.Context, name string, before, after 
 			bt.Gained = append(bt.Gained, ic.ID)
 		case len(ic.Before) > 0 && ic.After[0].Delay > ic.Before[0].Delay:
 			bt.Later = append(bt.Later, ic.ID)
+		}
+	}
+	if bySearch {
+		if bt.Searched, err = s.searchedNote(ctx, name, from, to, days, flag, bt.Before.Firings); err != nil {
+			return nil, err
 		}
 	}
 	if bt.Weeks != nil {
@@ -1951,13 +2006,39 @@ func (s *Server) checkEvidence(ctx context.Context, p ledger.Proposal, ev eviden
 		if now != nil {
 			r = *now
 		}
+		// What asking again won't change refuses the change; a Grafana
+		// that couldn't be read, when nothing was searched, leaves it
+		// approved for the next round.
+		refused := func(err error) error {
+			var no cantSearch
+			var unread notRead
+			switch {
+			case errors.As(err, &no):
+				return refusal{no.Error()}
+			case errors.As(err, &unread):
+				s.log.Warn("an approved change waits: it couldn't be backtested again", "proposal", p.ID, "err", err)
+				return fmt.Errorf("%w: %w", errWaits, err)
+			}
+			return err
+		}
+		// As proposed: a new "for" or threshold alone searches.
+		if p.Kind == ledger.KindFor || p.Kind == ledger.KindThreshold {
+			can, err := s.asBacktested(ctx, r)
+			if err != nil {
+				return refused(err)
+			}
+			if ev.Backtest.Searched != nil && !searched(can) {
+				return refusal{"it was backtested by searching its data source, and can't be now: propose it again"}
+			}
+			r = can
+		}
 		want, err := proposedRule(p, ev, r)
 		if err != nil {
 			return err
 		}
 		bt, err := s.backtest(ctx, p.Rule, r, want, true)
 		if err != nil {
-			return err
+			return refused(err)
 		}
 		again.Backtest = bt
 	case ev.Record != nil:

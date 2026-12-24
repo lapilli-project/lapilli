@@ -18,11 +18,16 @@ import (
 	"lapilli.dev/internal/verdict"
 )
 
-// With --grafana-searches, what lapilli verdict would do with Grafana's
-// rules on Elasticsearch and OpenSearch (docs/design/grafanadatasources.md):
-// which it would search and what each costs, whether the token may query the
-// data sources, and, with --queries, each rule's search asked once. Without
-// the flag nothing here says or asks anything.
+// With --grafana-searches, what lapilli serve would do with Grafana's rules
+// on Elasticsearch and OpenSearch when a backtest of one is asked for
+// (docs/design/grafanadatasources.md): which it would search and over how
+// many days, whether the token may query the data sources, and, with
+// --queries, each rule's search asked once. Without the flag nothing here
+// says or asks anything.
+
+// backtestDays are the days a backtest of serve covers at most: its twelve
+// weeks.
+const backtestDays = 12 * 7
 
 // searchStep is the replay's step the evaluations are counted at: verdict's
 // default, a minute.
@@ -33,19 +38,47 @@ func (p *run) searchStep() time.Duration {
 	return time.Minute
 }
 
-// searchPlans are the rules on Elasticsearch and OpenSearch: those that
-// would be searched or are left out by the caps, over --since ending now,
-// and those that can't be searched at all, each with why.
-func (p *run) searchPlans(rs []rules.Rule, kinds map[string]string) (plans []replay.SearchPlan, refused []rules.Rule) {
+// searchPlans are the rules on Elasticsearch and OpenSearch: those whose
+// backtest would be searched, with the days it covers within both caps, those
+// no day of which fits, and those that can't be searched at all, each with
+// why. A backtest is of one rule and has the caps to itself.
+func (p *run) searchPlans(rs []rules.Rule, kinds map[string]string) (plans []searchPlan, refused []rules.Rule) {
 	step := p.searchStep()
 	to := p.now.Truncate(step)
-	plans = replay.SearchPlans(rs, to.Add(-p.c.SearchPeriod), to, step, p.c.Searches, p.c.SearchesPerRule)
+	day := func(n int) time.Time { return to.Add(-time.Duration(n) * 24 * time.Hour) }
 	for _, r := range rs {
 		if r.Unsupported != "" && slices.ContainsFunc(r.GrafanaUIDs(), func(u string) bool { return rules.SearchKind(kinds[u]) }) {
 			refused = append(refused, r)
+			continue
+		}
+		for _, one := range replay.SearchPlans([]rules.Rule{r}, day(1), to, step, p.c.Searches, p.c.SearchesPerRule) {
+			x := searchPlan{SearchPlan: one, Days: 1}
+			// x.Days are seen to fit; past is the first known not to.
+			for past := backtestDays + 1; x.LeftOut == "" && past-x.Days > 1; {
+				mid := (x.Days + past) / 2
+				if all, _ := replay.SearchCount([][]rules.Rule{{r}}, day(mid), to, step); all <= min(p.c.Searches, p.c.SearchesPerRule) {
+					x.Days = mid
+				} else {
+					past = mid
+				}
+			}
+			plans = append(plans, x)
 		}
 	}
+	slices.SortStableFunc(plans, func(a, b searchPlan) int {
+		if a.Days != b.Days {
+			return b.Days - a.Days
+		}
+		return strings.Compare(a.Rule.Name, b.Rule.Name)
+	})
 	return plans, refused
+}
+
+// A searchPlan is a rule's search: a replay.SearchPlan of one day, and the
+// days its backtest covers.
+type searchPlan struct {
+	replay.SearchPlan
+	Days int
 }
 
 // searchKinds are the types Grafana states of every data source the rules
@@ -107,21 +140,23 @@ func (p *run) searchPlugins(ctx context.Context, g *queryGroup) map[string]strin
 	return info.PluginOf
 }
 
-// searched says, in rules.replayable, what lapilli verdict would search.
+// searched says, in rules.replayable, what lapilli serve would search.
 func (p *run) searched(it *Item, rd *read) {
 	if len(rd.searchPlans) == 0 && len(rd.searchRefused) == 0 {
 		return
 	}
 	var in, out []string
-	evaluations := 0
 	left := map[string][]string{}
 	for _, s := range rd.searchPlans {
 		if s.LeftOut != "" {
 			left[s.LeftOut] = append(left[s.LeftOut], s.Rule.Name)
 			continue
 		}
-		evaluations += s.Evaluations
-		in = append(in, fmt.Sprintf("%s (%d)", verdict.Clean(s.Rule.Name), s.Evaluations))
+		days := fmt.Sprintf("%d days", s.Days)
+		if s.Days == 1 {
+			days = "1 day"
+		}
+		in = append(in, fmt.Sprintf("%s (%s)", verdict.Clean(s.Rule.Name), days))
 	}
 	for _, r := range rd.searchRefused {
 		left[r.Unsupported] = append(left[r.Unsupported], r.Name)
@@ -129,13 +164,13 @@ func (p *run) searched(it *Item, rd *read) {
 	for _, why := range slices.Sorted(maps.Keys(left)) {
 		out = append(out, fmt.Sprintf("%s (%s)", clip(why, 200), names(left[why], 3)))
 	}
-	said := fmt.Sprintf("with --grafana-searches %d, lapilli verdict searches %s on Elasticsearch and OpenSearch, %d evaluations over %s",
-		p.c.Searches, plural(len(in), "rule"), evaluations, p.c.SearchPeriod)
+	said := fmt.Sprintf("with --grafana-searches %d, lapilli serve searches %s on Elasticsearch and OpenSearch, only when a backtest is asked for, over as much of its %d days as fits the caps",
+		p.c.Searches, plural(len(in), "rule"), backtestDays)
 	if len(in) > 0 {
 		said += ": " + listed(in, 5)
 	}
 	if len(out) > 0 {
-		said += "; it leaves out " + strings.Join(out, "; ")
+		said += "; it can't backtest " + strings.Join(out, "; ")
 	}
 	if it.Why != "" {
 		said = it.Why + "; " + said

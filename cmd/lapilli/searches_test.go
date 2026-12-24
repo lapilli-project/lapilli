@@ -229,17 +229,13 @@ func TestSearchFlags(t *testing.T) {
 		}
 	}
 	var errOut bytes.Buffer
-	if code := run([]string{"serve", "--grafana", "https://g.example.com", "--prometheus", "http://p", "--grafana-searches", "10"}, io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "serve doesn't take --grafana-searches") {
-		t.Errorf("serve: %d %s", code, errOut.String())
-	}
 	// preflight reads serve's flags, and serve takes no --compare.
-	errOut.Reset()
 	if code := run(strings.Fields("preflight --offline --rules a --compare b --prometheus http://p --grafana https://g.example.com --grafana-searches 10"), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "doesn't take --compare") {
 		t.Errorf("preflight: %d %s", code, errOut.String())
 	}
 }
 
-// lapilli preflight says what verdict would search and asks each search
+// lapilli preflight says what serve would search and asks each search
 // once, sending only what is on its list; without the flag it says and asks
 // nothing of it.
 func TestPreflightGrafanaSearches(t *testing.T) {
@@ -251,12 +247,12 @@ func TestPreflightGrafanaSearches(t *testing.T) {
 	token := write(t, "token", "glsa_viewer\n")
 	args := []string{"--grafana", srv.URL, "--grafana-token-file", token, "--prometheus", srv.URL + "/prom", "--queries"}
 	_, _, out := pfReport(t, args...)
-	if strings.Contains(out, "lapilli verdict searches") || g.searches != 0 || g.asked("GET /api/access-control/user/permissions") {
+	if strings.Contains(out, "lapilli serve searches") || g.searches != 0 || g.asked("GET /api/access-control/user/permissions") {
 		t.Errorf("without the flag: %d searches\n%s", g.searches, out)
 	}
 	rep, _, out := pfReport(t, append(slices.Clone(args), "--grafana-searches", "100000", "--grafana-searches-per-rule", "100000")...)
 	items := pfItems(rep)
-	if why, _ := items["rules.replayable"]["why"].(string); !strings.Contains(why, "lapilli verdict searches 1 rule on Elasticsearch and OpenSearch") || !strings.Contains(why, "Errors logged (") {
+	if why, _ := items["rules.replayable"]["why"].(string); !strings.Contains(why, "lapilli serve searches 1 rule on Elasticsearch and OpenSearch") || !strings.Contains(why, "Errors logged (69 days)") {
 		t.Errorf("replayable: %v", items["rules.replayable"])
 	}
 	if it := items["queries.grafana"]; it["state"] != "ok" {

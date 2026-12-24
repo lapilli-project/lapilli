@@ -83,6 +83,12 @@ var proposeWhy = map[string]string{
 	"its alert text formats with printf other than by a format written in it, with widths of 99 at most: Lapilli doesn't write one":                   "refused",
 	"its alert text applies %s to what another function gave: Lapilli writes it only on a label, a value or a text, so it can't grow again and again": "refused",
 
+	// A rule searched when it is backtested (searched.go).
+	"it couldn't be backtested: %s": "refused",
+	"it isn't backtested: not even a day of it can be searched within the caps: it takes %d searches in all and %d for the rule that asks most, --grafana-searches is %d and --grafana-searches-per-rule %d": "refused",
+	"it isn't backtested: Grafana's data sources couldn't be read: %s":                     "stop",
+	"it isn't backtested: Grafana's settings couldn't be read, so nothing is searched: %s": "stop",
+
 	"this lapilli serve reads no rules of its own: there is nothing to change":   "stop",
 	"the rules haven't been read yet: try again in a minute":                     "stop",
 	"no backtest has run yet to check it against: try again after the first run": "stop",

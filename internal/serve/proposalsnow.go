@@ -733,7 +733,13 @@ func (s *Server) backtestAgainOf(ctx context.Context, id int64, by string, agent
 	if hashOf(p, f.rule) != p.BeforeHash {
 		return errRuleChanged
 	}
-	want, err := proposedRule(p, ev, f.rule)
+	can := f.rule
+	if by != ledger.Proposer && (p.Kind == ledger.KindFor || p.Kind == ledger.KindThreshold) {
+		if can, err = s.asBacktested(ctx, f.rule); err != nil {
+			return err
+		}
+	}
+	want, err := proposedRule(p, ev, can)
 	var no refusal
 	if errors.As(err, &no) {
 		return errRuleChanged
@@ -744,7 +750,7 @@ func (s *Server) backtestAgainOf(ctx context.Context, id int64, by string, agent
 	if by == ledger.Proposer {
 		begun = func() error { return s.l.BacktestTried(ctx, p.ID) }
 	}
-	bt, err := s.backtestWithin(ctx, f.name, f.rule, want, false, within, begun)
+	bt, err := s.backtestWithin(ctx, f.name, can, want, false, within, begun)
 	if err != nil {
 		return err
 	}
@@ -963,7 +969,10 @@ func (s *Server) backtestStale(ctx context.Context) error {
 		return err
 	}
 	ls = slices.DeleteFunc(ls, func(l proposalLine) bool {
-		return l.StaleWhy == nil || !l.StaleWhy.Auto || l.Stale || s.againFailed.waits(l.ID, proposalEvidence(l.Proposal).Semantics, now)
+		ev := proposalEvidence(l.Proposal)
+		// One that searched is backtested again only when a person or their
+		// agent asks.
+		return l.StaleWhy == nil || !l.StaleWhy.Auto || l.Stale || ev.Backtest != nil && ev.Backtest.Searched != nil || s.againFailed.waits(l.ID, ev.Semantics, now)
 	})
 	// Not one past --proposals-expire (someone approved it, or it would be
 	// closed): backtested again, its approvals withdrawn, it would wait

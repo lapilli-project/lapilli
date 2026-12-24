@@ -1120,6 +1120,20 @@ The ledger:
                       in, an IANA name such as Asia/Seoul (default: the
                       machine's own, as TZ or /etc/localtime says)
   --timeout DUR       give up a run after this long (default 50m)
+  --grafana-searches N
+                      let a backtest of one of Grafana's rules on
+                      Elasticsearch or OpenSearch, asked by a person or
+                      their agent (a sweep, a new threshold or "for", and
+                      the backtest made again when it is approved), search
+                      the data source through Grafana's query API, with
+                      --grafana-token-file's token: N is the most searches
+                      of one backtest. Off (0) by default. The runs never
+                      search: the rules stay judged from Grafana's alert
+                      state history. A period the caps don't hold is
+                      shortened to its last whole days, and said
+  --grafana-searches-per-rule N
+                      as for lapilli verdict: the most searches of one
+                      rule, here in one backtest (default 11520)
 
 Sharing the history with the alerts, so that Lapilli never takes their
 quota (docs/design/quota.md). /metrics counts what this process asks of

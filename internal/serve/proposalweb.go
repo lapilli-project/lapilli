@@ -213,6 +213,8 @@ type btTable struct {
 	// Recorded is, when Cant, how many firings of the rule the ledger has
 	// in the span: the replay found none, the history it read had nothing.
 	Recorded int
+	// Searched is given of a rule replayed by searching.
+	Searched *verdict.Searched
 	// Short says the span is under a week: told, as a pattern by the day
 	// or the hour may not show in it, and the change may still be approved.
 	Short bool
@@ -315,7 +317,7 @@ func btTableOf(bt *backtest, noRecord bool) *btTable {
 		return nil
 	}
 	n := strconv.Itoa
-	x := &btTable{From: bt.From, To: bt.To, Lost: bt.Lost, Gained: bt.Gained, Later: bt.Later, Unfinished: bt.Unfinished, Worse: len(bt.Lost) > 0}
+	x := &btTable{From: bt.From, To: bt.To, Lost: bt.Lost, Gained: bt.Gained, Later: bt.Later, Unfinished: bt.Unfinished, Worse: len(bt.Lost) > 0, Searched: bt.Searched}
 	x.Rows = []btRow{
 		// More firings are told, not called worse: a change may mean to
 		// fire more, to catch what it missed (docs/design/ui.md).

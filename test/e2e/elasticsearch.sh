@@ -254,7 +254,7 @@ for id in history.grafana queries.grafana; do
   if [ "$state" = ok ]; then echo "ok: preflight $id"; else echo "FAILED: preflight $id"; jq -c --arg i "$id" '.items[] | select(.id == $i)' <<<"$pre"; fail=1; fi
 done
 why=$(jq -r '.items[] | select(.id == "rules.replayable") | .why // ""' <<<"$pre")
-if grep -qF 'lapilli verdict searches 14 rules' <<<"$why"; then echo "ok: preflight would search all 14 rules"; else echo "FAILED: preflight: $why"; fail=1; fi
+if grep -qF 'lapilli serve searches 14 rules' <<<"$why"; then echo "ok: preflight says serve would search all 14 rules"; else echo "FAILED: preflight: $why"; fail=1; fi
 if [ "$(jq '.asked.refused // 0' <<<"$pre")" = 0 ]; then echo "ok: preflight sent only what is on its list"; else echo "FAILED: preflight refused a request of its own"; fail=1; fi
 
 missed_say Grafana "$missed_in"

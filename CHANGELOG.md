@@ -8,6 +8,10 @@
   Elasticsearch and OpenSearch with `--grafana-searches`: `--grafana` is then
   only searched, no rule is read of it, a changed number or `for` searches as
   much as one replay, and a rule left out on one side is compared on neither.
+- `lapilli serve --grafana-searches N` (the chart's `grafanaSearches`)
+  backtests a change to those rules: a sweep and a proposed threshold or
+  `for` search the data source, the runs never do. A period past the caps is
+  shortened to its last whole days, and said.
 - `--client-cert-file` and `--client-key-file` (`verdict`, `serve`,
   `preflight`, `impact suggest`; the chart's `clientCertSecret`) give a
   client certificate to a server that asks for one (mTLS).
