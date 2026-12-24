@@ -209,9 +209,16 @@ func trendOf(sp []spark, shown int) []trendBar {
 	return out
 }
 
-// ruleNext is what a row of the rules list says to do next: only what is
-// worked out, a change suggested or the proposal that waits.
+// ruleNext is what a row of the rules list says to do next: a change
+// suggested or the proposal that waits; else, of a fact of the rule's own,
+// where to look (Fact).
 type ruleNext struct {
+	// Fact is what was found, with no change worked out: late, deploys,
+	// refired, checks, needed, spare, try or firings; "" for a change or a
+	// proposal. N and Of are its counts.
+	Fact  string
+	N, Of int
+
 	// Proposal is the one not finished with, 0 for a suggestion.
 	Proposal int64
 	// Keep says the suggestion is of a keep_firing_for; From and To are what
@@ -225,7 +232,49 @@ type ruleNext struct {
 	Later    string
 }
 
-func nextSteps(l ruleLine, waiting int64) []ruleNext {
+// neededWeeks is how many weeks of firings, all judged to have caught
+// nothing, make a noisy rule one to ask of whether it is still needed.
+const neededWeeks = 4
+
+// nextFact is where to look at a rule no change is suggested for, by the
+// first of its own facts that says; nil for a rule with nothing to do. Why
+// none is suggested isn't kept, so it isn't said. A list kept to a marked
+// kind, or to what is outside it, has its weeks cut to those firings and not
+// every count (ruleRow.cut): it says nothing of whole weeks.
+func nextFact(r ruleRow) *ruleNext {
+	judged := r.Nothing()
+	weeks, caught := 0, false
+	for _, w := range r.Spark {
+		caught = caught || w.white > 0
+		if w.black > 0 && w.unjudged == 0 {
+			weeks++
+		}
+	}
+	// Those during a deploy that caught nothing, of those judged.
+	deploys := r.Deploys - r.DeploysCaught - r.deploysUnjudged
+	switch {
+	case !r.cut && 2*r.Late > r.Firings:
+		return &ruleNext{Fact: "late", N: r.Late}
+	case !r.cut && r.Noisy && 2*deploys > judged:
+		return &ruleNext{Fact: "deploys", N: deploys, Of: judged}
+	case r.Noisy && 2*r.Refired > r.Firings:
+		return &ruleNext{Fact: "refired", N: r.Refired, Of: r.Firings}
+	case r.Checks > 0:
+		return &ruleNext{Fact: "checks", N: r.Checks}
+	case r.Spare:
+		return &ruleNext{Fact: "spare"}
+	case !r.Noisy:
+		return nil
+	case !r.cut && !caught && weeks >= neededWeeks:
+		return &ruleNext{Fact: "needed", N: weeks}
+	case r.noSweep:
+		return &ruleNext{Fact: "firings"}
+	}
+	return &ruleNext{Fact: "try"}
+}
+
+func nextSteps(r ruleRow, waiting int64) []ruleNext {
+	l := r.ruleLine
 	if waiting != 0 {
 		return []ruleNext{{Proposal: waiting}}
 	}
@@ -243,6 +292,11 @@ func nextSteps(l ruleLine, waiting int64) []ruleNext {
 			n.For = b.To
 		}
 		out = append(out, n)
+	}
+	if len(out) == 0 {
+		if n := nextFact(r); n != nil {
+			out = append(out, *n)
+		}
 	}
 	return out
 }

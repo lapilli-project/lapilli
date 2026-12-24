@@ -906,7 +906,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			}
 		}
 	}
-	v.Status = s.statusOf(l, &v, last, t.o, replayedFrom.IsZero() && tried)
+	v.Status = s.statusOf(l, &v, last, missed, t.o, replayedFrom.IsZero() && tried)
 	if v.MovedVerdicts, err = s.movedCount(r); err != nil {
 		return nil, err
 	}

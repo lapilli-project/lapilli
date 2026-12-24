@@ -177,6 +177,11 @@
   axis, with the rest folded under "More". The chart of an hour's firings
   keeps its height, and a span of one hour draws none. The API and MCP
   answer as before ([docs/design/lists.md](docs/design/lists.md)).
+- "What to do next" in the rules list says where to look when no change is
+  suggested, by a fact of the rule's own: it fires after its incident is
+  over, during deploys or again soon after resolving, has something to
+  check, or caught nothing in weeks. The overview names the incidents missed
+  under its heading, and its cards and a rule's figures are shorter.
 - Every other table of `lapilli serve` reads as those lists do: a panel on
   the page, or, in a card, lined up with the card's heading; a quiet header,
   a row's name in ink, and a line between rows alone. On a phone a name

@@ -491,7 +491,7 @@ func TestOverviewHierarchy(t *testing.T) {
 		if !ok || p >= noisyAt(s.cfg.Options).Precision {
 			t.Fatalf("the demo's precision is %v, not under the line", p)
 		}
-		if !strings.Contains(body, `<div class="tile-under status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> under the noisy line, `+percentOf(noisyAt(s.cfg.Options).Precision)+`</div>`) {
+		if !strings.Contains(body, `<div class="tile-state"><span aria-hidden="true">`+stateSigns[stateWarn]+`</span> Under `+percentOf(noisyAt(s.cfg.Options).Precision)+`</div>`) {
 			t.Error("the precision tile doesn't say it is under the noisy line")
 		}
 	})

@@ -61,6 +61,13 @@ of the last whole week, and say so once, over them.
   the change from the week before is dim there, its words saying better or
   worse. This is the one place, with the rule page's figures below, where a
   card is filled.
+- One missed in the week, the sentence counts those since on the board too.
+  Under it, the incidents it counts, each a link with when it
+  began: the latest three, and how many more.
+- A card is as high as what it says: Precision says what it is under in
+  place of "To look at", and what it was judged against is said over the
+  cards. Backtest has the hour of the last run large, or its day when that
+  wasn't today, with the hour under it.
 - The sentence: with a bad card, what is bad ("1 incident missed"); else
   with a warn one, how many cards to look at ("2 of 5 to look at"); else with
   an unknown one, that not all is known; else "All is well", in the ok

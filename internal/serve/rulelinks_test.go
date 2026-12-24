@@ -175,7 +175,9 @@ func TestRuleChecksCounted(t *testing.T) {
 		_, body, _ := get(t, h, "/rules?"+q)
 		for _, row := range v.Rows {
 			badge := `href="/rules/` + url.PathEscape(row.Name) + "?" + q + `#checks"><span aria-hidden="true">⚠&#xFE0E;</span> ` + fmt.Sprintf("%d to check</a>", row.Checks)
-			if strings.Contains(body, badge) != (row.Checks > 0) {
+			// Said once: by its badge, or as what to do next.
+			next := strings.Replace(strings.Replace(badge, `"><span`, `"><b><span`, 1), "</a>", `<span class="vh">`, 1)
+			if said := strings.Contains(body, badge); said == strings.Contains(body, next) && row.Checks > 0 || said && row.Checks == 0 {
 				t.Errorf("/rules?%s: %s's badge, %d to check", q, row.Name, row.Checks)
 			}
 			if row.Checks > 0 {

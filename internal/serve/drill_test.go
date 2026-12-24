@@ -409,7 +409,7 @@ func TestPrecisionBasis(t *testing.T) {
 		if !strings.Contains(tl.BasisHref, "/incidents?week=2026-10-26") {
 			t.Errorf("%q: the basis links to %q", team, tl.BasisHref)
 		}
-		if _, body := getAs(t, s.Handler(), q, ""); !strings.Contains(body, `class="tile-basis"><a href="`) || !strings.Contains(body, tl.Basis) {
+		if _, body := getAs(t, s.Handler(), q, ""); !strings.Contains(body, `<span class="basis">Precision: <a href="`) || !strings.Contains(body, tl.Basis) {
 			t.Errorf("%q: the page doesn't show %q", team, tl.Basis)
 		}
 	}

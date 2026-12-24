@@ -33,7 +33,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="The lapilli serve overview, with its pages in a sidebar: a heading saying one incident was missed; four cards for last week beside the week before and one for the last backtest, each coloured by its state: incidents missed in red, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="The lapilli serve overview, with its pages in a sidebar: a heading saying one incident was missed, with its name under it; four cards for last week beside the week before and one for the last backtest, each coloured by its state: incidents missed in red, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 

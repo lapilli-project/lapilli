@@ -193,6 +193,8 @@ type boardView struct {
 	N boardCounts
 	// MissedAt are when the missed ones of them began.
 	MissedAt []time.Time `json:"-"`
+	// missed are those missed, as they are.
+	missed   []ledger.Incident
 	From, To time.Time
 	// Reads are the first patterns the firings make, ReadsRest the rest,
 	// ReadsLead says how many firings they hold (Explained), and
@@ -389,6 +391,7 @@ func (s *Server) board(ctx context.Context, l string, t *tallies, o *owners, tea
 		case capMissed:
 			missed++
 			v.MissedAt = append(v.MissedAt, x.Start)
+			v.missed = append(v.missed, x)
 		case capNoisy:
 			noisy++
 		case capUnknown:

@@ -6,9 +6,10 @@
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "The first run waits: %s." .Error}}</p>{{else if and $.View.ReplayFailed (ge $.View.ReplayFailed $.View.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $.View)}}</p>{{else if .Error}}<p class="status-bad"><span aria-hidden="true">✕</span> {{t "Last run %s, failed: %s." (at $loc .Finished) .Error}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{else}}
 <div class="head"><h1 class="say k-{{.Status.State}}"><span class="say-sign" aria-hidden="true">{{.Status.Sign}}</span> {{.Status.Say}}</h1>{{template "scope" $}}</div>
+{{with .Status.Missed}}<ul class="missed-now">{{range .}}<li><a href="{{$.Incident .ID}}"><bdi>{{.ID}}</bdi>{{with .Title}} <bdi>{{.}}</bdi>{{end}}</a> <span class="quiet">{{.At}}, {{t "no alert caught it"}}</span></li>{{end}}{{with $d.Status.MissedMore}}<li><a href="{{$.Link "/incidents?state=missed"}}">{{if eq . 1}}{{t "1 more missed"}}{{else}}{{t "%d more missed" .}}{{end}}</a></li>{{end}}</ul>{{end}}
 {{template "saved" $}}
 <h2 class="part" id="week">{{dated $title}}</h2>
-<p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}</p>
+<p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}{{with .Status.Precision}}{{if .Basis}} <span class="basis">{{t "Precision"}}: {{if .BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{$.Link .BasisHref}}">{{.Basis}}</a></span>{{end}}{{end}}</p>
 <section class="tiles tiles-{{len .Tiles}}" aria-label="{{t "Last week"}}">
 <div class="tier tier-first">{{range .Status.Cards}}{{template "statuscard" (on $ .)}}{{end}}</div>
 </section>
@@ -283,8 +284,6 @@ saying better or worse. */}}
   {{with $c.Line}}<div class="tile-line">{{.}}</div>{{end}}
   {{if or $t.Better $t.Worse}}<div class="tile-delta">{{if $t.Better}}{{t "%s, better" $t.Delta}}{{else}}{{t "%s, worse" $t.Delta}}{{end}}</div>{{else if $t.Delta}}<div class="tile-delta">{{$t.Delta}}</div>{{end}}
   {{if $t.Spark}}<svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{t "%s, eleven weeks: %s" $t.Label $t.Values}}"><path d="{{$t.Spark}}"/>{{if $t.Has}}<circle cx="{{$t.DotX}}" cy="{{$t.DotY}}" r="3"/>{{end}}</svg>{{end}}
-  {{if $t.Basis}}<div class="tile-basis">{{if $t.BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{.P.Link $t.BasisHref}}">{{$t.Basis}}</a></div>{{end}}
-  {{if $t.Under}}<div class="tile-under status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{$t.Under}}</div>{{end}}
   {{if $t.Href}}<a class="tile-more" href="{{.P.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
 </div>{{end}}
 

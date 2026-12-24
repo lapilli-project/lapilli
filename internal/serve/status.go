@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"slices"
 	"strings"
 
 	"lapilli.dev/internal/ledger"
@@ -31,6 +32,36 @@ type statusCard struct {
 type weekStatus struct {
 	State, Sign, Say string
 	Cards            []statusCard
+	// Missed are the incidents the sentence counts, the latest first, and
+	// MissedMore how many more there are.
+	Missed     []missedLine
+	MissedMore int
+	// Precision is the tile whose basis is said over the cards.
+	Precision *tile
+}
+
+// missedLine is an incident no alert caught, under the sentence.
+type missedLine struct{ ID, Title, At string }
+
+// missedNamed is how many the overview names.
+const missedNamed = 3
+
+// missedLines are the incidents the sentence counts: those of missed that
+// began in the week, and the board's, whenever they began.
+func (s *Server) missedLines(l string, missed []ledger.Incident, week int64, board []ledger.Incident) ([]missedLine, int) {
+	in := slices.Clone(board)
+	for _, x := range missed {
+		if ledger.Week(s.l.Day(x.Start)) == week && !slices.ContainsFunc(in, func(y ledger.Incident) bool { return y.ID == x.ID }) {
+			in = append(in, x)
+		}
+	}
+	slices.SortStableFunc(in, func(a, b ledger.Incident) int { return b.Start.Compare(a.Start) })
+	var out []missedLine
+	for _, x := range in[:min(len(in), missedNamed)] {
+		x = shown(l, x)
+		out = append(out, missedLine{ID: x.ID, Title: x.Title, At: x.Start.In(s.cfg.Loc).Format("01-02 15:04")})
+	}
+	return out, len(in) - len(out)
 }
 
 // missedState is of the incidents missed: bad with one in the week or in
@@ -145,7 +176,7 @@ func statusSay(l string, cards []statusCard, bad []string) (string, string) {
 // A week known only in part (backtesting began in it, or its last hours
 // aren't read yet), or a team with no rule, has nothing that is fine: what
 // would be is not known.
-func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Options, none bool) weekStatus {
+func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledger.Incident, o verdict.Options, none bool) weekStatus {
 	// The board's incidents missed, and those of them not of the week.
 	board, other := 0, 0
 	if v.Board != nil {
@@ -167,7 +198,9 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Opti
 			c.State = missedState(last, board)
 			switch {
 			case last.Missed > 0:
-				bad = append(bad, trCount(l, last.Missed, 0, "1 incident missed", "%d incidents missed", last.Missed))
+				// With those since on the board, which are named too.
+				n := last.Missed + other
+				bad = append(bad, trCount(l, n, 0, "1 incident missed", "%d incidents missed", n))
 			case board > 0:
 				bad = append(bad, trCount(l, board, 0, "1 incident missed in the last 7 days", "%d incidents missed in the last 7 days", board))
 			}
@@ -190,7 +223,12 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Opti
 		Other: v.Run != nil && v.Run.Error != "" && v.Run.Kind != "held" && (v.health == nil || v.Run.ID != v.health.ID)}
 	c := statusCard{State: h.state(), Tile: tile{Label: tr(l, "Backtest"), Value: "–", Of: tr(l, "no run yet"), Href: "/runs", More: "Run history", key: "Backtest"}}
 	if r := v.health; r != nil {
-		c.Tile.Value = r.Finished.In(s.cfg.Loc).Format("01-02 15:04")
+		// The hour of a run of today's, and the day of one before, large.
+		at := r.Finished.In(s.cfg.Loc)
+		c.Tile.Value = at.Format("15:04")
+		if s.l.Day(at) != s.l.Day(s.now()) {
+			c.Tile.Value, c.Tile.Delta = at.Format("01-02"), at.Format("15:04")
+		}
 		switch {
 		case h.Run.Kind == "held":
 			c.Tile.Of = tr(l, "the last run waits")
@@ -222,8 +260,19 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, o verdict.Opti
 			word = "Missed"
 		}
 		c.Sign, c.Word = stateSigns[c.State], stateWord(l, c.State, word)
+		if c.Tile.key == "Precision" {
+			out.Precision = &c.Tile
+			if c.State == stateWarn {
+				c.Word = tr(l, "Under %s", percentOf(noisyAt(o).Precision))
+			}
+		}
 	}
 	out.Say, out.State = statusSay(l, out.Cards, bad)
 	out.Sign = stateSigns[out.State]
+	var on []ledger.Incident
+	if v.Board != nil {
+		on = v.Board.missed
+	}
+	out.Missed, out.MissedMore = s.missedLines(l, missed, ledger.Week(s.l.Day(last.Start)), on)
 	return out
 }

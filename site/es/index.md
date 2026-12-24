@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="El resumen general de lapilli serve, con sus páginas en una barra lateral: un título que dice que hay 1 incidente sin detectar; cuatro tarjetas de la semana pasada junto a la semana anterior y una del último backtest, cada una con el color de su estado: incidentes sin detectar en rojo, precisión, reglas ruidosas y notificaciones en vano mientras se dormía en ámbar, el backtest en verde; y qué arreglar primero: una regla cuyo for más largo baja sus disparos de 41 a 9 en el backtest y sigue detectando los 2 incidentes que detectó, con un botón para proponerlo" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="El resumen general de lapilli serve, con sus páginas en una barra lateral: un título que dice que hay 1 incidente sin detectar, con su nombre debajo; cuatro tarjetas de la semana pasada junto a la semana anterior y una del último backtest, cada una con el color de su estado: incidentes sin detectar en rojo, precisión, reglas ruidosas y notificaciones en vano mientras se dormía en ámbar, el backtest en verde; y qué arreglar primero: una regla cuyo for más largo baja sus disparos de 41 a 9 en el backtest y sigue detectando los 2 incidentes que detectó, con un botón para proponerlo" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 

@@ -71,6 +71,10 @@ type ruleRow struct {
 	Judged bool
 	Next   []ruleNext
 	NoPerf bool
+	// cut says the list is kept to a marked kind or to what is outside it;
+	// noSweep, that its number and for can't be tried (a New Relic
+	// condition).
+	cut, noSweep bool
 }
 
 // facetOption is a value of a facet: Label a text to translate, or, Raw,
@@ -980,7 +984,8 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		row := &v.Rows[i]
 		row.N, row.NoPerf = i, v.Sort == ""
 		row.Bars = trendOf(row.Spark, v.Weeks)
-		row.Next = nextSteps(row.ruleLine, waits[row.Name])
+		row.cut = a.during != "" || a.outside != ""
+		row.Next = nextSteps(*row, waits[row.Name])
 		if judged := row.Firings - row.Unjudged; judged > 0 {
 			row.Judged = true
 			if row.White > 0 {
@@ -1115,7 +1120,7 @@ func sameLabel(filter, name, value string) bool {
 // counts what its page lists (condsOf), from what the list has, w.
 func (s *Server) row(l ruleLine, d rulesData, meta map[string]ruleMeta, w checking) ruleRow {
 	r := rowOf(l, max(l.Content.Facts, d.Facts[l.Name]))
-	r.labels = meta[l.Name].labels
+	r.labels, r.noSweep = meta[l.Name].labels, meta[l.Name].noSweep
 	r.sev, r.group = cmpOr(l.Severity, rules.SeverityOf(r.labels, s.cfg.Options.SeverityLabels)), cmpOr(l.Group, meta[l.Name].group)
 	// Its severity as its page says it, and the facet: the ledger's, or
 	// its labels' in the rules in effect.
@@ -1252,6 +1257,8 @@ type ruleMeta struct {
 	labels map[string]string
 	// unseen are the ways the replay has it only in part.
 	unseen []string
+	// noSweep says it is a New Relic condition, which isn't swept yet.
+	noSweep bool
 }
 
 // ruleMeta is what the latest version of the rules says of each, and, of a
@@ -1272,7 +1279,7 @@ func (s *Server) ruleMeta(ctx context.Context) (map[string]ruleMeta, error) {
 		}
 		if len(vs) > 0 {
 			for _, r := range vs[len(vs)-1].Rules {
-				out[r.Name] = ruleMeta{group: r.Group, labels: r.AlertLabels(), unseen: r.Unseen()}
+				out[r.Name] = ruleMeta{group: r.Group, labels: r.AlertLabels(), unseen: r.Unseen(), noSweep: r.NRQL != nil}
 			}
 		}
 	}

@@ -4877,5 +4877,22 @@
  "Rules not searched, past %s: %d.": "%s 상한을 넘어 검색하지 않은 규칙: %d개.",
  "The period was shortened to its last day, as much as %s lets be searched.": "검색 상한(%s) 때문에 기간을 마지막 하루로 줄였어요.",
  "The period was shortened to its last %d days, as many as %s lets be searched.": "검색 상한 때문에 기간을 마지막 %d일로 줄였어요(%s).",
- "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "이 기간의 알림 수: 지금 규칙을 다시 돌린 결과 %d건, Grafana 기록 %d건. 다시 돌린 결과는 지금 인덱스에 있는 데이터를 읽어요."
+ "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "이 기간의 알림 수: 지금 규칙을 다시 돌린 결과 %d건, Grafana 기록 %d건. 다시 돌린 결과는 지금 인덱스에 있는 데이터를 읽어요.",
+ "It fires too late": "너무 늦게 울려요",
+ "It fires during deploys": "배포 중에 울려요",
+ "It keeps coming back": "계속 다시 울려요",
+ "Consider retiring it": "없애는 것을 고려하세요",
+ "Is it still needed?": "아직 필요한 규칙인가요?",
+ "Try other values": "다른 값으로 시험해 보세요",
+ "Look at its firings": "알림을 살펴보세요",
+ "1 firing after its incident was over": "인시던트가 끝난 뒤 울림 1건",
+ "%d firings after their incident was over": "인시던트가 끝난 뒤 울림 %d건",
+ "%d of the %d that caught nothing": "오탐 %[2]d건 중 %[1]d건",
+ "%d of %d soon after resolving": "%[2]d건 중 %[1]d건이 해소 직후",
+ "another rule catches the same, as soon": "다른 규칙이 같은 것을 같은 때에 탐지해요",
+ "caught nothing in %d weeks": "%d주 동안 탐지한 것이 없어요",
+ "no change is suggested": "제안된 변경이 없어요",
+ "Under %s": "%s 미만",
+ "1 more missed": "미탐 인시던트 1건 더",
+ "%d more missed": "미탐 인시던트 %d건 더"
 }
