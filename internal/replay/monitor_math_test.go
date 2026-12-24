@@ -456,7 +456,13 @@ func TestMonitorRollupLong(t *testing.T) {
 			"avg(last_15m):avg:a.gauge{k:x} by {node}.rollup(avg, 420) > 50", map[string]any{"require_full_window": true}, "[61,on)"},
 		{"data that goes on isn't resolved in a long interval", map[string]map[int]float64{"n": steady},
 			"avg(last_4h):avg:a.gauge{k:x} by {node}.rollup(avg, 14400) > 50", map[string]any{"timeout_h": 1}, "[61,on)"},
-		{"a new group is new from its first point", map[string]map[int]float64{"n": join(nil, steady, 80*60), "old": steady},
+		{"what an interval was fills a window from when it began, shifted", map[string]map[int]float64{"n": steady},
+			"avg(last_15m):timeshift(avg:a.gauge{k:x} by {node}.rollup(avg, 300), -60) > 50", map[string]any{"require_full_window": true}, "[61,on)"},
+		{"and by more than an interval", map[string]map[int]float64{"n": steady},
+			"avg(last_15m):timeshift(avg:a.gauge{k:x} by {node}.rollup(avg, 420), -600) > 50", map[string]any{"require_full_window": true}, "[61,on)"},
+		{"a group is new when it was, shifted", map[string]map[int]float64{"n": join(nil, steady, 80*60), "old": steady},
+			"avg(last_5m):timeshift(avg:a.gauge{k:x} by {node}, -600) > 50", map[string]any{"new_group_delay": 600}, "[100,on)"},
+		{"a group is new from its first point", map[string]map[int]float64{"n": join(nil, steady, 80*60), "old": steady},
 			"avg(last_1h):avg:a.gauge{k:x} by {node}.rollup(avg, 3600) > 50", map[string]any{"new_group_delay": 600}, "[90,on)"},
 	} {
 		opts := map[string]any{"thresholds": map[string]any{"critical": c.query[strings.LastIndex(c.query, " ")+1:]}}
@@ -646,6 +652,7 @@ func TestMonitorZerosEvaluated(t *testing.T) {
 		{gx, "", "change(%s,7m_ago):default_zero(X)", map[int]int{1: 1, 5: 2}, either, func(x, y float64, _, _ bool) (float64, bool) { return x - y, true }},
 		{gx, "", "default_zero(timeshift(X, -420))", map[int]int{1: 1, 5: 2, 45: 10}, first, func(x, _ float64, _, _ bool) (float64, bool) { return x, true }},
 		{rx, "", "timeshift(default_zero(X), -3600)", map[int]int{1: 10, 5: 10}, first, func(x, _ float64, _, _ bool) (float64, bool) { return x, true }},
+		{rx, "", "default_zero(timeshift(X, -10))", map[int]int{1: 10, 5: 10}, first, func(x, _ float64, _, _ bool) (float64, bool) { return x, true }},
 		{gx, gy, "X - default_zero(timeshift(Y, -90))", map[int]int{1: 1, 5: 2}, both, func(x, y float64, on, _ bool) (float64, bool) { return x - y, on }},
 		{gx, gy, "default_zero(X - hour_before(Y))", map[int]int{1: 1, 5: 2}, both, func(x, y float64, on, too bool) (float64, bool) {
 			if !on || !too {
@@ -688,7 +695,7 @@ func TestMonitorZerosEvaluated(t *testing.T) {
 								var on [2]bool
 								for i := range all.of {
 									v[i], on[i] = all.value(i, node, s, e)
-									there[i] = there[i] || on[i] && (s < e || all.of[i].Ago > 0)
+									there[i] = there[i] || on[i] && s < e+int(min(all.of[i].Ago, time.Minute)/time.Second)
 								}
 								if s >= e-window*60 && s < e {
 									if v, ok := c.v(v[0], v[1], on[0], on[1]); ok {

@@ -1509,8 +1509,10 @@ clocks, which a replay reads as 24 hours a day. In a time zone that has one, it
 may be an hour off for as many days after it as the shift is long.
 
 Refused, each with why: a shift forward; one that isn't a whole number of 10
-seconds, the finest a replay reads; more than 31 days in all; and a
-`calendar_shift()` of months.
+seconds, the finest a replay reads; more than 31 days in all, a `change()`'s
+among them; a `calendar_shift()` of months; and a `default_zero()` of a
+`.rollup()` shifted by other than a whole number of its intervals, which wasn't
+tried.
 
 ### Composites
 

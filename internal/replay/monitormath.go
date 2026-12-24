@@ -804,7 +804,7 @@ func (x *mathRun) gone(q *measuredRun, e, start, end time.Time) bool {
 		// One that begins after the window is there to be read, though not in it.
 		end = e.Add(knowsRolled)
 	} else if q.Ago > 0 {
-		end = end.Add(knows) // as is a point that soon after it, of what was before
+		end = end.Add(min(q.Ago, knows)) // as is a point that soon after it, of what was before
 	}
 	for _, g := range q.groups {
 		g.bring(q, e)
@@ -986,7 +986,8 @@ func (x *mathRun) full(win window, start, end time.Time) bool {
 			continue
 		}
 		long = true
-		if t := onClock(start.Add(q.Roll.Every-1), q.Roll.Every); t.After(first) {
+		// Its intervals are as long after the clock's as it was before.
+		if t := onClock(start.Add(q.Roll.Every-1-q.Ago), q.Roll.Every).Add(q.Ago); t.After(first) {
 			first = t
 		}
 		win.bucket = max(win.bucket, q.Roll.Every)
@@ -1046,7 +1047,7 @@ func (x *mathRun) zeroed(g *monitorGroup, of []*measuredGroup, w *heldWindow, e,
 		if q.Ago > 0 {
 			// What it was that soon after the window is known already, and an
 			// account had a group of it there, at 0, in the minute before.
-			to = end.Add(knows)
+			to = end.Add(min(q.Ago, knows))
 		}
 		x.has[i] = x.some(q, of[i], start.Add(-zeroKeeps), to)
 		there = there || x.has[i] && q.whole

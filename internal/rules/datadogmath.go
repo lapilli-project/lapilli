@@ -136,6 +136,8 @@ var befores = map[string]time.Duration{
 	"month_before": 28 * 24 * time.Hour,
 }
 
+var errLongAgo = errors.New("it reads what was more than 31 days before")
+
 // shifts reports whether a function has what is in it read as it was before.
 func shifts(function string) bool {
 	return befores[function] > 0 || function == "timeshift" || function == "calendar_shift"
@@ -143,8 +145,8 @@ func shifts(function string) bool {
 
 var (
 	monitorCall  = regexp.MustCompile(`^([a-z_][a-z_0-9]*)\(`)
-	shiftSeconds = regexp.MustCompile(`^, *(-?[0-9]{1,9}) *\)`)
-	shiftDays    = regexp.MustCompile(`^, *(?:'-([0-9]{1,3})(d|w|mo)'|"-([0-9]{1,3})(d|w|mo)") *, *(?:'([A-Za-z0-9_+/-]{1,64})'|"([A-Za-z0-9_+/-]{1,64})") *\)`)
+	shiftSeconds = regexp.MustCompile(`^,[ \t\n]*(-?[0-9]{1,9})[ \t\n]*\)`)
+	shiftDays    = regexp.MustCompile(`^,[ \t\n]*(?:'-([0-9]{1,3})(d|w|mo)'|"-([0-9]{1,3})(d|w|mo)")[ \t\n]*,[ \t\n]*(?:'([A-Za-z0-9_+/-]{1,64})'|"([A-Za-z0-9_+/-]{1,64})")[ \t\n]*\)`)
 )
 
 // shifted reads a timeshift(..., -3600), an hour_before(...) and such, or a
@@ -208,7 +210,7 @@ func (p *mathParser) shifted(depth int) error {
 	for i, m := range in {
 		m.Ago += ago
 		if m.Ago > maxAgo {
-			return errors.New("it reads what was more than 31 days before")
+			return errLongAgo
 		}
 		if at[i], err = p.metric(m); err != nil {
 			return err
@@ -516,7 +518,7 @@ func (q *MonitorQuery) zeroed(of []Measured, steps []MathStep) error {
 		return errors.New("its default_zero() is beside both a metric with .as_count() and one without")
 	}
 	for _, m := range of {
-		if q.Change != nil && m.Roll != nil && q.Change.Ago%m.Roll.Every != 0 {
+		if m.Roll != nil && (m.Ago%m.Roll.Every != 0 || q.Change != nil && q.Change.Ago%m.Roll.Every != 0) {
 			return errors.New("its default_zero() is of a rollup compared with a time that isn't a whole number of its intervals before")
 		}
 	}

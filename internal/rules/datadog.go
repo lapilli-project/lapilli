@@ -1004,6 +1004,9 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 	if err := x.sum(0); err != nil {
 		return q, err
 	}
+	if q.Change != nil && slices.ContainsFunc(x.of, func(m Measured) bool { return m.Ago+q.Change.Ago > maxAgo }) {
+		return q, errLongAgo
+	}
 	if err := q.measure(x.of, x.steps); err != nil {
 		return q, err
 	}

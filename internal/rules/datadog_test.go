@@ -180,6 +180,9 @@ func TestMonitorTimeshift(t *testing.T) {
 		{`avg(last_5m):calendar_shift(avg:a.b{*}, "-7d", "America/New_York") > 1`, []time.Duration{7 * d}, 6},
 		{"avg(last_5m):calendar_shift(avg:a.b{*}, '-2w', 'UTC') > 1", []time.Duration{14 * d}, 6},
 		{"avg(last_5m):default_zero(hour_before(avg:a.b{*})) > 1", []time.Duration{h}, 6},
+		{"avg(last_5m):timeshift(\n\tavg:a.b{*},\n\t-60\n) > 1", []time.Duration{time.Minute}, 6},
+		{"avg(last_5m):calendar_shift(avg:a.b{*},\n'-1d',\n'UTC'\n) > 1", []time.Duration{d}, 6},
+		{"avg(last_5m):default_zero(timeshift(avg:a.b{*}.rollup(avg, 60), -120)) > 1", []time.Duration{2 * time.Minute}, 6},
 		{"change(avg(last_5m),10m_ago):hour_before(avg:a.b{*}) > 1", []time.Duration{h, h + 10*time.Minute}, 2},
 		{"sum(last_5m):sum:a.b{*}.as_count() / week_before(sum:a.b{*}.as_count()) > 1", []time.Duration{0, 7 * d}, 1.5},
 	} {
@@ -203,22 +206,26 @@ func TestMonitorTimeshift(t *testing.T) {
 			t.Errorf("%s: comes to %v, want %v", c.query, v, c.v)
 		}
 	}
+	if _, err := parseMonitorQuery("change(avg(last_5m),1w_ago):month_before(avg:a.b{*}) > 1"); err == nil || !strings.Contains(err.Error(), "31 days") {
+		t.Errorf("a change() of what is 28 days before with a week more: %v", err)
+	}
 	for in, why := range map[string]string{
-		"timeshift(X, 3600)":               "what comes after",
-		"timeshift(X, -15)":                "10 seconds",
-		"timeshift(X, -1.5)":               "of the form timeshift(",
-		"timeshift(X)":                     "of the form timeshift(",
-		"timeshift(X, -2678401)":           "10 seconds",
-		"timeshift(X, -2678410)":           "31 days",
-		"week_before(month_before(X))":     "31 days",
-		"week_before(X, 2)":                "plain form",
-		"week_before(X":                    "plain form",
-		"week_before(X).rollup(avg, 60)":   "plain form",
-		"week_before(abs(X))":              "the function abs",
-		"calendar_shift(X, '-1mo', 'UTC')": "months",
-		"calendar_shift(X, '-7d')":         "of the form calendar_shift(",
-		"calendar_shift(X, '7d', 'UTC')":   "of the form calendar_shift(",
-		"week_before(5)":                   "numbers alone",
+		"timeshift(X, 3600)":     "what comes after",
+		"timeshift(X, -15)":      "10 seconds",
+		"timeshift(X, -1.5)":     "of the form timeshift(",
+		"timeshift(X)":           "of the form timeshift(",
+		"timeshift(X, -2678401)": "10 seconds",
+		"timeshift(X, -2678410)": "31 days",
+		"default_zero(timeshift(X.rollup(avg, 300), -60))": "whole number of its intervals before",
+		"week_before(month_before(X))":                     "31 days",
+		"week_before(X, 2)":                                "plain form",
+		"week_before(X":                                    "plain form",
+		"week_before(X).rollup(avg, 60)":                   "plain form",
+		"week_before(abs(X))":                              "the function abs",
+		"calendar_shift(X, '-1mo', 'UTC')":                 "months",
+		"calendar_shift(X, '-7d')":                         "of the form calendar_shift(",
+		"calendar_shift(X, '7d', 'UTC')":                   "of the form calendar_shift(",
+		"week_before(5)":                                   "numbers alone",
 		strings.Repeat("hour_before(", 40) + "X" + strings.Repeat(")", 40): "nested too deep",
 	} {
 		query := "avg(last_5m):" + strings.ReplaceAll(in, "X", "avg:a.b{*}") + " > 1"
