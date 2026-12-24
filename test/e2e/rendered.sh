@@ -10,6 +10,11 @@
 # run them: the clone and the versions, then the fetch and the follow
 # beside lapilli serve.
 #
+# Last, a chart whose range writes two Grafana rules with a literal for:
+# lapilli serve reads what it renders, a longer for is approved, and the
+# changes recipe writes the template's line with RENDER_TEMPLATES and helm
+# (docs/design/rendered-changes.md).
+#
 # A real Prometheus holds three days of e2e_errors, written with promtool:
 # up for half an hour 60, 36 and 12 hours ago. The rules' threshold is
 # raised 48 hours ago and lowered again 24 hours ago, so the rules of each
@@ -392,7 +397,104 @@ sleep 70
 check "serve: the firing 12 hours ago stands, two firings" "$(report | firings)" '^2$'
 check "the token-less fetch and follow ran without errors" "$(docker logs "$p-follow" 2>&1 | tail -5)" 'versions added|^$'
 
+# A for written in a template (docs/design/rendered-changes.md): one line of
+# a range's template sets both rules'.
+lit=$work/literal
+mkdir -p "$lit/charts/alerts/templates" "$work/literal-rules"
+printf 'apiVersion: v2\nname: alerts\nversion: 1.0.0\n' >"$lit/charts/alerts/Chart.yaml"
+echo 'datasource: prom' >"$lit/charts/alerts/values.yaml"
+cat >"$lit/charts/alerts/templates/grafana.yaml" <<'EOF'
+{{- range $name := list "checkout" "search" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alerts-{{ $name }}
+  labels:
+    grafana_alert: "1"
+data:
+  {{ $name }}.yaml: |
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: {{ $name }}
+        folder: shop
+        interval: 1m
+        rules:
+          - uid: {{ printf "e2e-%s" $name }}
+            title: {{ printf "E2E %s errors" $name }}
+            condition: C
+            for: 2m
+            noDataState: OK
+            execErrState: OK
+            data:
+              - refId: A
+                relativeTimeRange: {from: 300, to: 0}
+                datasourceUid: {{ $.Values.datasource }}
+                model: {expr: "sum(e2e_errors)", instant: true}
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: A
+                  conditions: [{evaluator: {type: gt, params: [5]}}]
+{{- end }}
+EOF
+git -C "$lit" init -q
+git -C "$lit" add -A
+git -C "$lit" commit -qm "alerts"
+curl -sf -H "Authorization: token $token" -H 'Content-Type: application/json' -X POST "$gt/api/v1/user/repos" \
+  -d '{"name":"literal","default_branch":"main"}' >/dev/null
+git -C "$lit" push -q "http://ops:$token@${gt#http://}/ops/literal.git" main
+helm template alerts "$lit/charts/alerts" >"$work/literal-rules/alerts.yaml"
+# The recipe's clone and push take the token from git's credential store.
+printf 'http://ops:%s@%s\n' "$token" "${gt#http://}" >"$work/git-credentials"
+git config -f "$GIT_CONFIG_GLOBAL" credential.helper "store --file=$work/git-credentials"
+printf '%s' "$token" >"$work/gitea-token"
+echo e2e-changes-token-0123456789 >"$work/changes-token"
+"$work/lapilli" serve --ledger "$work/ledger-literal" --listen "127.0.0.1:$((port + 1))" --jobs-listen "127.0.0.1:$((port + 2))" \
+  --prometheus "$pu" --rules "$work/literal-rules" --backfill 3d --settle 0 --check-replay=false --check-content=false --user-header X-Forwarded-Email \
+  --editors '*' --admins ana@example.com --approvers ana@example.com --changes --changes-recipe-token-file "$work/changes-token" \
+  >"$work/serve-literal.log" 2>&1 &
+pids+=($!)
+sl=http://127.0.0.1:$((port + 1))
+until_true 60 curl -sf -H 'X-Forwarded-Email: ana@example.com' "$sl/api/v1/proposals"
+as() { curl -s -H "X-Forwarded-Email: $1" -H 'Sec-Fetch-Site: same-origin' "${@:2}"; }
+proposal() { as ana@example.com "$sl/api/v1/proposals/$1" | jq -r "(.proposal // .) | .$2 // \"\""; }
+ready() { # propose a longer for, approve it, and write its id
+  local id key
+  id=$(as bo@example.com -o /dev/null -w '%{redirect_url}' --data-urlencode 'rule=E2E search errors' \
+    --data-urlencode kind=for --data-urlencode for=15m "$sl/proposals" | sed -nE 's|.*/proposals/([0-9]+)$|\1|p')
+  key=$(as ana@example.com "$sl/proposals/$id" |
+    sed -nE "s|.*action=\"/proposals/$id/approve\"><input type=\"hidden\" name=\"key\" value=\"([0-9a-f]+)\".*|\1|p" | head -1)
+  as ana@example.com -o /dev/null --data-urlencode "key=$key" --data-urlencode read=1 "$sl/proposals/$id/approve"
+  until_true 60 sh -c "curl -s -H 'X-Forwarded-Email: ana@example.com' '$sl/api/v1/proposals/$id' | jq -e '(.proposal // .) | .state == \"ready\"'"
+  echo "$id"
+}
+recipe() { # settings...
+  env PATH="$work:$PATH" LAPILLI_URL="http://127.0.0.1:$((port + 2))" LAPILLI_TOKEN_FILE="$work/changes-token" \
+    CLONE="$gt/ops/literal.git" RULES_PATHS=charts/alerts GITEA_API="$gt/api/v1" GITEA_REPO=ops/literal \
+    GITEA_TOKEN_FILE="$work/gitea-token" RENDER='helm template alerts charts/alerts' RENDER_VALUES=charts/alerts/values.yaml \
+    RENDER_TEMPLATES=charts/alerts/templates/grafana.yaml "$@" sh recipes/changes/gitea.sh >>"$work/recipe.log" 2>&1
+}
+id=$(ready)
+recipe
+check "a range's line, without RENDER_TEMPLATES_SHARED: for a person" "$(proposal "$id" state): $(proposal "$id" reason)" \
+  '^failed: .*sets the for of 1 other rule too.*E2E checkout errors'
+id=$(ready)
+recipe RENDER_TEMPLATES_SHARED=true
+check "with it: a pull request" "$(proposal "$id" state)" '^opened$'
+pr=$(proposal "$id" link | sed 's|.*/||')
+pull=$(curl -sf -H "Authorization: token $token" "$gt/api/v1/repos/ops/literal/pulls/$pr")
+check "the pull request lists the other rule" "$(jq -r .body <<<"$pull")" '^- `E2E checkout errors` in `shop/checkout`$'
+git -C "$lit" fetch -q "http://ops:$token@${gt#http://}/ops/literal.git" "$(jq -r .head.ref <<<"$pull")"
+check "the branch changes the template's one line" \
+  "$(git -C "$lit" diff --unified=0 main FETCH_HEAD | grep -E '^[-+] ' | tr -d ' ' | paste -sd ' ' -)" '^-for:2m \+for:15m$'
+
 if [ "$fail" -ne 0 ]; then
+  echo "--- serve, of the template's rules"
+  tail -20 "$work/serve-literal.log" 2>/dev/null || true
+  tail -20 "$work/recipe.log" 2>/dev/null || true
   echo "--- serve"
   tail -40 "$work/serve.log"
   echo "--- follow"
