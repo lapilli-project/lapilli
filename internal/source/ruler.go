@@ -279,7 +279,7 @@ func clipURL(s string) string {
 
 // Failed is an answer from a ruler that isn't what was asked for.
 func Failed(code int, body []byte) error {
-	return fmt.Errorf("the ruler: HTTP %d: %s", code, answered(body, 300))
+	return HTTPError{code, fmt.Sprintf("the ruler: HTTP %d: %s", code, answered(body, 300))}
 }
 
 // answered is the text of an error's answer as an error says it: what

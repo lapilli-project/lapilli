@@ -467,7 +467,9 @@ The first step, for v0.22.0, as above, except:
   became of it is read back, never taken from Grafana's answer: changed, it
   is applied (a delete that answered 504 too); as it was, failed;
   unreadable, it stays `applying` and is read again each round, never sent
-  again. The pause is looked at again, too, just before a change is handed
+  again. Unreadable before anything is sent, on any API path, by a failure
+  that passes (429, 5xx, a timeout, a connection refused or cut), it stays
+  approved for the next round, said once; by any other it fails. The pause is looked at again, too, just before a change is handed
   to a recipe.
 - **Undo** is a proposal of its own, approved by the approver who asks
   (since phase 4 of the web UI, ticking the same box an approval takes,

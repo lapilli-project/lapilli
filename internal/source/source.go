@@ -198,7 +198,7 @@ func Grafana(ctx context.Context, base, tokenFile, agent string, warn io.Writer)
 		return nil, rules.Doc{}, fmt.Errorf("--grafana: the export of its alert rules is over %d MB: not read", ListLimit>>20)
 	}
 	if resp.StatusCode/100 != 2 {
-		return nil, rules.Doc{}, fmt.Errorf("--grafana: HTTP %d: %s", resp.StatusCode, answered([]byte(prom.Redact(string(body), req)), 200))
+		return nil, rules.Doc{}, HTTPError{resp.StatusCode, fmt.Sprintf("--grafana: HTTP %d: %s", resp.StatusCode, answered([]byte(prom.Redact(string(body), req)), 200))}
 	}
 	doc := rules.Doc{Source: base, Data: body}
 	// Grafana writes its export holding no YAML alias; one that does is

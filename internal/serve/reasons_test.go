@@ -11,7 +11,7 @@ func TestStepReasonsInTheReadersLanguage(t *testing.T) {
 		if n.Code == "en" {
 			continue
 		}
-		for _, r := range append([]string{firesNote, firedNote, unreadNote, readNote, thawedNote, twoAlikeNote, "the pull request was closed without merging"},
+		for _, r := range append([]string{firesNote, firedNote, unreadNote, readNote, unreachedNote, reachedNote, thawedNote, twoAlikeNote, "the pull request was closed without merging"},
 			"dropped: a duplicate", "closed by an admin: gone", "a change freeze, Black Friday, holds it until 2026-11-30 09:00: it waits, approved, and is carried out once the freeze ends") {
 			if got := stepReason(n.Code, r); got == r {
 				t.Errorf("%s: %q isn't translated", n.Code, r)

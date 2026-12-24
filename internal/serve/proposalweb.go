@@ -562,6 +562,8 @@ func (s *Server) stepsOf(r *http.Request, p ledger.Proposal) (steps []proposalSt
 					st.Kind = "frozen" // a change freeze holds it (bounds.go)
 				case after.Reason == unreadNote:
 					st.Kind = "unread" // Grafana couldn't be read (searched.go)
+				case after.Reason == unreachedNote:
+					st.Kind = "unreached" // nor where it is written
 				}
 			}
 			if after.Reason != before.Reason {

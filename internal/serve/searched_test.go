@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +51,8 @@ type errorsGrafana struct {
 	failQuery string
 	// hideWritten fails a read of the rule once it was written.
 	hideWritten bool
+	// ruleCode, when set, answers a read of the rule alone.
+	ruleCode int
 }
 
 const errorsPage = "/rules/Errors%20logged?tab=proposals"
@@ -90,6 +93,10 @@ func (g *errorsGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/provisioning/alert-rules/export":
 		json.NewEncoder(w).Encode(map[string]any{"apiVersion": 1, "groups": append([]any{map[string]any{"orgId": 1, "name": "shop", "folder": "Ops", "interval": "1m", "rules": append([]any{g.rule}, g.more...)}}, g.groups...)})
 	case "/api/v1/provisioning/alert-rules/errlog":
+		if r.Method == http.MethodGet && g.ruleCode != 0 {
+			http.Error(w, "no", g.ruleCode)
+			return
+		}
 		if r.Method == http.MethodGet && g.hideWritten && len(g.writes) > 0 {
 			http.Error(w, "no", http.StatusForbidden)
 			return
@@ -511,6 +518,90 @@ func TestServeSearchesApproved(t *testing.T) {
 		s.jobs(ctx, true)
 		if g.searched() != searches {
 			t.Errorf("%s: searched again", what)
+		}
+	}
+}
+
+// An approved change whose rule can't be read just before it is written, as
+// Grafana or a ruler fails for a while, waits: nothing is sent or counted,
+// and it is said once; it is sent, once, when it can be read again. Turned
+// away, it fails.
+func TestUnreachedWaits(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	for _, x := range []struct {
+		path string
+		code int
+		want string
+	}{
+		{"grafana", http.StatusServiceUnavailable, ledger.StateApproved},
+		{"grafana", http.StatusTooManyRequests, ledger.StateApproved},
+		{"grafana", http.StatusForbidden, ledger.StateFailed},
+		{"ruler", http.StatusBadGateway, ledger.StateApproved},
+		{"ruler", http.StatusForbidden, ledger.StateFailed},
+	} {
+		what := fmt.Sprintf("%s answering %d", x.path, x.code)
+		var s *Server
+		var id int64
+		var set func(code int)
+		var writes func() int
+		if x.path == "grafana" {
+			g := newErrorsGrafana()
+			s = searchedServer(t, g, 100_000, 100_000)
+			var code int
+			var body string
+			if id, code, body = proposeErrors(t, s.Handler(), maps.Clone(longerFor)); code != http.StatusSeeOther {
+				t.Fatalf("%s: proposing: %d %s", what, code, body)
+			}
+			set = func(code int) { g.set(func() { g.ruleCode = code }) }
+			writes = func() (n int) { g.set(func() { n = len(g.writes) }); return n }
+		} else {
+			m := mimirRuler(t, "/prometheus/config/v1/rules")
+			var failing, wrote atomic.Int64
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					wrote.Add(1)
+				} else if c := failing.Load(); c != 0 {
+					http.Error(w, "no", int(c))
+					return
+				}
+				m.ServeHTTP(w, r)
+			})
+			s, _ = rulerServer(t, "http://mimir:8080"+m.base, h, []string{"shop"}, func(c *Config) {
+				c.RulerToken, c.ChangesRulerToken = tokenFile(t, m.readToken), tokenFile(t, m.writeToken)
+			})
+			id = proposeRule(t, s.Handler(), "Errors [shop/api]", "for", url.Values{"for": {"15m"}})
+			set = func(code int) { failing.Store(int64(code)) }
+			writes = func() int { return int(wrote.Load()) }
+		}
+		approve(t, s.Handler(), id, ana)
+		set(x.code)
+		s.jobs(ctx, false)
+		p := state(t, s, id)
+		if p.State != x.want || writes() != 0 {
+			t.Fatalf("%s: %s %q, %d writes", what, p.State, p.Reason, writes())
+		}
+		if x.want == ledger.StateFailed {
+			if !strings.Contains(p.Reason, itoa(int64(x.code))) {
+				t.Errorf("%s: failed, saying %q", what, p.Reason)
+			}
+			continue
+		}
+		steps := historyOf(t, s, id)
+		if n, err := s.l.Carried(ctx, now.Add(-24*time.Hour), ""); err != nil || n != 0 || p.Reason != unreachedNote {
+			t.Errorf("%s: %q, counted %d times: %v", what, p.Reason, n, err)
+		}
+		if want := "✓ approved waits: where it is written couldn't be read " + unreachedNote; html.UnescapeString(steps[len(steps)-1]) != want {
+			t.Errorf("%s: history: %q, want %q", what, steps, want)
+		}
+		s.jobs(ctx, false)
+		if again := historyOf(t, s, id); !slices.Equal(again, steps) {
+			t.Errorf("%s: said again the next round: %q, then %q", what, steps, again)
+		}
+		set(0)
+		s.jobs(ctx, false)
+		if p := state(t, s, id); p.State != ledger.StateApplied || p.Reason != reachedNote || writes() != 1 {
+			t.Errorf("%s, then as before: %s %q, %d writes", what, p.State, p.Reason, writes())
 		}
 	}
 }

@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -465,6 +468,11 @@ func TestPassing(t *testing.T) {
 		fmt.Errorf("the cloud: %w", &net.DNSError{IsNotFound: true}):         false,
 		fmt.Errorf("the cloud: %w", context.DeadlineExceeded):                true,
 		context.Canceled: false,
+		fmt.Errorf("x: %w", Failed(http.StatusServiceUnavailable, nil)):                                                 true,
+		Failed(http.StatusUnauthorized, nil):                                                                            false,
+		fmt.Errorf("the ruler: %w", &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}): true,
+		fmt.Errorf("the ruler: %w", io.ErrUnexpectedEOF):                                                                true,
+		&net.OpError{Op: "remote error", Err: errors.New("tls: certificate required")}:                                  false,
 	} {
 		if Passing(err) != want {
 			t.Errorf("%v: %v", err, !want)
