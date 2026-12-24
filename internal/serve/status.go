@@ -204,6 +204,11 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledge
 			case board > 0:
 				bad = append(bad, trCount(l, board, 0, "1 incident missed in the last 7 days", "%d incidents missed in the last 7 days", board))
 			}
+			if board > 0 {
+				// The same incidents, not more: one of the week may have
+				// been over before the board's seven days.
+				v.Board.Said = last.Missed == 0 || last.Missed+other == board
+			}
 			if other > 0 {
 				c.Line = trCount(l, other, 0, "1 in the last 7 days", "%d in the last 7 days", other)
 			}

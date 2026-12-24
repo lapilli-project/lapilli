@@ -297,6 +297,12 @@
   [Running lapilli serve](docs/serve-running.md) and [Connecting lapilli
   serve](docs/serve-connecting.md). A link to a section that moved finds it
   in a list at the end of the first.
+- `lapilli serve`: a proposal's change and its backtest come before its
+  approval, which stays at their right on a wide window and is under them on
+  a phone or a tablet, below a line of what the backtest came to that links
+  down to it. The overview says the incidents missed once in words, in its
+  heading, and a card draws its trend once three weeks in a row are
+  known.
 
 ### Fixed
 

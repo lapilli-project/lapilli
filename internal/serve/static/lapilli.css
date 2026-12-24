@@ -1533,13 +1533,18 @@ p.health { font-size: var(--fs-xs); }
    tune, retire (the other kinds colour the five states). */
 .badge.pill:is(.keep, .tune, .retire) { background: transparent; color: var(--dim); border-color: var(--line-ui); }
 
-/* A proposal: the decision up under the title, with the change and its
-   backtest after it; from 1200 px two columns, the decision at the right
-   and kept in view. */
+/* A decision and what it is taken on. A proposal's comes after the change
+   and its backtest, with a line over them of what the backtest came to and
+   a link down to it; a firing's comes first. From 1200 px two columns, the
+   decision at the right and kept in view, and no line. */
 .pcols { display: block; }
+.glance { max-width: none; margin: 0 0 var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-ui); border-radius: var(--r-card); background: var(--card); }
+.glance > a { display: block; width: fit-content; margin-top: var(--sp-1); }
 .decision { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--sp-4); align-items: start; margin: 0 0 var(--sp-4); }
+.card + .decision { margin-top: var(--sp-4); }
 .decision > .card, .decision > section.danger-zone { margin: 0; }
 @media (min-width: 1200px) {
+  .glance { display: none; }
   .pcols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; column-gap: var(--sp-6); row-gap: 0; align-items: start; }
   .pcols > * { grid-column: 1; min-width: 0; }
   .pcols > .decision { grid-column: 2; grid-row: 1 / span 50; display: block; position: sticky; inset-block-start: var(--sp-4); margin: 0; }

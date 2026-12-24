@@ -513,7 +513,7 @@ check "the dashboard: every panel's query returned data" "$asked queries asked, 
 # Dex's form and opens the main pages, each saved as a screenshot.
 wait "$pulling" || { cat "$work/pull.log"; exit 1; }
 pages=$(printf '%s\t%s\n' \
-  / 'Trends below cover 12 weeks' \
+  / 'Compared with the week before' \
   /rules 'ShopErrors' \
   /rules/ShopErrors 'caught something' \
   '/rules/ShopErrors?tab=firings' 'Firings during deploys' \
