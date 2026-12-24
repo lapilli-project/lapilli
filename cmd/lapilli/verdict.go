@@ -791,7 +791,9 @@ Output:
                       left out, or whose search fails or answers past a
                       bound, is judged from that history, with why. It reads
                       what the index holds now. --grafana must be https, or a
-                      loopback address. Not with --compare
+                      loopback address. With --compare, --grafana is only
+                      searched, and no rule or history is read of it: a
+                      changed rule left out on one side is compared on neither
   --grafana-searches-per-rule N
                       with --grafana-searches, leave out a rule that would ask
                       more than N evaluations (default 11520, eight days of a
@@ -857,7 +859,8 @@ Output:
                       written (400, 422), which another run is refused too,
                       nor for a Grafana rule replayed whose query outside
                       its condition failed. A run --timeout cut short exits
-                      1 either way
+                      1 either way. With --compare and --grafana-searches, a
+                      rule a cap or a failed search left out counts too
 
 The incidents file:
 
@@ -1868,7 +1871,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		switch {
 		case err != nil:
 			return nil, fmt.Errorf("--rules-history %v", err)
-		case f.loadedRules || f.grafana != "" || f.ruler != "" || f.alerts:
+		case f.loadedRules || f.readsGrafanaRules() || f.ruler != "" || f.alerts:
 			return nil, errors.New("--rules-history is earlier versions of rule files: it goes with --rules, not --loaded-rules, --grafana, --ruler or --alerts")
 		case len(f.compare) > 0:
 			return nil, errors.New("--compare sets two sets of rules side by side over one period: leave out --rules-history")
@@ -1902,12 +1905,12 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	lokiToo := len(f.lokiRules) > 0 || f.lokiLoaded
 	// --firings beside rules to replay is firings added to theirs, not a
 	// place of its own they come from; beside --alerts it is one too many.
-	replays := len(f.rules) > 0 || following || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > 0 || lokiToo
+	replays := len(f.rules) > 0 || following || f.loadedRules || f.readsGrafanaRules() || f.ruler != "" || len(f.alarms) > 0 || lokiToo
 	recordedToo := f.firings != "" && replays && !f.alerts
 	for _, src := range []struct {
 		on   bool
 		flag string
-	}{{len(f.rules) > 0 || following, rulesFlag}, {f.loadedRules, "--loaded-rules"}, {f.grafana != "", "--grafana"}, {f.ruler != "", "--ruler"}, {f.alerts, "--alerts"}, {f.firings != "" && !recordedToo, "--firings"}} {
+	}{{len(f.rules) > 0 || following, rulesFlag}, {f.loadedRules, "--loaded-rules"}, {f.readsGrafanaRules(), "--grafana"}, {f.ruler != "", "--ruler"}, {f.alerts, "--alerts"}, {f.firings != "" && !recordedToo, "--firings"}} {
 		if src.on {
 			sources++
 			given = append(given, src.flag)
@@ -1920,7 +1923,7 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 	elsewhere := f.alarmsAskedElsewhere()
 	// Alone, they are asked there: a serve of them needs no history.
 	otherRules := sources > 0 || lokiToo || len(f.alarms) > elsewhere
-	needsHistory := f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > elsewhere || f.alerts || f.anyImpact() || f.depends != "" ||
+	needsHistory := f.loadedRules || f.readsGrafanaRules() || f.ruler != "" || len(f.alarms) > elsewhere || f.alerts || f.anyImpact() || f.depends != "" ||
 		f.newrelic == "" && (len(f.rules) > 0 || following || f.checkReplay && f.checkReplaySet)
 	rulesToo := sources > 0 || len(f.alarms) > 0 || lokiToo
 	if err := f.validDatadog(serve != nil); err != nil {
@@ -1937,11 +1940,12 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--grafana-searches replays the rules --grafana reads by searching their data sources: it goes with --grafana")
 	case !source.SafeForSearches(f.grafana):
 		return nil, errors.New("--grafana-searches sends queries with the token: --grafana must be https, or a loopback address")
-	case len(f.compare) > 0:
-		return nil, errors.New("--grafana-searches doesn't go with --compare yet: rules on Elasticsearch and OpenSearch aren't backtested")
 	}
 	if err := validNewRelic(f, serve != nil); err != nil {
 		return nil, err
+	}
+	if f.grafanaHistorySet && f.searchesCompare() {
+		return nil, errors.New("--grafana-history judges the rules --grafana reads that can't be replayed: with --compare, none are read from it")
 	}
 	if f.grafanaHistorySet && f.grafana == "" {
 		return nil, errors.New("--grafana-history judges the rules --grafana reads that can't be replayed: it goes with --grafana")
@@ -2037,6 +2041,8 @@ func checkFlags(f *verdictFlags, serve func(name, val string) (bool, error)) (*v
 		return nil, errors.New("--severities goes with --check-content")
 	case sources > 1:
 		return nil, tooManySources(given)
+	case sources == 0 && f.searchesCompare():
+		return nil, errors.New("--compare sets two sets of rule files side by side: give the rules as they would be with --rules")
 	case sources == 0 && len(f.alarms) == 0 && !lokiToo:
 		return nil, errors.New("say where the firings come from: one of --rules, --loaded-rules, --grafana, --ruler, --alerts, --firings, --alarms or --loki-rules" + ruleIsAName(f))
 	case lokiToo && f.alerts:
@@ -2498,7 +2504,7 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			if errors.Is(err, rules.ErrNoneSelected) && noneSelected == nil {
 				noneSelected = err
 			}
-			f.replaying().Apply(rs)
+			f.applyRead(rs)
 			was = append(was, rs...)
 		}
 		// No rule left on either side, and the selector kept nothing of a
@@ -2514,6 +2520,13 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			return fail(fmt.Errorf("--rules-select %s keeps no document of rules of --rules or of --compare: %w", f.rulesSelect, cmp.Or(noneSelected, f.noneSelected)))
 		}
 		f.sayPicked(stderr, "--compare")
+		if f.searchesCompare() {
+			sides := [][]rules.Rule{was}
+			for _, v := range versions {
+				sides = append(sides, v.Rules)
+			}
+			f.readComparedSources(ctx, stderr, sides...)
+		}
 	}
 	// Rules that share a name are told apart alike in every set, so a
 	// rule's name doesn't hang on its neighbours in one of them.
@@ -2853,7 +2866,8 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 		// The numbers around the rules the change tunes, within --timeout.
 		if f.sweepChanged {
-			done, err := source.CompareSweeps(ctx, h, promQLRules(before), promQLRules(after), cmp, sideOpts[1], f.step, 0, f.sweepGrid)
+			gone, came := f.comparedBothWays(cmp, before, after)
+			done, err := source.CompareSweeps(ctx, h, promQLRules(gone), promQLRules(came), cmp, sideOpts[1], f.step, 0, f.sweepGrid)
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(stderr, "lapilli verdict: sweeping the numbers around the change: %s\n", verdict.Clean(err.Error()))
 			} else if !done && ctx.Err() != nil {
@@ -3115,6 +3129,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	}
 	// A partial verdict is still worth printing, but not worth a 0.
 	all, unfinished, dropped := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	// unsearched are those of dropped a comparison left out for their
+	// searches, which --fail-unreplayed counts: no history stands for them.
+	unsearched := false
 	for _, rep := range reports {
 		for _, r := range rep.Rules {
 			if r.Recorded() {
@@ -3126,6 +3143,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			}
 			if rules.Unreplayable(r.Unsupported) {
 				dropped[r.Rule] = true
+			}
+			if f.failUnreplayed && f.searchesCompare() && strings.HasPrefix(r.Unsupported, rules.SearchLeftOut) {
+				dropped[r.Rule], unsearched = true, true
 			}
 		}
 	}
@@ -3158,7 +3178,11 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 		}
 	}
 	if f.failUnreplayed && len(dropped) > 0 {
-		fmt.Fprintf(stderr, "lapilli verdict: %d of %d rules couldn't be replayed, as the history couldn't be read or their labels on their series were too many (--fail-unreplayed)\n", len(dropped), len(all))
+		why := "as the history couldn't be read or their labels on their series were too many"
+		if unsearched {
+			why = "as the history couldn't be read, their searches failed or were past a cap, or their labels on their series were too many"
+		}
+		fmt.Fprintf(stderr, "lapilli verdict: %d of %d rules couldn't be replayed, %s (--fail-unreplayed)\n", len(dropped), len(all), why)
 		return 1
 	}
 	// Each gate that fails says so, and fails the run.
@@ -3517,6 +3541,9 @@ func (f *verdictFlags) historyGrafana() string {
 	if len(f.checkSeries) > 0 {
 		return ""
 	}
+	if f.checkGrafana == "" && !f.readsGrafanaRules() {
+		return ""
+	}
 	return cmp.Or(f.checkGrafana, f.grafana)
 }
 
@@ -3627,7 +3654,7 @@ func readRules(ctx context.Context, f *verdictFlags, h history, stderr io.Writer
 		}
 	}
 	f.replaying().Apply(kept)
-	f.noteSearchedBy(kept, stderr)
+	f.noteSearchedBy(stderr, kept)
 	return kept, nil
 }
 
@@ -3768,7 +3795,7 @@ func grafanaDataSources(ctx context.Context, f *verdictFlags, rs []rules.Rule, s
 // readsAPI reports whether rules are read from an API, or beside the
 // files: --loaded-rules, --grafana, --ruler, --alarms, or a Loki's.
 func readsAPI(f *verdictFlags) bool {
-	return f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > 0 || len(f.lokiRules) > 0 || f.lokiLoaded
+	return f.loadedRules || f.readsGrafanaRules() || f.ruler != "" || len(f.alarms) > 0 || len(f.lokiRules) > 0 || f.lokiLoaded
 }
 
 // withRead are the versions of the rules with those read from an API: in
@@ -3872,7 +3899,7 @@ func loadVersions(f *verdictFlags) ([]replay.Version, error) {
 		if errors.Is(err, rules.ErrNoneSelected) && f.noneSelected == nil {
 			f.noneSelected = err
 		}
-		f.replaying().Apply(rs)
+		f.applyRead(rs)
 		versions[i].Rules = append(versions[i].Rules, rs...)
 		n += len(rs)
 	}

@@ -810,7 +810,9 @@ Output:
                       left out, or whose search fails or answers past a
                       bound, is judged from that history, with why. It reads
                       what the index holds now. --grafana must be https, or a
-                      loopback address. Not with --compare
+                      loopback address. With --compare, --grafana is only
+                      searched, and no rule or history is read of it: a
+                      changed rule left out on one side is compared on neither
   --grafana-searches-per-rule N
                       with --grafana-searches, leave out a rule that would ask
                       more than N evaluations (default 11520, eight days of a
@@ -876,7 +878,8 @@ Output:
                       written (400, 422), which another run is refused too,
                       nor for a Grafana rule replayed whose query outside
                       its condition failed. A run --timeout cut short exits
-                      1 either way
+                      1 either way. With --compare and --grafana-searches, a
+                      rule a cap or a failed search left out counts too
 
 The incidents file:
 

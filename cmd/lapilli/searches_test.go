@@ -38,13 +38,19 @@ groups:
 
 // searchGrafana stands in for a Grafana 13.3 with an Elasticsearch data
 // source: ten errors in the windows ending from t0−30m to t0−20m, one else.
-// fail answers every search with an error that quotes its query.
+// fail answers every search with an error that quotes its query, and
+// failQuery those of that query alone.
 type searchGrafana struct {
 	mu       sync.Mutex
 	searches int
-	others   []string
-	fail     bool
-	scopes   string
+	// windows are the evaluations searched, each once: a query and its
+	// window's end. The searches beyond them check the batches.
+	windows map[string]bool
+	others  []string
+	fail    bool
+	// failQuery is the query whose searches fail.
+	failQuery string
+	scopes    string
 }
 
 func (g *searchGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +104,13 @@ func (g *searchGrafana) search(w http.ResponseWriter, r *http.Request) {
 			to = q.TimeRange.To
 		}
 		at, _ := strconv.ParseInt(to, 10, 64)
-		if fail {
+		g.mu.Lock()
+		if g.windows == nil {
+			g.windows = map[string]bool{}
+		}
+		g.windows[q.Query+" "+to] = true
+		g.mu.Unlock()
+		if fail || q.Query != "" && q.Query == g.failQuery {
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprintf(w, `{"results":{%q:{"status":400,"error":"cannot parse %s"}}}`, q.RefID, q.Query)
 			return
@@ -206,7 +218,11 @@ func TestSearchFlags(t *testing.T) {
 		{"--grafana https://g.example.com --grafana-searches-per-rule 10", "goes with --grafana-searches"},
 		{"--grafana https://g.example.com --grafana-searches -1", "want a number of evaluations"},
 		{"--grafana https://g.example.com --grafana-searches 10 --grafana-searches-per-rule 0", "want a number of evaluations"},
-		{"--grafana https://g.example.com --compare a --compare b --grafana-searches 10", "--compare"},
+		{"--grafana https://g.example.com --compare a --grafana-searches 10", "with --rules"},
+		{"--rules a --compare b --prometheus http://p --grafana https://g.example.com", "--rules and --grafana both say"},
+		{"--rules a --compare b --prometheus http://p --grafana https://g.example.com --grafana-searches 0", "--rules and --grafana both say"},
+		{"--rules a --compare b --prometheus http://p --grafana https://g.example.com --grafana-searches 10 --grafana-history", "none are read from it"},
+		{"--rules a --compare b --prometheus http://p --grafana https://g.example.com --grafana-searches 10 --paging-receivers pager", "policies aren't read"},
 	} {
 		if _, err := parseVerdictFlags(strings.Fields(tc.args)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", tc.args, err, tc.want)
@@ -215,6 +231,11 @@ func TestSearchFlags(t *testing.T) {
 	var errOut bytes.Buffer
 	if code := run([]string{"serve", "--grafana", "https://g.example.com", "--prometheus", "http://p", "--grafana-searches", "10"}, io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "serve doesn't take --grafana-searches") {
 		t.Errorf("serve: %d %s", code, errOut.String())
+	}
+	// preflight reads serve's flags, and serve takes no --compare.
+	errOut.Reset()
+	if code := run(strings.Fields("preflight --offline --rules a --compare b --prometheus http://p --grafana https://g.example.com --grafana-searches 10"), io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "doesn't take --compare") {
+		t.Errorf("preflight: %d %s", code, errOut.String())
 	}
 }
 

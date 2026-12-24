@@ -1035,6 +1035,7 @@ func compareText(w io.Writer, c *Comparison, loc *time.Location) error {
 		fmt.Fprintln(w)
 	}
 	partial(w, c.Unreplayed, 0, false)
+	unseen(w, english, c.searchedRules())
 	if c.ByWeek != nil {
 		if err := byWeekText(w, c, loc); err != nil {
 			return err
@@ -1331,35 +1332,56 @@ const OnStepsMixed = "its two versions were worked out on different points (one 
 // out on points on one side and on the replay's steps on the other taken
 // as one that couldn't be replayed: Unsupported, its firings and its
 // catches left out, and an incident it alone caught not known. Both on
-// steps (both past the bound, or the option off) compare as usual. The
-// reports given are not changed.
+// steps (both past the bound, or the option off) compare as usual. So is a
+// rule searched through Grafana on one side and not replayed on the other,
+// a cap, a failed search or what it reads there: its firings beside none
+// would read as the change's doing. A rule paused on a side fires nothing
+// there, and is compared so. The reports given are not changed.
 func leaveMixed(before, after *Report, changed []string) (*Report, *Report) {
 	if before == nil || after == nil {
 		return before, after
 	}
 	mixed := map[string]bool{}
+	// oneSide is, of a searched rule, why its replayed side is left out.
+	oneSide := map[string]string{}
+	searchedAlone := func(on, other *RuleResult) bool {
+		return on.SearchedBy != "" && on.Unsupported == "" && other.Unsupported != "" && other.Unsupported != rules.Paused
+	}
 	for _, name := range changed {
 		b, a := ruleResult(before, name), ruleResult(after, name)
-		if b != nil && a != nil && b.Unsupported == "" && a.Unsupported == "" && (b.OnSteps == "") != (a.OnSteps == "") {
+		switch {
+		case b == nil || a == nil:
+		case b.Unsupported == "" && a.Unsupported == "" && (b.OnSteps == "") != (a.OnSteps == ""):
 			mixed[name] = true
+		case searchedAlone(b, a):
+			oneSide[name] = a.Unsupported + " (on the after side, so the two aren't compared)"
+		case searchedAlone(a, b):
+			oneSide[name] = b.Unsupported + " (on the before side, so the two aren't compared)"
 		}
 	}
-	if len(mixed) == 0 {
+	if len(mixed) == 0 && len(oneSide) == 0 {
 		return before, after
 	}
+	out := func(name string) bool { return mixed[name] || oneSide[name] != "" }
 	leave := func(r *Report) *Report {
 		c := *r
 		c.Rules = slices.Clone(r.Rules)
-		for i := range c.Rules {
-			if mixed[c.Rules[i].Rule] {
+		for i, rr := range c.Rules {
+			switch why := oneSide[rr.Rule]; {
+			case mixed[rr.Rule]:
 				c.Rules[i].Unsupported, c.Rules[i].Replayed = OnStepsMixed, false
+			case why != "" && rr.Unsupported == "":
+				c.Unjudged -= rr.Unjudged
+				c.WhiteOwnMetric -= rr.WhiteOwnMetric
+				c.Rules[i] = RuleResult{Rule: rr.Rule, Group: rr.Group, Severity: rr.Severity, Team: rr.Team, Unsupported: why}
 			}
 		}
-		c.Firings = slices.DeleteFunc(slices.Clone(r.Firings), func(j Judged) bool { return mixed[j.Rule] })
+		c.UnjudgedNoRecordSignal = min(c.UnjudgedNoRecordSignal, c.Unjudged)
+		c.Firings = slices.DeleteFunc(slices.Clone(r.Firings), func(j Judged) bool { return out(j.Rule) })
 		c.Incidents = slices.Clone(r.Incidents)
 		for i := range c.Incidents {
 			in := &c.Incidents[i]
-			caught := slices.DeleteFunc(slices.Clone(in.CaughtBy), func(x Catch) bool { return mixed[x.Rule] })
+			caught := slices.DeleteFunc(slices.Clone(in.CaughtBy), func(x Catch) bool { return out(x.Rule) })
 			if len(caught) < len(in.CaughtBy) {
 				in.NotKnown = in.NotKnown || len(caught) == 0
 				in.CaughtBy = caught
@@ -1368,6 +1390,36 @@ func leaveMixed(before, after *Report, changed []string) (*Report, *Report) {
 		return &c
 	}
 	return leave(before), leave(after)
+}
+
+// searchedRules are the rules replayed by searching, on either side, once
+// each, with what that replay can't see and what they were searched with:
+// nothing else of them, for unseen to say it of them.
+func (c *Comparison) searchedRules() []RuleResult {
+	var out []RuleResult
+	at := map[string]int{}
+	for _, r := range []*Report{c.After, c.Before} {
+		if r == nil {
+			continue
+		}
+		for _, rr := range r.Rules {
+			if rr.Unsupported != "" || !slices.Contains(rr.Unseen, rules.UnseenSearch) {
+				continue
+			}
+			i, ok := at[rr.Rule]
+			if !ok {
+				i, at[rr.Rule] = len(out), len(out)
+				out = append(out, RuleResult{Rule: rr.Rule, SearchedBy: rr.SearchedBy})
+			}
+			for _, u := range []string{rules.UnseenSearch, rules.UnseenSearchBare} {
+				if slices.Contains(rr.Unseen, u) && !slices.Contains(out[i].Unseen, u) {
+					out[i].Unseen = append(out[i].Unseen, u)
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b RuleResult) int { return strings.Compare(a.Rule, b.Rule) })
+	return out
 }
 
 func ruleResult(r *Report, name string) *RuleResult {

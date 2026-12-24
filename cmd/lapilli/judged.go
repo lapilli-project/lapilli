@@ -24,7 +24,7 @@ import (
 // as before, and it says so on stderr; so is a rule the history doesn't
 // tell apart.
 func (f *verdictFlags) judgeFromHistory(ctx context.Context, known []rules.Rule, stderr io.Writer) ([]firing.Firing, map[string]bool) {
-	if f.grafana == "" || f.noGrafanaHistory {
+	if !f.readsGrafanaRules() || f.noGrafanaHistory {
 		return nil, nil
 	}
 	var rs []rules.Rule
@@ -111,7 +111,7 @@ func (f *verdictFlags) judgeFromHistory(ctx context.Context, known []rules.Rule,
 // --firings then adds firings recorded elsewhere to theirs, and without
 // them is where the firings come from.
 func (f *verdictFlags) replaysRules() bool {
-	return len(f.rules) > 0 || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > 0 || len(f.lokiRules) > 0 || f.lokiLoaded
+	return len(f.rules) > 0 || f.loadedRules || f.readsGrafanaRules() || f.ruler != "" || len(f.alarms) > 0 || len(f.lokiRules) > 0 || f.lokiLoaded
 }
 
 // recordedFirings reads --firings FILE, to be judged beside the rules

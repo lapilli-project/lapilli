@@ -51,6 +51,34 @@ the row says `none longer tried`, which is not little room. The summary's
 `rooms` has `new` (the rows, which is what fails), `not_known`, `over` and
 `off`.
 
+## Rules on Elasticsearch and OpenSearch
+
+A change to a threshold, a `for` or a query of a
+[Grafana rule on Elasticsearch or OpenSearch](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)
+is backtested with `--grafana-searches`:
+
+```bash
+lapilli verdict --rules proposed/ --compare current/ --prometheus URL \
+  --grafana https://grafana.example.com --grafana-token-file token \
+  --grafana-searches 40000
+```
+
+Here `--grafana` reads no rules: they are the two sets of files. It names the
+Grafana whose data sources are read and searched. Neither its rules, their
+state history nor its notification policies are read: who each firing reached
+needs `--alertmanager-config`.
+
+- A changed number or `for` costs the searches of one replay (and, for a
+  longer `for`, of its longer look-back): both sides read the same answers. A
+  changed query costs two replays. `--sweep-changed` reads the same answers
+  too, and asks only what its longer `for`s look further back for.
+- A changed rule that a cap, a failed search or an answer past a bound leaves
+  out on one side is compared on neither, with why, and so is one replayed by
+  searching on one side that can't be replayed on the other. Its firings are
+  counted in no total, and no incident is lost or gained by it.
+  `--fail-unreplayed` fails on a rule a cap or a failed search left out.
+- The replay reads what the index holds now, and the report says so.
+
 ## One incident, with the change
 
 `--incident ID --compare` with `--markdown` writes the comparison of that

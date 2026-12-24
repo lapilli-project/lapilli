@@ -239,6 +239,15 @@ func CompareMarkdown(w io.Writer, c *Comparison, loc *time.Location) error {
 	if n := p.limited(); n > 0 {
 		text(fmt.Sprintf("%d of the rules that differ are in a group with a limit, which the replay doesn't hold them to: past it, Prometheus drops all of a rule's alerts.\n\n", n))
 	}
+	if searched := c.searchedRules(); len(searched) > 0 {
+		for i := range searched {
+			searched[i].Rule = md(searched[i].Rule, 200, false)
+			searched[i].SearchedBy = md(searched[i].SearchedBy, 200, false)
+		}
+		var said strings.Builder
+		unseen(&said, english, searched)
+		text(said.String() + "\n")
+	}
 	if len(p.broken) > 0 {
 		// A row a rule, its reasons on each side in it: a note that leaves
 		// rows out counts rules.

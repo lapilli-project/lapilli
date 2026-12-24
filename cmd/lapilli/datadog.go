@@ -153,7 +153,7 @@ func (f *verdictFlags) alarmsAskedElsewhere() int {
 // readsOtherHistory reports whether the run asks --prometheus something
 // whatever its rules: without --datadog, or beside it, such a run needs one.
 func (f *verdictFlags) readsOtherHistory() bool {
-	return f.dd.base == "" || f.alerts || f.anyImpact() || f.depends != "" || f.loadedRules || f.grafana != "" || f.ruler != "" || len(f.alarms) > f.alarmsAskedElsewhere()
+	return f.dd.base == "" || f.alerts || f.anyImpact() || f.depends != "" || f.loadedRules || f.readsGrafanaRules() || f.ruler != "" || len(f.alarms) > f.alarmsAskedElsewhere()
 }
 
 // withDatadog is h beside the Datadog monitors are replayed against.
