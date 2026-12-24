@@ -209,7 +209,7 @@ func TestWorkflowReached(t *testing.T) {
 	// What serve's pages alone are drawn with: the jobs that read a page, and
 	// those that approve a proposal by its form.
 	pages := []string{"e2e", "e2e-serve-lb", "e2e-service", "e2e-signin"}
-	proposals := []string{"e2e", "e2e-changes", "e2e-gerrit", "e2e-loki", "e2e-serve-lb", "e2e-service", "e2e-signin"}
+	proposals := []string{"e2e", "e2e-changes", "e2e-gerrit", "e2e-loki", "e2e-rendered", "e2e-serve-lb", "e2e-service", "e2e-signin"}
 	chart := []string{"e2e", "e2e-dashboard", "e2e-rendered", "e2e-replicas", "e2e-serve-lb", "e2e-service"}
 	for _, c := range []struct {
 		changed []string
@@ -267,7 +267,8 @@ func TestWorkflowReached(t *testing.T) {
 		{[]string{"recipes/backtest/gerrit.sh"}, []string{"e2e-gerrit"}},
 		{[]string{"test/e2e/gerrit.sh"}, []string{"e2e-gerrit"}},
 		{[]string{"recipes/versions/git.sh"}, []string{"e2e-rendered"}},
-		{[]string{"recipes/changes/lib.sh"}, []string{"e2e-changes", "e2e-gerrit"}},
+		{[]string{"recipes/changes/lib.sh"}, []string{"e2e-changes", "e2e-gerrit", "e2e-rendered"}},
+		{[]string{"recipes/changes/gitea.sh"}, []string{"e2e-changes", "e2e-rendered"}},
 		{[]string{"recipes/changes/gerrit.sh"}, []string{"e2e-gerrit"}},
 	} {
 		got, _ := reached(t, c.changed...)

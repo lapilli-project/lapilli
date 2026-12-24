@@ -486,6 +486,7 @@ recipe RENDER_TEMPLATES_SHARED=true
 check "with it: a pull request" "$(proposal "$id" state)" '^opened$'
 pr=$(proposal "$id" link | sed 's|.*/||')
 pull=$(curl -sf -H "Authorization: token $token" "$gt/api/v1/repos/ops/literal/pulls/$pr")
+# shellcheck disable=SC2016 # code spans, not commands
 check "the pull request lists the other rule" "$(jq -r .body <<<"$pull")" '^- `E2E checkout errors` in `shop/checkout`$'
 git -C "$lit" fetch -q "http://ops:$token@${gt#http://}/ops/literal.git" "$(jq -r .head.ref <<<"$pull")"
 check "the branch changes the template's one line" \
