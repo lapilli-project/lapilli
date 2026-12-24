@@ -1724,7 +1724,7 @@ Agents, over MCP at /mcp:
                       rule (the propose tool), kept as an agent's for a
                       person to approve. An agent never approves or applies
 
-Pull request backtests, from CI jobs (off by default; docs/serve.md, "Pull
+Pull request backtests, from CI jobs (off by default; docs/serve-connecting.md, "Pull
 request backtests"):
   --backtest-listen ADDR
                       take pull request backtests here, and nothing else:
@@ -1779,7 +1779,7 @@ lead; docs/design/noc.md). MCP: /mcp. Also /metrics, /healthz, /readyz.
 
 ## `lapilli preflight`
 
-What it's for: [Before it is deployed](serve.md#before-it-is-deployed).
+What it's for: [Before it is deployed](serve-running.md#before-it-is-deployed).
 
 ```text
 lapilli preflight says what lapilli serve will meet before it is deployed,
@@ -1852,7 +1852,7 @@ CI's or a jwks_url (said as the file's issuer N), never.
 
 ## `lapilli ledger`
 
-What it's for: [The ledger in Postgres](serve.md#the-ledger-in-postgres).
+What it's for: [The ledger in Postgres](serve-running.md#the-ledger-in-postgres).
 
 ```text
 lapilli ledger copy copies a ledger into another, empty one: a SQLite

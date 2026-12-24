@@ -33,7 +33,7 @@ verdict와 `--check-replay`를 돌립니다), 파일이나 API에서 읽은 규�
   `--push`(Pushgateway)와 `--slack-webhook-file` 말고는 어디로도 보내지 않습니다.
 - `lapilli preflight`는 아무것도 쓰지 않습니다. 보내는 모든 요청이 허용 목록을
   거치고 목록에 없는 요청은 보내기 전에 거부하며, 이력 DB는 읽기 전용으로 엽니다
-  ([`lapilli serve`를 배포하기 전에 (영어)](../serve.md#before-it-is-deployed)).
+  ([`lapilli serve`를 배포하기 전에 (영어)](../serve-running.md#before-it-is-deployed)).
 - `lapilli serve`는 자기 이력 DB, 즉 `--ledger`의 SQLite 파일이나 Postgres
   데이터베이스(`--ledger-url-file`)에 씁니다. 규칙 변경을 제안하고, `--changes`를 줘야만
   실행합니다. `--changes`에는 로그인과 역할이 필요하고, 사람이 브라우저에서 승인한
@@ -46,7 +46,7 @@ verdict와 `--check-replay`를 돌립니다), 파일이나 API에서 읽은 규�
   ([명령 (영어)](../commands.md#lapilli-ledger)).
 - [recipes](../../recipes)의 스크립트는 따로 돌며 자기 토큰을 씁니다. 작업을 트래커와
   맞춰 두는 스크립트는 열려 있는 작업마다 트래커에 이슈를 만듭니다
-  ([매시간 정탐·오탐 가리기 (영어)](../serve.md#tasks-kept-in-step-with-a-tracker)).
+  ([lapilli serve 연동 (영어)](../serve-connecting.md#tasks-kept-in-step-with-a-tracker)).
 
 ### 데이터를 어딘가로 보내나요?
 
@@ -185,9 +185,9 @@ JWT(`--proxy-jwt`), 프록시가 넣는 헤더(`--user-header`) 중 하나입니
 있는지(`--approvers`)를 정합니다. admin은 역할 페이지에서 모든 팀의 또는 한 팀의 편집
 역할을 줄 수 있습니다. 역할도 로그인도 없으면 이 머신에서만 듣는 경우에만 모두가
 admin이고, 그 밖에서는 보기만 할 수 있습니다. Postgres를 쓰면 여러 복제본으로 돕니다
-([매시간 정탐·오탐 가리기 (영어)](../serve.md),
+([lapilli serve 운영 (영어)](../serve-running.md#several-replicas),
 [design/signin.md (영어)](../design/signin.md),
-[여러 복제본 (영어)](../serve.md#several-replicas)).
+[여러 복제본 (영어)](../serve-running.md#several-replicas)).
 
 ### 라이선스는 무엇인가요?
 

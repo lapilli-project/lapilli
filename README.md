@@ -161,6 +161,9 @@ Each subject has a page in [docs/](docs/README.md), the same pages as
 - Reports: [Every week](docs/every-week.md),
   [Showing a report outside](docs/redact.md)
 - Every hour, `lapilli serve`: [Keep judging](docs/serve.md),
+  [Teams and reports](docs/serve-teams.md),
+  [Running lapilli serve](docs/serve-running.md),
+  [Connecting lapilli serve](docs/serve-connecting.md),
   [A link from a notification to its firing](docs/firing-links.md),
   [Notifications as they were sent](docs/notifications.md),
   [Changing rules](docs/changing-rules.md),

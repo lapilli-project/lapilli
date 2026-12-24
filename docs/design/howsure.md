@@ -4,7 +4,7 @@ Status: accepted, built in the same pull request. It adds a flag to
 `lapilli verdict` and fields to what `lapilli serve` shows beside a
 backtest, so it is written down here under
 [GOVERNANCE.md](../../GOVERNANCE.md). It builds on the outcomes page
-([serve.md](../serve.md#whether-lapilli-earns-its-keep)) and the questions of
+([serve-teams.md](../serve-teams.md#whether-lapilli-earns-its-keep)) and the questions of
 [backtestcases.md](backtestcases.md).
 
 ## Why

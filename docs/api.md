@@ -99,7 +99,8 @@ With roles, `anonymous`, a request whose header names no one, is a
 viewer, and with `--viewers` isn't let in at all. `--read-only` refuses
 every write, 403.
 `GET /api/v1/me` says who the request comes from (`user`, `groups`), its
-`role`, and, for a team's editor, `teams`. [Keep judging](serve.md) says
+`role`, and, for a team's editor, `teams`.
+[Running lapilli serve](serve-running.md#who-may-change-what) says
 more of each flag.
 
 Approving a change, or asking for one to be undone, is no role of the
@@ -305,7 +306,7 @@ stone. A firing is picked by its alert and start, as a report gives it
 
 A service account is a name no person holds, `sa:NAME`, with a viewer's role
 or an editor's, of every team or of one; its tokens are how a program signs
-in ([docs/serve.md](serve.md#service-accounts)). Only admins, and only where
+in ([docs/serve-running.md](serve-running.md#service-accounts)). Only admins, and only where
 roles are given in the UI (`--admins` and a sign-in that names people); a
 service account's own token is never an admin's.
 
@@ -338,7 +339,8 @@ How teams own rules, and their hours, are in
 | `PUT /api/v1/marked/{id}` | as `POST` | as `POST` | the window |
 | `DELETE /api/v1/marked/{id}` | as `POST` | | 204 |
 
-A quiet window's repeats are in [Keep judging](serve.md) and
+A quiet window's repeats are in
+[Teams and reports](serve-teams.md#teams-quiet-windows-and-tasks) and
 [docs/design/work.md](design/work.md); a marked window's in
 [docs/design/marked.md](design/marked.md).
 
@@ -384,7 +386,8 @@ Goals, made in the UI or declared in `--config` ([goals.md](design/goals.md)):
 | `DELETE /api/v1/goals/{name}` | as `POST` | | 204; 409 for a declared goal |
 
 The schedules, the sections and the destinations are in
-[Keep judging](serve.md) and [docs/design/reports.md](design/reports.md).
+[Teams and reports](serve-teams.md#reports-on-a-schedule) and
+[docs/design/reports.md](design/reports.md).
 
 ## Proposals
 
@@ -426,7 +429,7 @@ A token makes one request at a time on each replica: another gets 429
 and `Retry-After: 1`. Past its rate, 429 with how long to wait. With
 several replicas the rates are the ledger's, shared by every replica;
 the one request at a time stays each replica's
-([Several replicas](serve.md#several-replicas)).
+([Several replicas](serve-running.md#several-replicas)).
 
 - **Incidents.** As on `--listen`, writing alone: an incident a job writes
   (`origin` `copy`) is the job's, which the UI doesn't change, and the job
@@ -438,7 +441,7 @@ the one request at a time stays each replica's
   is lowercase letters, digits and dashes, 40 at most, neither starting
   nor ending with a dash. It gives `source`,
   `from`, `to`, `firings`, `added`, `removed` and `changed`
-  ([Firings recorded elsewhere](serve.md#firings-recorded-elsewhere)).
+  ([Firings recorded elsewhere](serve-connecting.md#firings-recorded-elsewhere)).
 - **Responses.** `PUT /api/v1/responses/{source}?from=&to=` takes what a
   paging tool says of the pages sent in `[from, to)`, `{"responses": [...]}`
   as `--responses` reads it, JSON only (a YAML body is refused), in place of
@@ -478,7 +481,7 @@ the one request at a time stays each replica's
   for a comment copied in from the issue, `{"text": TEXT, "edited": TIME}`,
   its edit there, kept when later than the one kept, and gives `changed`
   and `as_sent`
-  ([Tasks kept in step with a tracker](serve.md#tasks-kept-in-step-with-a-tracker),
+  ([Tasks kept in step with a tracker](serve-connecting.md#tasks-kept-in-step-with-a-tracker),
   [docs/design/trackers.md](design/trackers.md)).
 - **Changes.** `GET /api/v1/changes` gives `changes`, 50 at most, of rules
   kept in git: those approved and ready for a pull request (`state`
@@ -530,7 +533,7 @@ source sends and how.
 ## The backtest port
 
 `--backtest-listen` takes pull request backtests from CI jobs, and nothing
-else ([serve.md](serve.md#pull-request-backtests),
+else ([serve-connecting.md](serve-connecting.md#pull-request-backtests),
 [design/backtests.md](design/backtests.md)):
 
 | Route | Who may call it |

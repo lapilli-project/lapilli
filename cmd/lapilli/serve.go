@@ -832,7 +832,7 @@ Agents, over MCP at /mcp:
                       rule (the propose tool), kept as an agent's for a
                       person to approve. An agent never approves or applies
 
-Pull request backtests, from CI jobs (off by default; docs/serve.md, "Pull
+Pull request backtests, from CI jobs (off by default; docs/serve-connecting.md, "Pull
 request backtests"):
   --backtest-listen ADDR
                       take pull request backtests here, and nothing else:

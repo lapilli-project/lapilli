@@ -171,7 +171,7 @@ A ledger of every firing, incident and rule version, replayed hourly.
     <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">The board</a></strong> <span>What the week says to fix</span></p></li>
     <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">Every change replayed</a></strong> <span>Each version, over the week before</span></p></li>
     <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">Marked windows</a></strong> <span>Sales and launches</span></p></li>
-    <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">Outcomes</a></strong> <span>Predicted, then measured</span></p></li>
+    <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve-teams/#whether-lapilli-earns-its-keep' | relative_url }}">Outcomes</a></strong> <span>Predicted, then measured</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">The web UI</a></p></div>
   <div class="group record"><h3>Record</h3>
@@ -185,26 +185,26 @@ A ledger of every firing, incident and rule version, replayed hourly.
   <p class="go"><a href="{{ '/docs/incidents/' | relative_url }}">Incidents</a></p></div>
   <div class="group act"><h3>Act</h3>
   <ul>
-    <li>{% include icons/moon.svg %}<p><strong><a href="{{ '/docs/serve/#teams-quiet-windows-and-tasks' | relative_url }}">Quiet windows</a></strong> <span>Deploys, batches excused</span></p></li>
+    <li>{% include icons/moon.svg %}<p><strong><a href="{{ '/docs/serve-teams/#teams-quiet-windows-and-tasks' | relative_url }}">Quiet windows</a></strong> <span>Deploys, batches excused</span></p></li>
     <li>{% include icons/flag.svg %}<p><strong><a href="{{ '/docs/serve/#measures-and-goals' | relative_url }}">Goals</a></strong> <span>Limits for each team</span></p></li>
-    <li>{% include icons/users.svg %}<p><strong><a href="{{ '/docs/serve/#teams-quiet-windows-and-tasks' | relative_url }}">Teams, tasks, comments</a></strong> <span>Due dates, tracker links</span></p></li>
-    <li>{% include icons/send.svg %}<p><strong><a href="{{ '/docs/serve/#notices-to-a-webhook-and-slack' | relative_url }}">Notices and digests</a></strong> <span>Webhook, Slack, weekly</span></p></li>
+    <li>{% include icons/users.svg %}<p><strong><a href="{{ '/docs/serve-teams/#teams-quiet-windows-and-tasks' | relative_url }}">Teams, tasks, comments</a></strong> <span>Due dates, tracker links</span></p></li>
+    <li>{% include icons/send.svg %}<p><strong><a href="{{ '/docs/serve-teams/#notices-to-a-webhook-and-slack' | relative_url }}">Notices and digests</a></strong> <span>Webhook, Slack, weekly</span></p></li>
     <li>{% include icons/git-pull-request.svg %}<p><strong><a href="{{ '/docs/changing-rules/' | relative_url }}">Changes, approved</a></strong> <span>Backtested, as pull requests</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">Changing rules</a></p></div>
   <div class="group run"><h3>Run</h3>
   <ul>
     <li>{% include icons/file-code.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Declared in Git</a></strong> <span>One file, no restart</span></p></li>
-    <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">Roles</a></strong> <span>Viewer, editor, admin</span></p></li>
+    <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve-running/#who-may-change-what' | relative_url }}">Roles</a></strong> <span>Viewer, editor, admin</span></p></li>
     <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">Agents over MCP</a></strong> <span>Propose, never approve</span></p></li>
     <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">Four languages</a></strong> <span>English, Spanish, Japanese, Korean</span></p></li>
     <li>{% include icons/siren.svg %}<p><strong><a href="{{ '/docs/metrics/#alerts-on-lapilli-itself' | relative_url }}">Alerts on Lapilli itself</a></strong> <span>Shipped in the chart</span></p></li>
   </ul>
-  <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">Signing in</a></p></div>
+  <p class="go"><a href="{{ '/docs/serve-running/#signing-people-in' | relative_url }}">Signing in</a></p></div>
 </div>
 
 <ul class="pills">
-  <li><a href="{{ '/docs/serve/#what-the-ledger-keeps' | relative_url }}">{% include icons/database.svg %}One SQLite file or shared Postgres</a></li>
+  <li><a href="{{ '/docs/serve-running/#what-the-ledger-keeps' | relative_url }}">{% include icons/database.svg %}One SQLite file or shared Postgres</a></li>
   <li><a href="{{ '/docs/metrics/' | relative_url }}">{% include icons/chart-line.svg %}/metrics, Grafana dashboard</a></li>
   <li><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">{% include icons/shield-check.svg %}No scripts in the UI</a></li>
 </ul>
@@ -270,7 +270,7 @@ Nothing moves first: scripts in <a href="{{ site.repo }}/tree/main/recipes">reci
   <div>{% include icons/cloud.svg %}<h3>A cloud's alarm history</h3><p>CloudWatch, Azure Monitor, Cloud Monitoring, OCI, Datadog, New Relic.</p><p class="go"><a href="{{ '/docs/cloud-alarms/' | relative_url }}">Cloud alarms</a> · <a href="{{ site.repo }}/tree/main/recipes/firings"><code>recipes/firings</code></a></p></div>
   <div>{% include icons/file-clock.svg %}<h3>The rules as they were</h3><p>From git, Argo CD or Flux.</p><p class="go"><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">Rule versions</a> · <a href="{{ site.repo }}/tree/main/recipes/versions"><code>recipes/versions</code></a></p></div>
   <div>{% include icons/git-merge.svg %}<h3>Changes as pull requests</h3><p>Approved changes open where the rule lives.</p><p class="go"><a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">Changing rules</a> · <a href="{{ site.repo }}/tree/main/recipes/changes"><code>recipes/changes</code></a></p></div>
-  <div>{% include icons/list-checks.svg %}<h3>Tasks in your tracker</h3><p>Jira, Linear, GitHub, GitLab and more.</p><p class="go"><a href="{{ '/docs/serve/#tasks-kept-in-step-with-a-tracker' | relative_url }}">Trackers</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
+  <div>{% include icons/list-checks.svg %}<h3>Tasks in your tracker</h3><p>Jira, Linear, GitHub, GitLab and more.</p><p class="go"><a href="{{ '/docs/serve-connecting/#tasks-kept-in-step-with-a-tracker' | relative_url }}">Trackers</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
 </div>
 
 </section>

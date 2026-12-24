@@ -100,7 +100,7 @@ A Slack-style incoming webhook is what Slack, Mattermost and Rocket.Chat
 take, and what others take through their own automations, so this is no one
 chat's feature. `--chat-format` says when a destination's chat takes
 something else, a Teams card or a Google Chat message, each escaped for it
-(docs/serve.md, "Teams and Google Chat"). In the default, what is escaped is
+(docs/serve-teams.md, "Teams and Google Chat"). In the default, what is escaped is
 Slack's markup alone: Mattermost and Rocket.Chat read mentions (`@channel`,
 `@all`) and Markdown links of their own, which a rule's name or an
 incident's title can hold (docs/serve.md says so).

@@ -78,9 +78,16 @@ Lapilli is, and how to install it.
 
 ## Every hour: `lapilli serve`
 
-- [Keep judging](serve.md): the ledger and its dashboard, teams, tasks and
-  goals; checking it before it is deployed, the ledger in Postgres, several
-  replicas, firings recorded elsewhere, tasks kept in step with a tracker
+- [Keep judging](serve.md): the ledger and its dashboard, rules and
+  proposals, measures and goals, and rules held to expectations
+- [Teams and reports](serve-teams.md): teams and what they own, the weekly
+  digest, reports on a schedule, and who is told what
+- [Running lapilli serve](serve-running.md): checking it before it is
+  deployed, installing and upgrading, the ledger in Postgres, several
+  replicas, signing people in and who may change what
+- [Connecting lapilli serve](serve-connecting.md): pull request backtests,
+  New Relic and Datadog, firings recorded elsewhere, and tasks kept in step
+  with a tracker
 - [A link from a notification to its firing](firing-links.md): a link in
   Slack, PagerDuty or email that opens the alert's firing, where whoever got
   it says whether it needed action

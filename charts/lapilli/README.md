@@ -838,7 +838,7 @@ them by its record, and gives back the comment `lapilli verdict --compare
 --changed-only --markdown` writes: CI holds no credential for the metrics,
 and the backtests and the hourly runs share one quota. The design is
 [docs/design/backtests.md](https://github.com/lapilli-project/lapilli/blob/main/docs/design/backtests.md), and what serve
-does with it [docs/serve.md](https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#pull-request-backtests).
+does with it [docs/serve-connecting.md](https://github.com/lapilli-project/lapilli/blob/main/docs/serve-connecting.md#pull-request-backtests).
 It runs PromQL the pull request writes, with serve's access: give that
 access what the rules need and no more. Off unless enabled; it needs
 `prometheus.url` or `prometheus.googleProject` and rules serve replays, and is refused
@@ -1217,7 +1217,7 @@ incidents written down, quiet windows kept, and comments. Links point under
 the same Secret holding a key of 32 bytes or more: each post to the webhook
 is then signed with it, `X-Lapilli-Timestamp` and `X-Lapilli-Signature`, for
 the receiver to check that it came from Lapilli, as
-[Signed posts to the webhook](https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#signed-posts-to-the-webhook)
+[Signed posts to the webhook](https://github.com/lapilli-project/lapilli/blob/main/docs/serve-teams.md#signed-posts-to-the-webhook)
 says.
 
 `serve.config` decides who is told what too, under `notify:`: routes send

@@ -1136,7 +1136,7 @@ fail the job at once.
 ## Through lapilli serve
 
 With `LAPILLI_SERVE`, the URL of `lapilli serve`'s backtest port
-(`--backtest-listen`, [docs/serve.md](../../docs/serve.md#pull-request-backtests);
+(`--backtest-listen`, [docs/serve-connecting.md](../../docs/serve-connecting.md#pull-request-backtests);
 the chart's `serve.backtest`), the recipe installs and runs nothing. It
 reads both commits' rules as it always does (`git archive`, a symbolic
 link refused; `RENDER` and `RENDER_PREPARE` run here, in the job, and
@@ -1339,7 +1339,7 @@ reads them; serve backtests them where its own rules hold a Loki ruler's,
 against its `--loki`, with its tenant. Any other is refused, the comment
 saying the rule reads "a data source no rule in effect reads", naming none
 of serve's
-([docs/serve.md](../../docs/serve.md#pull-request-backtests)).
+([docs/serve-connecting.md](../../docs/serve-connecting.md#pull-request-backtests)).
 `LOKI_PATHS` is refused without `LAPILLI_SERVE`: `lapilli verdict
 --compare` takes no Loki ruler's files.
 

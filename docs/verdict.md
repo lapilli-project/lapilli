@@ -446,7 +446,7 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   logs, raw data and raw documents, more than one visible metric, or a rule
   that reads PromQL or LogQL beside them. Each is listed with why.
 - [`--compare`](compare.md#rules-on-elasticsearch-and-opensearch) searches
-  them too, and [`lapilli serve`](serve.md#backtests-that-search-elasticsearch-or-opensearch)
+  them too, and [`lapilli serve`](serve-connecting.md#backtests-that-search-elasticsearch-or-opensearch)
   for the backtests asked of it.
 
 ## Grafana rules judged from their history

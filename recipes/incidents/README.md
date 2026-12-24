@@ -429,7 +429,7 @@ together at the end stops, writing nothing, once what it has read passes
 `serve.jobsAPI.copy` runs these scripts as CronJobs, one a job, with the
 scripts mounted from the chart's own copy, so no ConfigMap or CronJob of your
 own is needed. It needs an image with `sh`, `curl` and `jq`
-([an example Dockerfile](../../docs/serve.md#copying-incidents-and-opening-pull-requests-from-the-chart));
+([an example Dockerfile](../../docs/serve-connecting.md#copying-incidents-and-opening-pull-requests-from-the-chart));
 Lapilli's own has no shell. Each job takes its recipe's settings in `env`
 and its tool's token from a Secret, the variable being the recipe's own
 (`PAGERDUTY_TOKEN_FILE`):

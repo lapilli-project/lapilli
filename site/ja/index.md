@@ -173,7 +173,7 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
     <li>{% include icons/layout-dashboard.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">ボード</a></strong> <span>直近 7 日のパターンと対処</span></p></li>
     <li>{% include icons/file-clock.svg %}<p><strong><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">すべての変更をバックテスト</a></strong> <span>新バージョンを先週分で</span></p></li>
     <li>{% include icons/calendar-range.svg %}<p><strong><a href="{{ '/docs/serve/#marked-windows' | relative_url }}">イベント期間</a></strong> <span>セールや公開</span></p></li>
-    <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve/#whether-lapilli-earns-its-keep' | relative_url }}">変更の効果</a></strong> <span>予測と実績</span></p></li>
+    <li>{% include icons/target.svg %}<p><strong><a href="{{ '/docs/serve-teams/#whether-lapilli-earns-its-keep' | relative_url }}">変更の効果</a></strong> <span>予測と実績</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Web UI（英語）</a></p></div>
   <div class="group record"><h3>記録する</h3>
@@ -187,26 +187,26 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
   <p class="go"><a href="{{ '/docs/incidents/' | relative_url }}">インシデント（英語）</a></p></div>
   <div class="group act"><h3>動かす</h3>
   <ul>
-    <li>{% include icons/moon.svg %}<p><strong><a href="{{ '/docs/serve/#teams-quiet-windows-and-tasks' | relative_url }}">メンテナンスウィンドウ</a></strong> <span>デプロイ・バッチは除外</span></p></li>
+    <li>{% include icons/moon.svg %}<p><strong><a href="{{ '/docs/serve-teams/#teams-quiet-windows-and-tasks' | relative_url }}">メンテナンスウィンドウ</a></strong> <span>デプロイ・バッチは除外</span></p></li>
     <li>{% include icons/flag.svg %}<p><strong><a href="{{ '/docs/serve/#measures-and-goals' | relative_url }}">目標</a></strong> <span>チームごとの上限</span></p></li>
-    <li>{% include icons/users.svg %}<p><strong><a href="{{ '/docs/serve/#teams-quiet-windows-and-tasks' | relative_url }}">チーム・タスク・コメント</a></strong> <span>期限、トラッカーへのリンク</span></p></li>
-    <li>{% include icons/send.svg %}<p><strong><a href="{{ '/docs/serve/#notices-to-a-webhook-and-slack' | relative_url }}">通知とダイジェスト</a></strong> <span>Webhook、Slack、週次</span></p></li>
+    <li>{% include icons/users.svg %}<p><strong><a href="{{ '/docs/serve-teams/#teams-quiet-windows-and-tasks' | relative_url }}">チーム・タスク・コメント</a></strong> <span>期限、トラッカーへのリンク</span></p></li>
+    <li>{% include icons/send.svg %}<p><strong><a href="{{ '/docs/serve-teams/#notices-to-a-webhook-and-slack' | relative_url }}">通知とダイジェスト</a></strong> <span>Webhook、Slack、週次</span></p></li>
     <li>{% include icons/git-pull-request.svg %}<p><strong><a href="{{ '/docs/changing-rules/' | relative_url }}">承認された変更</a></strong> <span>バックテスト付きで PR に</span></p></li>
   </ul>
   <p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">ルール変更（英語）</a></p></div>
   <div class="group run"><h3>運用する</h3>
   <ul>
     <li>{% include icons/file-code.svg %}<p><strong><a href="{{ '/docs/serve/#the-web-ui' | relative_url }}">Git で宣言</a></strong> <span>1 ファイル、再起動なし</span></p></li>
-    <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve/#who-may-change-what' | relative_url }}">権限</a></strong> <span>閲覧者、編集者、管理者</span></p></li>
+    <li>{% include icons/key-round.svg %}<p><strong><a href="{{ '/docs/serve-running/#who-may-change-what' | relative_url }}">権限</a></strong> <span>閲覧者、編集者、管理者</span></p></li>
     <li>{% include icons/bot.svg %}<p><strong><a href="{{ '/docs/mcp/' | relative_url }}">MCP 経由のエージェント</a></strong> <span>提案まで。承認はしない</span></p></li>
     <li>{% include icons/languages.svg %}<p><strong><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">四つの言語</a></strong> <span>英語、スペイン語、日本語、韓国語</span></p></li>
     <li>{% include icons/siren.svg %}<p><strong><a href="{{ '/docs/metrics/#alerts-on-lapilli-itself' | relative_url }}">Lapilli 自体のアラート</a></strong> <span>チャートに同梱</span></p></li>
   </ul>
-  <p class="go"><a href="{{ '/docs/serve/#signing-people-in' | relative_url }}">サインイン（英語）</a></p></div>
+  <p class="go"><a href="{{ '/docs/serve-running/#signing-people-in' | relative_url }}">サインイン（英語）</a></p></div>
 </div>
 
 <ul class="pills">
-  <li><a href="{{ '/docs/serve/#what-the-ledger-keeps' | relative_url }}">{% include icons/database.svg %}SQLite ファイル 1 つ、または共有の Postgres</a></li>
+  <li><a href="{{ '/docs/serve-running/#what-the-ledger-keeps' | relative_url }}">{% include icons/database.svg %}SQLite ファイル 1 つ、または共有の Postgres</a></li>
   <li><a href="{{ '/docs/metrics/' | relative_url }}">{% include icons/chart-line.svg %}/metrics、Grafana ダッシュボード</a></li>
   <li><a href="{{ '/docs/serve/#accessibility-and-languages' | relative_url }}">{% include icons/shield-check.svg %}UI にスクリプトなし</a></li>
 </ul>
@@ -272,7 +272,7 @@ Prometheus 互換の API ならどれでも。ログは Loki、クラウド独�
   <div>{% include icons/cloud.svg %}<h3>クラウドのアラーム履歴</h3><p>CloudWatch、Azure Monitor、Cloud Monitoring、OCI、Datadog、New Relic。</p><p class="go"><a href="{{ '/docs/cloud-alarms/' | relative_url }}">クラウドのアラーム（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/firings"><code>recipes/firings</code></a></p></div>
   <div>{% include icons/file-clock.svg %}<h3>当時のルール</h3><p>git、Argo CD、Flux から取り込みます。</p><p class="go"><a href="{{ '/docs/how-it-judges/#rules-that-changed' | relative_url }}">ルールの版（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/versions"><code>recipes/versions</code></a></p></div>
   <div>{% include icons/git-merge.svg %}<h3>プルリクエストになる変更</h3><p>承認された変更は、ルールのある場所に開かれます。</p><p class="go"><a href="{{ '/docs/changing-rules/#carrying-out-a-change' | relative_url }}">ルール変更（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/changes"><code>recipes/changes</code></a></p></div>
-  <div>{% include icons/list-checks.svg %}<h3>トラッカーのタスク</h3><p>Jira、Linear、GitHub、GitLab など。</p><p class="go"><a href="{{ '/docs/serve/#tasks-kept-in-step-with-a-tracker' | relative_url }}">トラッカー（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
+  <div>{% include icons/list-checks.svg %}<h3>トラッカーのタスク</h3><p>Jira、Linear、GitHub、GitLab など。</p><p class="go"><a href="{{ '/docs/serve-connecting/#tasks-kept-in-step-with-a-tracker' | relative_url }}">トラッカー（英語）</a> · <a href="{{ site.repo }}/tree/main/recipes/trackers"><code>recipes/trackers</code></a></p></div>
 </div>
 
 </section>
