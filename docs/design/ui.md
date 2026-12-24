@@ -1661,6 +1661,14 @@ mean to fire more, to catch what it missed. The
 Dropping, closing (an admin's, with a reason), making it a task and asking
 for an undo are shown disabled with why where the reader may not.
 
+The Approval section comes after the change and its backtest, in the page's
+order and so for a keyboard and a screen reader, and from 1200 px stands at
+their right, in view. Narrower, one waiting for approval has a line over the
+change: the approvals so far, its firings and those that caught something,
+now and as proposed, what it would miss or catch later, and a link down to
+the Approval section. A backtest that can't tell, or didn't finish, is
+said so there in place of its numbers.
+
 The actions are in the Approval section: approve (the one filled button),
 "Make it a task", and the undo's. Dropping a proposal is apart, in a danger
 zone at the end of the page, as closing is: both ask why (400 characters at
@@ -2752,8 +2760,8 @@ history and Marked windows; where it differs from what is above, this is
 how they are.
 
 **The overview** is titled by the week it is about ("Week of 2026-10-26"),
-and its lede is one line: compared with the week before, the trends cover
-12 weeks. The headline sentence comes first after it, then the tiles (the
+and its lede is one line: compared with the week before, and, once a card
+draws one, that the trends cover 12 weeks. The headline sentence comes first after it, then the tiles (the
 four, then the rest, smaller), then one small line of how far to trust
 them: the backtest's agreement with what fired, the last run and its
 history. Then What to look at, the heatmap, the trend (the charts), the
@@ -2776,9 +2784,10 @@ weeks as a table, and last the open tasks, the goals and the outcomes.
   last whole week. The data label of the precision chart is on the last
   whole week.
 - The precision chart's axis reaches the noisy line, drawn and named. A
-  tile's sparkline starts at zero (times before an incident began keep
-  their below), so 5 to 7 isn't a doubling. Caught is blue in every chart
-  and legend; missed is ✕.
+  tile's sparkline is drawn from three whole weeks known in a row; with
+  fewer there is none, and the card's change says it in words. It starts at
+  zero (times before an incident began keep their below), so 5 to 7 isn't a
+  doubling. Caught is blue in every chart and legend; missed is ✕.
 - A "Set up" card heads the page while a step is open: the teams the rules'
   labels suggest and none made (to Teams), no incident from any source (to
   the incident sources), the weekly digest on and going nowhere (to

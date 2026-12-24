@@ -174,12 +174,15 @@ type boardView struct {
 	Link      template.HTML
 	Href      string
 	Missed    bool
-	Line      template.HTML
-	Key       []boardKey
-	Hours     []boardSky
-	Days      []boardDay
-	Rows      []boardRow
-	Unknown   bool // some hour is drawn as not known
+	// Said says the page's heading counts the same incidents missed, and
+	// names them: the sentence isn't said again over the board.
+	Said    bool
+	Line    template.HTML
+	Key     []boardKey
+	Hours   []boardSky
+	Days    []boardDay
+	Rows    []boardRow
+	Unknown bool // some hour is drawn as not known
 	// Behind says the server's last run ended long enough ago that some of
 	// the hours since are not read yet: what happened in them isn't known.
 	Behind bool

@@ -1029,7 +1029,9 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 				vals = append(vals, "–")
 			}
 		}
-		x.Spark, x.DotX, x.DotY, x.Has = sparkline(ys, has)
+		if weeksKnown(has) >= trendWeeks {
+			x.Spark, x.DotX, x.DotY, x.Has = sparkline(ys, has)
+		}
 		x.Values = strings.Join(vals, ", ")
 		out = append(out, x)
 	}
@@ -1176,6 +1178,28 @@ func ptChange(l string, a, b float64) (bool, string) {
 func countChange(a, b float64) (bool, string) {
 	n := math.RoundToEven(a) - math.RoundToEven(b)
 	return n > 0, fmt.Sprintf("%.0f", math.Abs(n))
+}
+
+// trendWeeks is the whole weeks in a row a tile's trend needs: with one or two it
+// is a dot or a line between two, which the change under the number says.
+const trendWeeks = 3
+
+// weeksKnown is the most weeks in a row with a value: a line is drawn
+// through those alone, and stops at a week that isn't known.
+func weeksKnown(has []bool) int {
+	n, most := 0, 0
+	for _, ok := range has {
+		if n++; !ok {
+			n = 0
+		}
+		most = max(most, n)
+	}
+	return most
+}
+
+// Trends says some tile draws its trend, which the lede then explains.
+func (v dashboard) Trends() bool {
+	return slices.ContainsFunc(v.Tiles, func(t tile) bool { return t.Spark != "" })
 }
 
 // sparkline draws the values that are there as a line, and where it ends.

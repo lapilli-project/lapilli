@@ -59,6 +59,11 @@ seven of them, a column an hour, a pebble where alerts fired.
   incidents list of the same 7 days (`/incidents?days=7`), whatever the
   period in the page's URL.
 
+  Where the page's heading counts the same incidents missed, and names and
+  links them, that sentence isn't said a second time: the line alone is.
+  It is said when the heading's count is another, with some of last week's
+  over before the seven days.
+
 An hour with something in it is a button, and opens a pop-up by it: its day
 and hour, its firings by verdict (or "No alert fired."), up to three
 incidents that were on, the worse first, up to five rules that fired, the

@@ -63,22 +63,16 @@
 {{with .Evidence.Reason}}<details open><summary>{{t "What whoever proposed it said"}}</summary><div class="comment-body">{{.}}</div></details>{{end}}
 {{template "formtop" $}}
 
-<div class="pcols">
-<div class="decision">
-<section class="card" id="approval">
-<h2>{{t "Approval"}}</h2>
-<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
-{{if or .Approvals .Policy}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}{{if .Policy}}<li>{{t "Approved by Lapilli, by policy"}}, {{at $loc .PolicyAt}}</li>{{end}}</ul>{{end}}
-{{with .MayApprove}}{{template "mayapprove" .}}{{end}}
-{{if .CanApprove}}<form method="post" action="/proposals/{{.ID}}/approve"><input type="hidden" name="key" value="{{.Approve}}">
-  <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
-  <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
-</form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
-<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if or (not $ro) $v.CanTask}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
-</section>
-{{if .CanDrop}}{{with .Danger}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><details class="drop"{{if .Back.Failed}} open{{end}}><summary><h2 id="danger-h">{{t .Title}}</h2></summary>{{template "dangerform" .}}</details></section>{{end}}{{else}}{{with .DropOff}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><h2 id="danger-h">{{t "Drop this proposal"}}</h2><p>{{template "off" .}}</p></section>{{end}}{{end}}
-</div>
+{{if eq .State "proposed"}}<p class="glance">{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}
+{{- with .Backtest}}{{if .Cant}} <span aria-hidden="true">·</span> <span class="status-unknown"><span aria-hidden="true">?</span> {{t "the backtest can't tell what it does"}}</span>{{else if .Unfinished}} <span aria-hidden="true">·</span> <span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "the backtest didn't finish"}}</span>{{else}}{{with index .Rows 0}} <span aria-hidden="true">·</span> {{t .Label}} {{.Now}} → {{.Proposed}}{{end}}
+{{- if not .NoRecord}}{{with index .Rows 1}} <span aria-hidden="true">·</span> {{t .Label}} {{.Now}} → {{.Proposed}}{{end}}
+{{- with .Lost}} <span aria-hidden="true">·</span> <span class="status-bad"><span aria-hidden="true">✕</span> {{if eq (len .) 1}}{{t "misses 1 incident it catches now"}}{{else}}{{t "misses %d incidents it catches now" (len .)}}{{end}}</span>{{end}}
+{{- with .Later}} <span aria-hidden="true">·</span> <span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{if eq (len .) 1}}{{t "1 incident caught later"}}{{else}}{{t "%d incidents caught later" (len .)}}{{end}}</span>{{end}}{{end}}{{end}}{{end}}
+{{- with .Evidence.EarlierMissed}} <span aria-hidden="true">·</span> <span class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "an earlier backtest missed others"}}</span>{{end}}
+{{- with .Evidence.Record}} <span aria-hidden="true">·</span> {{t "Fired"}} {{.Firings}} <span aria-hidden="true">·</span> {{t "Incidents caught"}} {{.Incidents}}{{end}}
+<a href="#approval">{{t "Go to the approval"}}</a></p>{{end}}
 
+<div class="pcols">
 <section class="card" id="change">
 <h2>{{t "The change"}}</h2>
 {{template "diffopts" .DiffLinks}}
@@ -164,6 +158,20 @@
 {{if and (not .Backtest) (not .Evidence.Record) (ne .Kind "says")}}<p class="quiet">{{t "None was kept with it."}}</p>{{end}}
 </section>
 
+<div class="decision">
+<section class="card" id="approval">
+<h2>{{t "Approval"}}</h2>
+<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
+{{if or .Approvals .Policy}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}{{if .Policy}}<li>{{t "Approved by Lapilli, by policy"}}, {{at $loc .PolicyAt}}</li>{{end}}</ul>{{end}}
+{{with .MayApprove}}{{template "mayapprove" .}}{{end}}
+{{if .CanApprove}}<form method="post" action="/proposals/{{.ID}}/approve"><input type="hidden" name="key" value="{{.Approve}}">
+  <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
+  <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
+</form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
+<div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if or (not $ro) $v.CanTask}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
+</section>
+{{if .CanDrop}}{{with .Danger}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><details class="drop"{{if .Back.Failed}} open{{end}}><summary><h2 id="danger-h">{{t .Title}}</h2></summary>{{template "dangerform" .}}</details></section>{{end}}{{else}}{{with .DropOff}}<section class="danger-zone" id="danger" aria-labelledby="danger-h"><h2 id="danger-h">{{t "Drop this proposal"}}</h2><p>{{template "off" .}}</p></section>{{end}}{{end}}
+</div>
 
 <section class="card" id="history">
 <h2>{{t "History"}}</h2>

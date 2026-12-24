@@ -4955,5 +4955,14 @@
  "needed action said from a link on %s: not taken, its writer's role was taken away or ended since": "リンクからの対応要否の回答、%s: その後に回答者のロールが取り消されたか期限が切れたため反映しませんでした",
  "Lapilli keeps no answer from this link, which doesn't name one firing by its start: answer after the next run records the firing": "このリンクは開始時刻でアラートを1件に特定できないため、回答は保存しません。次の実行でアラートが記録された後に回答してください",
  "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilliの時計より先の時刻のため、回答は保存しません。アラートが始まってから回答してください",
- "not finished before the timeout": "制限時間内に終わらなかった"
+ "not finished before the timeout": "制限時間内に終わらなかった",
+ "Compared with the week before.": "前の週との比較です。",
+ "Go to the approval": "承認へ",
+ "misses 1 incident it catches now": "今検知しているインシデント 1 件を見逃します",
+ "misses %d incidents it catches now": "今検知しているインシデント %d 件を見逃します",
+ "1 incident caught later": "インシデント 1 件は検知が遅くなります",
+ "%d incidents caught later": "インシデント %d 件は検知が遅くなります",
+ "the backtest can't tell what it does": "バックテストでは効果がわかりません",
+ "the backtest didn't finish": "バックテストが完了していません",
+ "an earlier backtest missed others": "以前のバックテストではほかの見逃しがありました"
 }

@@ -9,7 +9,7 @@
 {{with .Status.Missed}}<ul class="missed-now">{{range .}}<li><a href="{{$.Incident .ID}}"><bdi>{{.ID}}</bdi>{{with .Title}} <bdi>{{.}}</bdi>{{end}}</a> <span class="quiet">{{.At}}, {{t "no alert caught it"}}</span></li>{{end}}{{with $d.Status.MissedMore}}<li><a href="{{$.Link "/incidents?state=missed"}}">{{if eq . 1}}{{t "1 more missed"}}{{else}}{{t "%d more missed" .}}{{end}}</a></li>{{end}}</ul>{{end}}
 {{template "saved" $}}
 <h2 class="part" id="week">{{dated $title}}</h2>
-<p class="lede">{{t "Compared with the week before. Trends below cover 12 weeks."}}{{with .Status.Precision}}{{if .Basis}} <span class="basis">{{t "Precision"}}: {{if .BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{$.Link .BasisHref}}">{{.Basis}}</a></span>{{end}}{{end}}</p>
+<p class="lede">{{if .Trends}}{{t "Compared with the week before. Trends below cover 12 weeks."}}{{else}}{{t "Compared with the week before."}}{{end}}{{with .Status.Precision}}{{if .Basis}} <span class="basis">{{t "Precision"}}: {{if .BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{$.Link .BasisHref}}">{{.Basis}}</a></span>{{end}}{{end}}</p>
 <section class="tiles tiles-{{len .Tiles}}" aria-label="{{t "Last week"}}">
 <div class="tier tier-first">{{range .Status.Cards}}{{template "statuscard" (on $ .)}}{{end}}</div>
 </section>
@@ -244,7 +244,7 @@ still going, and how much of it there is. */}}
 (docs/design/board.md). The hours of a day are a list of their own. */}}
 {{define "board"}}{{$p := .P}}{{with .V}}{{$b := .}}<section class="board-card" aria-labelledby="board-h">
 <h2 id="board-h" class="vh">{{.Title}}</h2>
-<p class="board-say">{{.Pre}}{{if .Href}}<a class="spot{{if .Missed}} miss k-m{{else}} k-n{{end}}" href="{{$p.Link .Href}}">{{.Link}}</a>{{else}}{{.Link}}{{end}}{{.Post}}</p>
+{{if not .Said}}<p class="board-say">{{.Pre}}{{if .Href}}<a class="spot{{if .Missed}} miss k-m{{else}} k-n{{end}}" href="{{$p.Link .Href}}">{{.Link}}</a>{{else}}{{.Link}}{{end}}{{.Post}}</p>{{end}}
 <p class="board-sub">{{.Line}}</p>
 <a class="board-skip" href="#board-end">{{t "Skip the board"}}</a>
 <ul class="board-key">{{range .Key}}<li class="{{.Class}}">{{if or (eq .Class "k-w") (eq .Class "k-b") (eq .Class "k-u") (eq .Class "k-e")}}<i class="st {{slice .Class 2}}"></i>{{else}}<i class="pill-key"></i>{{end}}{{.Label}}</li>{{end}}</ul>
