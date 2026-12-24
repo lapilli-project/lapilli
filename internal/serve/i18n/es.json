@@ -4877,5 +4877,22 @@
  "Rules not searched, past %s: %d.": "Reglas no buscadas, por superar %s: %d.",
  "The period was shortened to its last day, as much as %s lets be searched.": "El periodo se acortó a su último día, lo que %s permite buscar.",
  "The period was shortened to its last %d days, as many as %s lets be searched.": "El periodo se acortó a sus últimos %d días, los que %s permite buscar.",
- "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "Disparos en este periodo, la regla tal como está al reproducirla: %d; historial de Grafana: %d. La reproducción lee lo que el índice tiene ahora."
+ "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "Disparos en este periodo, la regla tal como está al reproducirla: %d; historial de Grafana: %d. La reproducción lee lo que el índice tiene ahora.",
+ "It fires too late": "Se dispara demasiado tarde",
+ "It fires during deploys": "Se dispara durante despliegues",
+ "It keeps coming back": "Vuelve una y otra vez",
+ "Consider retiring it": "Considera retirarla",
+ "Is it still needed?": "¿Sigue haciendo falta?",
+ "Try other values": "Prueba otros valores",
+ "Look at its firings": "Mira sus disparos",
+ "1 firing after its incident was over": "1 disparo tras acabar su incidente",
+ "%d firings after their incident was over": "%d disparos tras acabar su incidente",
+ "%d of the %d that caught nothing": "%d de los %d que no detectaron nada",
+ "%d of %d soon after resolving": "%d de %d poco después de resolverse",
+ "another rule catches the same, as soon": "otra regla detecta lo mismo, igual de pronto",
+ "caught nothing in %d weeks": "no detectó nada en %d semanas",
+ "no change is suggested": "no hay ningún cambio sugerido",
+ "Under %s": "Por debajo del %s",
+ "1 more missed": "1 más sin detectar",
+ "%d more missed": "%d más sin detectar"
 }

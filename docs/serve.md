@@ -24,12 +24,13 @@ machine alone ([Getting started](getting-started.md#see-it-first-on-sample-data)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-dashboard-dark.png">
-  <img alt="The lapilli serve overview, with its pages in a sidebar: a heading saying one incident was missed; four cards for last week beside the week before and one for the last backtest, each coloured by its state: incidents missed in red, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="../assets/serve-dashboard.png" width="820">
+  <img alt="The lapilli serve overview, with its pages in a sidebar: a heading saying one incident was missed, with its name under it; four cards for last week beside the week before and one for the last backtest, each coloured by its state: incidents missed in red, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="../assets/serve-dashboard.png" width="820">
 </picture>
 
 ## The web UI
 
-A web UI opens on whether all is well: a sentence, then four cards for last
+A web UI opens on whether all is well: a sentence, with the incidents it
+says were missed named under it, then four cards for last
 week beside the week before (incidents missed, precision, noisy rules, and
 the firings that woke people for nothing, or the time to catch where
 notifications aren't counted) and one for the last backtest, each coloured
@@ -430,6 +431,10 @@ is labelled `severity="none"`, is left out
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rules-dark.png">
   <img alt="The rules list filtered to the noisy rules over four weeks: a heading saying 11 of 32 rules are noisy, the filters with their counts, the filter in effect as a chip, and a table with a row for each rule: a checkbox, its name with its team, how many weeks it has been noisy, its severity and its badges, its 12 weeks as bars, its firings, its precision, and what to do next, such as a longer for with the firings before and after; the totals are under the table" src="../assets/serve-rules.png" width="820">
 </picture>
+
+With no change to suggest, what to do next is where to look, by the rule's
+own record: it has something to check, it fires during deploys or again soon
+after resolving, or it has caught nothing in weeks.
 
 Many can be changed at once: rules picked on the list get a task each, a
 team or a disposition, and firings picked are written down as real, each

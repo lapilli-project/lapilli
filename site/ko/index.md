@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 맨 위에 미탐 인시던트가 1건이라는 제목이 나옵니다. 그 아래 직전 주와 비교한 지난주 카드 네 장과 마지막 백테스트 카드 한 장이 상태별 색으로 놓입니다. 미탐 인시던트는 빨간색, 정탐률과 노이즈 규칙과 자는 시간 오탐 발송은 노란색, 백테스트는 초록색입니다. 이어서 먼저 고칠 규칙이 나옵니다. for를 늘리면 백테스트에서 알림이 41건에서 9건으로 줄고 탐지했던 인시던트 2건은 그대로 탐지하며, 바로 제안하는 버튼이 있습니다" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="lapilli serve 개요 화면. 왼쪽 사이드바에 메뉴가 있고, 맨 위에 미탐 인시던트가 1건이라는 제목과 그 인시던트의 이름이 나옵니다. 그 아래 직전 주와 비교한 지난주 카드 네 장과 마지막 백테스트 카드 한 장이 상태별 색으로 놓입니다. 미탐 인시던트는 빨간색, 정탐률과 노이즈 규칙과 자는 시간 오탐 발송은 노란색, 백테스트는 초록색입니다. 이어서 먼저 고칠 규칙이 나옵니다. for를 늘리면 백테스트에서 알림이 41건에서 9건으로 줄고 탐지했던 인시던트 2건은 그대로 탐지하며, 바로 제안하는 버튼이 있습니다" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 

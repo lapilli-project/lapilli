@@ -132,13 +132,13 @@ func TestRuleTabsHoldTheNumbersOnce(t *testing.T) {
 	if strings.Index(sum, `<nav class="ruletabs"`) > strings.Index(sum, `<dl class="panel">`) {
 		t.Error("the tabs aren't over the panel")
 	}
-	for _, x := range []string{"Expectation broken", "under the noisy line", "by its name&#39;s pattern", "Notifications while asleep", "Firings while asleep"} {
+	for _, x := range []string{"Expectation broken", "Under 20%", "by its name&#39;s pattern", "Notifications while asleep", "Firings while asleep"} {
 		if !strings.Contains(sum+fir, x) {
 			t.Errorf("no %q", x)
 		}
 	}
 	// A noisy rule's precision isn't "better" for rising.
-	if strings.Contains(sum, `class="delta better`) && strings.Contains(sum, "under the noisy line") {
+	if strings.Contains(sum, `class="delta better`) && strings.Contains(sum, "Under 20%") {
 		t.Error("a rise to a level under the noisy line is called better")
 	}
 	// The one filled action is the first card's; "Propose a change" is

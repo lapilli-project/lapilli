@@ -86,8 +86,19 @@ markup, `<div class="scroll"><table>`, with no class to remember:
 - **Precision**: the number and a gauge. Not known is "–" and no gauge.
 - **What to do next**: only what is worked out: the `for` or
   `keep_firing_for` suggested with its firings before and after, linking to
-  the rule's proposal form; or its proposal waiting, linking to that. Else
-  empty: no line of advice that would be the same for every rule.
+  the rule's proposal form; or its proposal waiting, linking to that. With
+  neither, where to look, in words with no ground, by the first of the
+  rule's own facts that says: more than half its firings came after their
+  incident was over; more than half of what caught nothing during deploys; more than
+  half fired again soon after resolving; things to check on its page (the
+  badge then isn't said too); spare; nothing caught in four weeks or more
+  that were judged in full ("Is it still needed?"); else its Number and for
+  tab, or, of a New Relic condition, which isn't swept, its firings. A list
+  kept to a marked kind, or to what is outside it, leaves out what speaks of
+  whole weeks. A noisy rule always has
+  one; a rule that isn't, only for the facts that aren't about noise. Why no
+  change is suggested isn't kept, so it says that none is, never that one
+  was tried.
 - The sum is a line under the list. Picking and the bulk bar are as today:
   one form around all groups.
 

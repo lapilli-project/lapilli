@@ -4877,5 +4877,22 @@
  "Rules not searched, past %s: %d.": "%s の上限を超えるため検索しなかったルール: %d 件。",
  "The period was shortened to its last day, as much as %s lets be searched.": "検索の上限(%s)のため、期間を直近の1日に短縮しました。",
  "The period was shortened to its last %d days, as many as %s lets be searched.": "期間を直近の %d 日に短縮しました(上限: %s)。",
- "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "この期間の発火数: 現在のルールの再実行 %d 件、Grafana の履歴 %d 件。再実行はインデックスに今あるデータを読みます。"
+ "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "この期間の発火数: 現在のルールの再実行 %d 件、Grafana の履歴 %d 件。再実行はインデックスに今あるデータを読みます。",
+ "It fires too late": "発火が遅すぎます",
+ "It fires during deploys": "デプロイ中に発火しています",
+ "It keeps coming back": "繰り返し再発火しています",
+ "Consider retiring it": "廃止を検討してください",
+ "Is it still needed?": "まだ必要ですか?",
+ "Try other values": "ほかの値を試す",
+ "Look at its firings": "発火を確認する",
+ "1 firing after its incident was over": "インシデント終了後の発火 1 件",
+ "%d firings after their incident was over": "インシデント終了後の発火 %d 件",
+ "%d of the %d that caught nothing": "検知なし %[2]d 件のうち %[1]d 件",
+ "%d of %d soon after resolving": "%[2]d 件中 %[1]d 件が解消の直後",
+ "another rule catches the same, as soon": "別のルールが同じものを同じ早さで検知します",
+ "caught nothing in %d weeks": "%d 週間、検知なし",
+ "no change is suggested": "提案された変更はありません",
+ "Under %s": "%s 未満",
+ "1 more missed": "ほか 1 件を見逃し",
+ "%d more missed": "ほか %d 件を見逃し"
 }

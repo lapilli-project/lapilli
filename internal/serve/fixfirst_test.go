@@ -108,7 +108,7 @@ func TestNotAllIsWell(t *testing.T) {
 	say := func(w weekView, change func(*dashboard)) string {
 		v := dashboard{TilesFirst: tiles, Run: ran, health: ran, Cursor: now}
 		change(&v)
-		return s.statusOf("en", &v, &w, verdict.Options{}, false).Say
+		return s.statusOf("en", &v, &w, nil, verdict.Options{}, false).Say
 	}
 	if got := say(good, func(*dashboard) {}); got != "All is well" {
 		t.Fatalf("the good week: %q", got)
