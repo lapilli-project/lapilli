@@ -98,6 +98,11 @@
   monitor without groups comes after one grouped by a single key, is listed with
   the order it needs
   ([docs/design/datadog.md](docs/design/datadog.md#composites)).
+- Datadog monitors with a time shift are replayed, such as
+  `sum(last_10m):sum:hits{*}.as_count() / week_before(sum:hits{*}.as_count()) <
+  0.9`: `timeshift()`, `hour_before()`, `day_before()`, `week_before()`,
+  `month_before()` and `calendar_shift()` of days or weeks, up to 31 days back
+  ([docs/design/datadog.md](docs/design/datadog.md#time-shifts)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

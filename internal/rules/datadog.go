@@ -142,7 +142,8 @@ type MonitorQuery struct {
 	// Math and Of are then set, of one metric alone too.
 	Change *Change `json:"change,omitempty"`
 	// Roll is the .rollup() of one of Metrics, and Ago how long before the
-	// window it is read: a change's metrics are read twice.
+	// window it is read: a timeshift()'s, and a change's, whose metrics are read
+	// twice.
 	Roll *Rollup       `json:"roll,omitempty"`
 	Ago  time.Duration `json:"-"`
 	// Fill is the .fill() of one of Metrics.
@@ -165,6 +166,8 @@ type Measured struct {
 	Mod      string   `json:"mod,omitempty"`
 	Roll     *Rollup  `json:"roll,omitempty"`
 	Fill     *Fill    `json:"fill,omitempty"`
+	// Ago is how long before it is read, by the timeshift() and such around it.
+	Ago time.Duration `json:"ago,omitempty"`
 }
 
 // Fill is a metric's .fill(How, For): what a group has where others have a
@@ -417,6 +420,11 @@ func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 	}
 	if c := m.Query.Change; c != nil {
 		step = gcd(step, c.Ago)
+	}
+	for _, of := range m.Query.Of {
+		if of.Ago > 0 {
+			step = gcd(step, of.Ago)
+		}
 	}
 	return max(step, Finest)
 }
@@ -943,7 +951,7 @@ var (
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate(), .rollup() or .fill() or none, or arithmetic or default_zero() of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate(), .rollup() or .fill() or none, or arithmetic, default_zero() or a time shift such as week_before() of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -1058,6 +1066,8 @@ func unreplayed(s string) error {
 		}
 	}
 	switch {
+	case strings.HasPrefix(out, "formula("):
+		return errors.New("a formula query (variables) isn't replayed")
 	case percentileAgg.MatchString(out):
 		return errors.New("a percentile isn't replayed: distribution metrics are a later step")
 	}
@@ -1066,7 +1076,7 @@ func unreplayed(s string) error {
 		if i == 0 && strings.HasPrefix(out, m[2]+"(") {
 			continue // the window's own aggregation
 		}
-		if m[2] != "by" && m[2] != "default_zero" {
+		if m[2] != "by" && m[2] != "default_zero" && !shifts(m[2]) {
 			return fmt.Errorf("the function %.40s isn't replayed", m[2])
 		}
 	}

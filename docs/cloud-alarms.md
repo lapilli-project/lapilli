@@ -141,8 +141,11 @@ What is replayed is the plain form
 `.rollup(avg, 60)` and `.fill(last, 60)` after the metric, or arithmetic of
 such metrics and numbers with `+`, `-`, `*`, `/`, `default_zero()` and parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
 sum:hits{*}.as_count() * 100 > 5`, and `change()` or `pct_change()` of either,
-such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. Formulas
-(`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, SLO
+such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. Any of it may
+be as it was before, with `timeshift()`, `hour_before()`, `day_before()`,
+`week_before()`, `month_before()` or a `calendar_shift()` of days or weeks, such as
+`sum(last_10m):sum:hits{*}.as_count() / week_before(sum:hits{*}.as_count()) <
+0.9`. Formulas (`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, SLO
 monitors and drafts are listed with why, not replayed. A composite, such as
 `123 && !456`, is replayed when the monitors it names are read with it and
 replayed ([which aren't](design/datadog.md#composites)). With `notify_by`, a

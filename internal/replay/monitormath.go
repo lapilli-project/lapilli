@@ -48,9 +48,10 @@ type mathRun struct {
 type measuredRun struct {
 	rules.MonitorQuery
 	// whole says it is grouped by the query's every key: a group is there
-	// while one of these has a value. What it was before says so of counts and
-	// rates alone, which are 0 where they have none.
-	whole bool
+	// while one of these has a value. What it was before one of the others says
+	// so of counts and rates alone, which are 0 where they have none; before
+	// then says it is of such a time.
+	whole, before bool
 	// fill and fillFor are how its groups are filled in, and for how long.
 	fill    string
 	fillFor time.Duration
@@ -117,8 +118,16 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 		x.of = append(x.of, &measuredRun{MonitorQuery: q, whole: len(q.By) == len(mr.m.Query.By), groups: map[string]*measuredGroup{}})
 		x.zero = x.zero && (q.Mod != "" || kinds[i] == "count")
 	}
+	// With a timeshift() around it all, now is as long before.
+	now := time.Duration(math.MaxInt64)
 	for _, q := range x.of {
-		q.whole = q.whole && (q.Ago == 0 || x.zero || onGrid(mr.m.Query))
+		if q.whole {
+			now = min(now, q.Ago)
+		}
+	}
+	for _, q := range x.of {
+		q.before = q.Ago > now
+		q.whole = q.whole && (!q.before || x.zero || onGrid(mr.m.Query))
 		q.fill, q.fillFor = q.Filled()
 	}
 	x.counts = x.zero
@@ -384,7 +393,7 @@ func (x *mathRun) seen(g *monitorGroup, start time.Time) {
 	var ts []time.Time
 	for i, q := range x.of {
 		p := q.groups[g.of[i]]
-		if !q.whole || p == nil || q.Ago > 0 {
+		if !q.whole || p == nil || q.before {
 			continue
 		}
 		if partial(q.MonitorQuery) {
@@ -973,7 +982,7 @@ func (x *mathRun) full(win window, start, end time.Time) bool {
 	first := start.Add(win.bucket - 1)
 	long := false
 	for _, q := range x.of {
-		if q.Roll == nil || q.Ago > 0 {
+		if q.Roll == nil || q.before {
 			continue
 		}
 		long = true
@@ -1033,7 +1042,13 @@ func (x *mathRun) zeroed(g *monitorGroup, of []*measuredGroup, w *heldWindow, e,
 		if x.gone(q, e, start.Add(-zeroKeeps), end) {
 			gone |= 1 << i
 		}
-		x.has[i] = x.some(q, of[i], start.Add(-zeroKeeps), end)
+		to := end
+		if q.Ago > 0 {
+			// What it was that soon after the window is known already, and an
+			// account had a group of it there, at 0, in the minute before.
+			to = end.Add(knows)
+		}
+		x.has[i] = x.some(q, of[i], start.Add(-zeroKeeps), to)
 		there = there || x.has[i] && q.whole
 		if p := of[i]; p != nil {
 			if t := p.final(q); t.Before(till) {

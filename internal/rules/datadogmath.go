@@ -110,6 +110,8 @@ func (p *mathParser) value(depth int) error {
 		p.rest = p.rest[1:]
 		p.steps = append(p.steps, MathStep{Op: "zero"})
 		return nil
+	case monitorCall.MatchString(p.rest):
+		return p.shifted(depth)
 	case '0' <= c && c <= '9':
 		n := mathNumber.FindString(p.rest)
 		v, ok := toNumber(n)
@@ -124,6 +126,101 @@ func (p *mathParser) value(depth int) error {
 }
 
 const defaultZero = "default_zero("
+
+// befores are the time shifts that name how long before; a month is documented
+// as 28 days.
+var befores = map[string]time.Duration{
+	"hour_before":  time.Hour,
+	"day_before":   24 * time.Hour,
+	"week_before":  7 * 24 * time.Hour,
+	"month_before": 28 * 24 * time.Hour,
+}
+
+// shifts reports whether a function has what is in it read as it was before.
+func shifts(function string) bool {
+	return befores[function] > 0 || function == "timeshift" || function == "calendar_shift"
+}
+
+var (
+	monitorCall  = regexp.MustCompile(`^([a-z_][a-z_0-9]*)\(`)
+	shiftSeconds = regexp.MustCompile(`^, *(-?[0-9]{1,9}) *\)`)
+	shiftDays    = regexp.MustCompile(`^, *(?:'-([0-9]{1,3})(d|w|mo)'|"-([0-9]{1,3})(d|w|mo)") *, *(?:'([A-Za-z0-9_+/-]{1,64})'|"([A-Za-z0-9_+/-]{1,64})") *\)`)
+)
+
+// shifted reads a timeshift(..., -3600), an hour_before(...) and such, or a
+// calendar_shift(..., "-7d", "UTC"): every metric in it is of so long before,
+// and of one in another they add up.
+func (p *mathParser) shifted(depth int) error {
+	name := monitorCall.FindStringSubmatch(p.rest)[1]
+	if !shifts(name) {
+		return fmt.Errorf("the function %.40s isn't replayed", name)
+	}
+	p.rest = p.rest[len(name)+1:]
+	first := len(p.steps)
+	// How long before is said after what is in it.
+	of := p.of
+	p.of = nil
+	err := p.sum(depth + 1)
+	in := p.of
+	p.of = of
+	if err != nil {
+		return err
+	}
+	p.next()
+	ago := befores[name]
+	switch name {
+	case "timeshift":
+		a := shiftSeconds.FindStringSubmatch(p.rest)
+		if a == nil {
+			return errors.New("its timeshift isn't of the form timeshift(..., -3600), in seconds")
+		}
+		p.rest = p.rest[len(a[0]):]
+		n, _ := strconv.Atoi(a[1])
+		ago = -time.Duration(n) * time.Second
+	case "calendar_shift":
+		a := shiftDays.FindStringSubmatch(p.rest)
+		if a == nil {
+			return errors.New(`its calendar_shift isn't of the form calendar_shift(..., "-7d", "UTC")`)
+		}
+		p.rest = p.rest[len(a[0]):]
+		n, _ := strconv.Atoi(a[1] + a[3])
+		switch a[2] + a[4] {
+		case "d":
+			ago = time.Duration(n) * 24 * time.Hour
+		case "w":
+			ago = time.Duration(n) * 7 * 24 * time.Hour
+		default:
+			return errors.New("its calendar_shift is of months, whose length isn't known: write it in days or weeks")
+		}
+	default:
+		if !strings.HasPrefix(p.rest, ")") {
+			return errNotPlain
+		}
+		p.rest = p.rest[1:]
+	}
+	switch {
+	case ago < 0:
+		return errors.New("its timeshift reads what comes after")
+	case ago%Finest != 0:
+		return fmt.Errorf("its timeshift of %d seconds isn't a whole number of 10 seconds", ago/time.Second)
+	}
+	at := make([]int, len(in))
+	for i, m := range in {
+		m.Ago += ago
+		if m.Ago > maxAgo {
+			return errors.New("it reads what was more than 31 days before")
+		}
+		if at[i], err = p.metric(m); err != nil {
+			return err
+		}
+	}
+	for i := range p.steps[first:] {
+		if s := &p.steps[first+i]; s.Op == "of" {
+			s.Of = at[s.Of]
+		}
+	}
+	return nil
+}
 
 // measured reads one metric: space_aggr:metric{scope} [by {keys}]
 // [.as_count()|.as_rate()] [.rollup(...)] [.fill(...)], the last three any way
@@ -198,16 +295,24 @@ func (p *mathParser) measured() error {
 		rest = rest[len(roll[0]):]
 	}
 	p.rest = rest
-	// One metric written twice is read once.
-	i := slices.IndexFunc(p.of, func(o Measured) bool { return o.query() == m.query() })
-	if i < 0 {
-		if i = len(p.of); i == maxMeasured {
-			return fmt.Errorf("its arithmetic is of more than %d metrics", maxMeasured)
-		}
-		p.of = append(p.of, m)
+	i, err := p.metric(m)
+	if err != nil {
+		return err
 	}
 	p.steps = append(p.steps, MathStep{Op: "of", Of: i})
 	return nil
+}
+
+// metric is where m is among the metrics read: one written twice is read once.
+func (p *mathParser) metric(m Measured) (int, error) {
+	i := slices.IndexFunc(p.of, func(o Measured) bool { return o.Ago == m.Ago && o.query() == m.query() })
+	if i < 0 {
+		if i = len(p.of); i == maxMeasured {
+			return 0, fmt.Errorf("its arithmetic is of more than %d metrics", maxMeasured)
+		}
+		p.of = append(p.of, m)
+	}
+	return i, nil
 }
 
 // query is the metric's query, as Datadog reads it.
@@ -315,7 +420,7 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 		}
 	}
 	q.SpaceAgg, q.Metric, q.Scope, q.Mod, q.By = of[0].SpaceAgg, of[0].Metric, of[0].Scope, of[0].Mod, most.By
-	if len(steps) == 1 && of[0].Roll == nil && of[0].Fill == nil && q.Change == nil {
+	if len(steps) == 1 && of[0].Roll == nil && of[0].Fill == nil && of[0].Ago == 0 && q.Change == nil {
 		return nil
 	}
 	if err := q.zeroed(of, steps); err != nil {
@@ -343,12 +448,12 @@ func (q MonitorQuery) Metrics() []MonitorQuery {
 	for i, m := range q.Of {
 		x := q
 		x.Math, x.Of, x.Change = nil, nil, nil
-		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill
+		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill, x.Ago = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill, m.Ago
 		out[i] = x
 	}
 	if q.Change != nil {
 		for _, x := range out[:len(q.Of):len(q.Of)] {
-			x.Ago = q.Change.Ago
+			x.Ago += q.Change.Ago
 			out = append(out, x)
 		}
 	}
