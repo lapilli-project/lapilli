@@ -525,7 +525,9 @@ page linked from here that language's if it is translated, else the English.
     @view-transition { navigation: auto; }
     header.site { view-transition-name: site-bar; }
     :root { interpolate-size: allow-keywords; --spring: cubic-bezier(.34, 1.56, .64, 1); --shadow-3: 0 24px 48px -18px #00000047, 0 6px 20px #0000001f; }
-    html { scroll-behavior: smooth; }
+    /* Once the page is read (the script below): on the way to the section an
+       address names, the font and the pictures still move what is under it. */
+    html[data-read] { scroll-behavior: smooth; }
     /* Colours change over a beat, not at once; a button pressed presses in. */
     :is(a, button, summary) { transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), text-decoration-color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), filter var(--dur-1) var(--ease), translate var(--dur-2) var(--ease); }
     :is(.btn, .copy, .pills a, .cta a:not(:last-child)):active { box-shadow: inset 0 1px 3px #0000002e; }
@@ -770,6 +772,11 @@ it.
 <script>
 (function () {
   var root = document.documentElement, words = root.dataset;
+  // Sections scroll smoothly into view from here on (the style above).
+  function read() { words.read = ''; }
+  window.addEventListener('load', function () {
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(read, read); else read();
+  });
   // The theme: the button turns dark on or off, and the choice is kept. A
   // picture with a dark source follows the choice, not the system alone.
   var dark = window.matchMedia('(prefers-color-scheme: dark)');
