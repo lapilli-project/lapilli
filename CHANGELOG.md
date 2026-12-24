@@ -103,6 +103,12 @@
   0.9`: `timeshift()`, `hour_before()`, `day_before()`, `week_before()`,
   `month_before()` and `calendar_shift()` of days or weeks, up to 31 days back
   ([docs/design/datadog.md](docs/design/datadog.md#time-shifts)).
+- Datadog monitors on percentiles are replayed: `percentile(last_5m):p95:…`,
+  worked out from how many of the window's values were past each threshold, and
+  `avg`, `sum`, `min` or `max` of a percentile's points over up to 10 minutes,
+  in arithmetic and `change()` too. A `percentile()` is replayed against a number
+  alone, and has no sweep, near misses or room
+  ([docs/design/datadog.md](docs/design/datadog.md#percentiles)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:
@@ -306,6 +312,9 @@
 
 ### Fixed
 
+- A Datadog monitor on a distribution (`avg:`, `max:` and such) was replayed as
+  if its groups were filled in for five minutes after their last point, as a
+  gauge's are, and stayed firing, or resolved, that much later than in Datadog.
 - An approved change whose rule couldn't be read just before it was written,
   as Grafana, a ruler or a cloud was restarting, throttling or failing, failed
   and had to be proposed again. Nothing had been sent: it waits, approved, for

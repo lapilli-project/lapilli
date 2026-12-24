@@ -234,6 +234,7 @@ func (p *mathParser) measured() error {
 		return errNotPlain
 	}
 	m.SpaceAgg = sp[1]
+	m.Own = m.percentile()
 	rest := p.rest[len(sp[0]):]
 	m.Metric = monitorMetric.FindString(rest)
 	if m.Metric == "" || len(m.Metric) > maxMetricName {
@@ -421,7 +422,13 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 			most = m
 		}
 	}
-	q.SpaceAgg, q.Metric, q.Scope, q.Mod, q.By = of[0].SpaceAgg, of[0].Metric, of[0].Scope, of[0].Mod, most.By
+	if err := q.percentiles(of, steps); err != nil {
+		return err
+	}
+	q.SpaceAgg, q.Metric, q.Scope, q.Mod, q.By, q.Own = of[0].SpaceAgg, of[0].Metric, of[0].Scope, of[0].Mod, most.By, of[0].Own
+	if q.Ranked() {
+		return nil // its .rollup() changes nothing: the window's values are what it is of
+	}
 	if len(steps) == 1 && of[0].Roll == nil && of[0].Fill == nil && of[0].Ago == 0 && q.Change == nil {
 		return nil
 	}
@@ -450,7 +457,7 @@ func (q MonitorQuery) Metrics() []MonitorQuery {
 	for i, m := range q.Of {
 		x := q
 		x.Math, x.Of, x.Change = nil, nil, nil
-		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill, x.Ago = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill, m.Ago
+		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill, x.Ago, x.Own = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill, m.Ago, m.Own
 		out[i] = x
 	}
 	if q.Change != nil {

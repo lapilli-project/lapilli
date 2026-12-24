@@ -321,19 +321,21 @@ tied by `alarm_id`), which is then its record. One that is replayed is judged
 by its replay.
 
 The runs ask Datadog, for each replayed monitor, its query over the hours
-replayed and two counts of how often its groups report: three requests
-a run, so about 72 a day at `--every 1h`, and each metric's type once a day; one
-with `.as_count()` or `.as_rate()` needs no counts, a third of that. One of
+replayed and the day before them, two requests, and two counts of how often its
+groups report: four requests a run, so about 96 a day at `--every 1h`, and each metric's type once a day; one
+with `.as_count()` or `.as_rate()` needs no counts, half of that. One of
 arithmetic, or with `.fill()` or `default_zero()`, asks for each metric in it one request where
 nothing is filled in, as with those, and two where it is, and at most as many again for the day read before the hours; so does one with
 `.rollup()`, and one or two requests more where an interval may not be over at
 an evaluation, as one of 5 minutes. `change()` and `pct_change()` read each
 metric twice, now and as it was, so twice as many, and so does arithmetic of a
-metric and its `week_before()` or another time shift.
+metric and its `week_before()` or another time shift. A `percentile()` asks for
+three things and one for each of its thresholds, each in two requests, so 192 to
+336 a day, and more with an evaluation delay that isn't whole minutes.
 Monitors of one query share them, and a composite asks for nothing its monitors
 don't, but where a metric reports seldom, whose points are read again for it. The list is read 100 monitors at a
-time; a read that runs out of time goes on from there at the next. So 50 monitors are about 3,700 requests a day and 200 about 14,900,
-or 620 an hour, which is more than the 600 an hour asked for while Datadog's
+time; a read that runs out of time goes on from there at the next. So 50 monitors are about 5,000 requests a day and 200 about 19,700,
+or 820 an hour, which is more than the 600 an hour asked for while Datadog's
 answers say no limit. `lapilli preflight` counts them for your monitors.
 
 A firing goes on until the monitor recovers, however many runs ago it began: a
@@ -347,7 +349,7 @@ as the organisation's limit allows.
 
 The pages, the board, the digest, `/metrics` and the API take these rules as
 any replayed rule, sweeps of the threshold, near misses and the room of a
-catch included. Nothing proposes a change to a monitor, and one asked for is
+catch included (but not for a `percentile()`, whose values aren't known). Nothing proposes a change to a monitor, and one asked for is
 refused: "Not yet for Datadog's monitors: a change to one is made in Datadog,
 and its backtest isn't run." A pull request's backtest and MCP don't read
 monitors yet, and monitors among `--rules` files are not read by serve. In the
