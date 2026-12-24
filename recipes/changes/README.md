@@ -222,7 +222,9 @@ number.)
 With `RENDER`, a `for` or a threshold of a rendered rule is written where it
 is set: for a Helm chart, into the values file its template reads, or the
 rule's own mapping there when the chart writes it with `toYaml`; for
-Kustomize, into the patch or resource file the build takes it from
+Kustomize, into the patch or resource file the build takes it from. A `for`
+written as text in a chart's template is written there only when
+`RENDER_TEMPLATES` names the template
 ([Rules rendered from a template](../../docs/changing-rules.md#rules-rendered-from-a-template),
 [the design](../../docs/design/rendered-changes.md)):
 
@@ -236,6 +238,8 @@ Kustomize, into the patch or resource file the build takes it from
 | `RENDER_1`, `RENDER_VALUES_1` or `RENDER_PATCHES_1`, … | one of each for every environment, instead |
 | `RENDER_VALUES_ADD` | `true` to add a key no values file sets (default `false`) |
 | `RENDER_SHARED` | `true` to write a value that changes other environments too (default `false`) |
+| `RENDER_TEMPLATES` | for Helm: templates a `for` written as text may be changed in, space-separated, each a `*.yml` or `*.yaml` under `RULES_PATHS` (default none) |
+| `RENDER_TEMPLATES_SHARED` | `true` to write a template line that sets other rules' `for` too; the pull request lists them (default `false`) |
 
 The image needs `lapilli`, and `helm` or `kubectl` (or `kustomize`), beside
 `sh`, `git`, `curl` and `jq`. A
@@ -262,8 +266,10 @@ can't make run a program or read outside it
 and keep the job's egress to the hosts it needs. A repository holding a
 symbolic link isn't rendered. What Lapilli sends is never in them: it names a rule, by hashes
 of it, and a value that must read as a duration or a number. The file
-written is one you named in `RENDER_VALUES` or `RENDER_PATCHES`, and the pull request is opened
-only when what renders with it differs in that one field of that one rule.
+written is one you named in `RENDER_VALUES`, `RENDER_PATCHES` or
+`RENDER_TEMPLATES`, and the pull request is opened only when what renders
+with it differs in that one field of that one rule, or, with
+`RENDER_TEMPLATES_SHARED`, in the `for` of the rules the pull request lists.
 
 ## Safety
 

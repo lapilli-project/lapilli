@@ -97,6 +97,16 @@
 #   RENDER_SHARED       true to write a value that changes the rule in more
 #                       environments than the proposal's (default false); the
 #                       pull request lists them
+#   RENDER_TEMPLATES    for Helm, template files a for written as text (for:
+#                       5m) may be changed in, space-separated, each a *.yml
+#                       or *.yaml under RULES_PATHS. None by default: no
+#                       template is written. Tried only when the for isn't
+#                       traced to a values key. Which line sets the rule's for
+#                       is found by rendering, not by reading the template
+#   RENDER_TEMPLATES_SHARED
+#                       true to write a line that sets the for of other rules
+#                       too, as a range does (default false); the pull request
+#                       lists them all
 #
 # A document no file in the clone is (rules rendered from a chart, read
 # back from a cluster) gets no edit without RENDER: Lapilli is told it
@@ -305,7 +315,21 @@ render_of() {
 values_of() {
   if [ -n "${RENDER:-}" ]; then eval "printf '%s' \"\${$files_var:-}\""; else eval "printf '%s' \"\${${files_var}_$1:-}\""; fi
 }
-for flag in "RENDER_VALUES_ADD=${RENDER_VALUES_ADD:-false}" "RENDER_SHARED=${RENDER_SHARED:-false}"; do
+if [ -n "${RENDER_TEMPLATES:-}" ]; then
+  if [ -n "$kustomize" ]; then
+    say "RENDER_TEMPLATES is for a Helm chart: don't give it with RENDER_PATCHES"
+    exit 1
+  fi
+  set -f
+  for v in $RENDER_TEMPLATES; do
+    case /$v/ in
+      //* | */../* | */./* | /-*) say "RENDER_TEMPLATES $v: want a template in the repository, such as charts/alerts/templates/rules.yaml"; exit 1 ;;
+    esac
+  done
+  set +f
+fi
+for flag in "RENDER_VALUES_ADD=${RENDER_VALUES_ADD:-false}" "RENDER_SHARED=${RENDER_SHARED:-false}" \
+  "RENDER_TEMPLATES_SHARED=${RENDER_TEMPLATES_SHARED:-false}"; do
   case ${flag#*=} in
     true | false) ;;
     *) say "$flag: want true or false"; exit 1 ;;
@@ -1015,7 +1039,9 @@ input() {
   done
   jq -n --slurpfile change "$tmp/change" --slurpfile envs "$tmp/envs" --arg repo "$work" \
     --argjson add "${RENDER_VALUES_ADD:-false}" --argjson shared "${RENDER_SHARED:-false}" \
-    '{change: $change[0], repo: $repo, envs: $envs, add: $add, shared: $shared}' >"$1"
+    --arg templates "${RENDER_TEMPLATES:-}" --argjson tshared "${RENDER_TEMPLATES_SHARED:-false}" \
+    '{change: $change[0], repo: $repo, envs: $envs, add: $add, shared: $shared,
+      templates: [$templates | splits("[ \t\n]+") | select(. != "")], templates_shared: $tshared}' >"$1"
 }
 
 # values_file PATH: whether PATH, which lapilli picked, is one of
@@ -1034,6 +1060,26 @@ values_file() {
     vf_i=$((vf_i + 1))
   done
   [ -n "$vf_named" ] || return 1
+  tracked_yaml "$1"
+}
+
+# template_file PATH: whether PATH, the template lapilli found the rule in,
+# is one of RENDER_TEMPLATES and, as values_file's, a file a change may be
+# written to.
+template_file() {
+  tf_named=
+  set -f
+  for v in ${RENDER_TEMPLATES:-}; do
+    [ "$v" != "$1" ] || tf_named=1
+  done
+  set +f
+  [ -n "$tf_named" ] || return 1
+  tracked_yaml "$1"
+}
+
+# tracked_yaml PATH: whether PATH is a tracked *.yml or *.yaml file under
+# RULES_PATHS that a change may be written to, not a link.
+tracked_yaml() {
   case $(printf '%s' "$1" | tr '[:upper:]' '[:lower:]') in *.yml | *.yaml) ;; *) return 1 ;; esac
   vf_line=$(git -C "$work" -c core.quotePath=false ls-files -s -- ":(literal)$1")
   [ -n "$vf_line" ] && [ "${vf_line#*	}" = "$1" ] || return 1
@@ -1053,9 +1099,10 @@ render_with() {
   return "$rw"
 }
 
-# not_writable FILE: says why FILE, which lapilli picked, isn't written to.
+# not_writable FILE [VARIABLE]: says why FILE, which lapilli picked, isn't
+# written to.
 not_writable() {
-  printf '%s is not a file a change is written to: one of %s, tracked, under RULES_PATHS, named *.yml or *.yaml, not executable, and not what a CI system runs' "$1" "$files_var" >"$tmp/why"
+  printf '%s is not a file a change is written to: one of %s, tracked, under RULES_PATHS, named *.yml or *.yaml, not executable, and not what a CI system runs' "$1" "${2:-$files_var}" >"$tmp/why"
   refused "$tmp/why"
 }
 
@@ -1067,7 +1114,16 @@ helm_change() {
   rendering rendered plan --input "$tmp/input" >"$tmp/plan" || rc=$?
   case $rc in
     0) ;;
-    3) refused "$tmp/plan"; return 1 ;;
+    3)
+      # A for no values key holds may be written in a template, where that
+      # is asked for.
+      if [ -n "${RENDER_TEMPLATES:-}" ] && [ "$(jq -r '.rendered.field' "$tmp/one")" = for ]; then
+        template_change
+        return
+      fi
+      refused "$tmp/plan"
+      return 1
+      ;;
     *) failed=1; return 1 ;;
   esac
   vfile=$(jq -r '.file' "$tmp/plan")
@@ -1107,6 +1163,40 @@ helm_checked() {
     3) refused "$tmp/check"; return 1 ;;
     *) failed=1; return 1 ;;
   esac
+}
+
+# template_change writes a for written as text in one of RENDER_TEMPLATES:
+# the template is rendered with a duration of its own on each line that
+# writes the rule's, the render says which line the rule reads, and that line
+# alone is written, then held to the render without it. It leaves what
+# helm_change leaves, the template as $vfile.
+template_change() {
+  rc=0
+  rendering rendered probe --input "$tmp/input" >"$tmp/probe" || rc=$?
+  case $rc in
+    0) ;;
+    3) refused "$tmp/probe"; return 1 ;;
+    *) failed=1; return 1 ;;
+  esac
+  vfile=$(jq -r '.file' "$tmp/probe")
+  if ! template_file "$vfile"; then
+    not_writable "$vfile" RENDER_TEMPLATES
+    return 1
+  fi
+  jq -j '.content' "$tmp/probe" >"$tmp/values"
+  render_with "$vfile" "$tmp/values" || { failed=1; return 1; }
+  rc=0
+  rendering rendered line --input "$tmp/input" >"$tmp/plan" || rc=$?
+  case $rc in
+    0) ;;
+    3) refused "$tmp/plan"; return 1 ;;
+    *) failed=1; return 1 ;;
+  esac
+  [ "$(jq -r '.file' "$tmp/plan")" = "$vfile" ] || { failed=1; return 1; }
+  jq -j '.content' "$tmp/plan" >"$tmp/values"
+  jq '.literal = true' "$tmp/input" >"$tmp/input.literal"
+  mv "$tmp/input.literal" "$tmp/input"
+  helm_checked
 }
 
 # kustomize_change is helm_change for Kustomize, which doesn't say where a
@@ -1185,17 +1275,36 @@ render_change() {
     '{file, key, template, line, added, shared: [$check[0].changed[] | select(.other) | .env] | unique}' "$tmp/plan")
   # The description says where it was written and what renders otherwise;
   # the commit's message too, but for the diff.
+  # The names of the other rules a template's line sets are the render's:
+  # each is a code span on a line of its own, and past what a description can
+  # take, as are their diffs, how many more are said.
   jq --slurpfile w "$tmp/plan" --slurpfile check "$tmp/check" '
     def code: "`" + gsub("`"; "") + "`";
-    .said = (.body + "\n\nWritten to " + ($w[0].file | code) + ", at " + ($w[0].key | code) +
-      (if $w[0].template then ", which " + ($w[0].template | code) + " reads at line " else ", line " end) +
+    def named: .[0:200] | gsub("[`[:cntrl:]]"; " ") | if . == "" then "(none)" else . end | "`" + . + "`";
+    # fit($most): the strings of a list from its first while they are $most
+    # characters together at most.
+    def fit($most): reduce .[] as $s ({kept: [], size: 0, full: false};
+      if .full or .size + ($s | length) > $most then .full = true
+      else .kept += [$s] | .size += ($s | length) end) | .kept;
+    ($check[0].rules // []) as $rules |
+    .said = (.body + "\n\nWritten to " + ($w[0].file | code) +
+      (if $w[0].literal then ", line " else ", at " + ($w[0].key | code) +
+        (if $w[0].template then ", which " + ($w[0].template | code) + " reads at line " else ", line " end) end) +
       ($w[0].line | tostring) + "." +
       (if $w[0].added then " No values file set the key before: it is added." else "" end) +
       ([$check[0].changed[] | select(.other) | .env] | unique | if length > 0 then
-        " It changes the rule in other environments too: " + join(", ") + "." else "" end)) |
-    .diffs = "\n\nAs rendered:\n" + ([$check[0].changed[] |
+        " It changes the rule in other environments too: " + join(", ") + "." else "" end) +
+      (if ($rules | length) == 0 then "" else
+        ([$rules[] | "- " + (.name | named) + " in " + (.group | named) + "\n"] | fit(20000)) as $names |
+        "\n\nThis line sets the for of " + ($rules | length | tostring) + " other rule" + (if ($rules | length) == 1 then "" else "s" end) + " too:\n\n" + ($names | join("")) +
+        (if ($names | length) < ($rules | length) then "- and " + (($rules | length) - ($names | length) | tostring) + " more\n" else "" end)
+      end)) |
+    [$check[0].changed[] |
       "\n" + (if .env != "" then "Environment " + .env + ":\n\n" else "" end) +
-      "~~~~~~~~~~diff\n" + (.diff | gsub("~~~~~~~~~~"; "~")) + "~~~~~~~~~~\n"] | join(""))' "$tmp/one" >"$tmp/said"
+      "~~~~~~~~~~diff\n" + (.diff | gsub("~~~~~~~~~~"; "~")) + "~~~~~~~~~~\n"] as $diffs |
+    (if $w[0].literal then $diffs | fit(20000) else $diffs end) as $shown |
+    .diffs = "\n\nAs rendered:\n" + ($shown | join("")) +
+      (if ($shown | length) < ($diffs | length) then "\nAnd " + (($diffs | length) - ($shown | length) | tostring) + " more, changed the same way.\n" else "" end)' "$tmp/one" >"$tmp/said"
   jq '.body = .said' "$tmp/said" >"$tmp/one"
   pushed=$((pushed + 1))
   commit_change "$vfile" "$tmp/values"

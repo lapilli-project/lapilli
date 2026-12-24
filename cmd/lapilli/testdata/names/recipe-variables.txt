@@ -144,6 +144,8 @@ recipes/changes/lib.sh RENDER_PATCHES
 recipes/changes/lib.sh RENDER_PATCHES_1
 recipes/changes/lib.sh RENDER_PREPARE
 recipes/changes/lib.sh RENDER_SHARED
+recipes/changes/lib.sh RENDER_TEMPLATES
+recipes/changes/lib.sh RENDER_TEMPLATES_SHARED
 recipes/changes/lib.sh RENDER_VALUES
 recipes/changes/lib.sh RENDER_VALUES_1
 recipes/changes/lib.sh RENDER_VALUES_ADD
