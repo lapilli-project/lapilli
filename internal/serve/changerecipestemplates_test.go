@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -189,6 +191,60 @@ func TestRenderedChangeTemplateManyRules(t *testing.T) {
 	if !strings.Contains(body, "sets the for of 149 other rules too") || listed == 149 || !strings.Contains(body, "\n- and "+itoa(int64(149-listed))+" more\n") ||
 		!strings.Contains(body, " more, changed the same way.") || len(body) > 60000 {
 		t.Errorf("%d listed, %d bytes:\n%.3000s", listed, len(body), body)
+	}
+}
+
+// A name the render gives another rule is a code span on one line, whatever
+// it holds.
+func TestRenderedChangeTemplateNames(t *testing.T) {
+	parallel(t)
+	files := rangeChart()
+	files[rangeTemplate] = strings.Replace(files[rangeTemplate], `title: {{ printf "%s errors" $name }}`,
+		"title: {{ if eq $name \"cart\" }}{{ \"ca`rt\\n- @all errors\" | quote }}{{ else }}{{ printf \"%s errors\" $name }}{{ end }}", 1)
+	c := newRendered(t, files, "values/team-a.yaml")
+	id := c.propose(searchFor("15m"))
+	out, err := c.runTemplates(templatesOn, "RENDER_TEMPLATES_SHARED=true")
+	if p := state(t, c.s, id); err != nil || p.State != ledger.StateOpened {
+		t.Fatalf("%v %s %q\n%s", err, p.State, p.Reason, out)
+	}
+	body, _ := c.host.opened[0]["body"].(string)
+	if !strings.Contains(body, "\n- `cart - @all errors` in `shop/cart`\n") {
+		t.Errorf("the names:\n%s", body)
+	}
+}
+
+// What the recipe holds lapilli to: the template it writes is one of
+// RENDER_TEMPLATES, and the same from its first step to its second.
+func TestRenderedChangeTemplatePicked(t *testing.T) {
+	parallel(t)
+	bin, err := lapilliBin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const other = "charts/alerts/templates/other.yaml"
+	for _, step := range []string{"probe", "line"} {
+		t.Run(step, func(t *testing.T) {
+			parallel(t)
+			files := rangeChart()
+			files[other] = "# nothing\n"
+			c := newRendered(t, files, "values/team-a.yaml")
+			// A lapilli whose step names another file.
+			dir := t.TempDir()
+			script := "#!/bin/sh\nif [ \"$2\" = " + step + " ]; then " + bin + "/lapilli \"$@\" | jq -c '.file = \"" + other + "\"'; else exec " + bin + "/lapilli \"$@\"; fi\n"
+			if err := os.WriteFile(filepath.Join(dir, "lapilli"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			c.env = append(c.env, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			id := c.propose(searchFor("15m"))
+			out, err := c.runTemplates(templatesOn, "RENDER_TEMPLATES_SHARED=true")
+			p := state(t, c.s, id)
+			if len(branches(t, c.env, c.bare)) != 0 || p.State == ledger.StateOpened {
+				t.Errorf("%v %s\n%s", err, p.State, out)
+			}
+			if step == "probe" && (p.State != ledger.StateFailed || !strings.Contains(p.Reason, "is not a file a change is written to")) {
+				t.Errorf("%s %q", p.State, p.Reason)
+			}
+		})
 	}
 }
 

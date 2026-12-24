@@ -239,6 +239,8 @@ func TestLiteralRefused(t *testing.T) {
 		{"made by a helper", `{{- define "w" }}for: 5m{{ end }}` + "\n" + head + "        {{ template \"w\" }}\n" + other, "isn't set by a literal on a line"},
 		{"a value", head + "        for: {{ .Values.wait }}\n", "isn't literal in the template"},
 		{"a line with an action", head + "        for: 5m{{ if false }}x{{ end }}\n", "isn't literal in the template"},
+		{"an action in its comment", head + "        for: 5m # {{ .Values.wait }}\n", "isn't literal in the template"},
+		{"quotes that don't match", head + "        for: {{ .Values.wait }}\n        annotations:\n          a: |\n            for: \"5m\n", "isn't literal in the template"},
 		{"another duration's line", head + "        for: {{ .Values.wait }}\n        annotations:\n          a: |\n            for: 6m\n", "isn't literal in the template"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
@@ -246,6 +248,17 @@ func TestLiteralRefused(t *testing.T) {
 			refused(t, err, x.want)
 		})
 	}
+	t.Run("another rule at its place", func(t *testing.T) {
+		c := newLiteral(t, litProm, "shop", "Errors", "15m")
+		p, err := MakeProbe(c.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// With the probe's render, Slow stands where Errors did.
+		c.after(strings.NewReplacer("alert: Errors", "alert: Slow", "alert: Slow", "alert: Errors").Replace(p.Content))
+		_, err = MakeLine(c.in)
+		refused(t, err, "isn't set by a literal on a line")
+	})
 	t.Run("a template not allowed", func(t *testing.T) {
 		c := newLiteral(t, litProm, "shop", "Errors", "15m")
 		c.in.Templates = []string{"charts/alerts/templates/other.yaml"}

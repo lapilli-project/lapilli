@@ -1280,7 +1280,7 @@ render_change() {
   # take, as are their diffs, how many more are said.
   jq --slurpfile w "$tmp/plan" --slurpfile check "$tmp/check" '
     def code: "`" + gsub("`"; "") + "`";
-    def named: .[0:200] | gsub("[`[:cntrl:]]"; " ") | if . == "" then "(none)" else . end | "`" + . + "`";
+    def named: .[0:200] | gsub("`"; "") | gsub("[[:cntrl:]]"; " ") | if . == "" then "(none)" else . end | "`" + . + "`";
     # fit($most): the strings of a list from its first while they are $most
     # characters together at most.
     def fit($most): reduce .[] as $s ({kept: [], size: 0, full: false};
