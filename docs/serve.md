@@ -1916,9 +1916,10 @@ before, and its page says so.
   refused when its search fails too; when Grafana couldn't be read it waits
   for the next round.
 - An incident's backtest searches the rules in effect over the incident's
-  hours: all share `N`, in the order of the rules. One past a cap, or whose
-  search fails, or all of them when Grafana can't be read, is listed as not
-  replayed, as without the flag. The page and the agent's answer say how many
+  hours: all share `N`, in the order of the rules. One past a cap, or all of
+  them when Grafana can't be read, is listed as not replayed, as without the
+  flag; one whose search failed, or didn't finish in the seconds an incident's
+  backtest searches for, is too, and says so. The page and the agent's answer say how many
   were searched and how many weren't for each cap. No room is worked
   out for them. A rule that shares its name with another, alike in group and
   labels too, is left as it is: their firings couldn't be told apart. A

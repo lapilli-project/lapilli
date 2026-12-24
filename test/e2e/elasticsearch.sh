@@ -3,16 +3,21 @@
 # through Grafana's query API and set beside what Grafana fired
 # (docs/design/grafanadatasources.md): a real Elasticsearch, a real
 # OpenSearch and a real Grafana with its Elasticsearch and OpenSearch plugins
-# pinned, keeping its state history in a real Prometheus. Documents go in
-# every second, into both, stamped on the second. Every rule's window
-# ends 30s before its evaluation, so that what Grafana searched had all been
-# indexed, and what a replay reads now is what it read then.
+# pinned, keeping its state history itself, where lapilli serve copies it from,
+# and in a real Prometheus. Documents go in every second, into both, stamped on
+# the second. Every rule's window ends 30s before its evaluation, so that what
+# Grafana searched had all been indexed, and what a replay reads now is what it
+# read then.
 #
 # After some minutes, `lapilli verdict --check-replay --grafana-searches` must
 # set every firing beside one Grafana had, and `lapilli preflight --queries`
-# must say it would search every rule and that each search answers.
+# must say it would search every rule and that each search answers. Then
+# `lapilli serve --grafana-searches` runs on the same rules: its run searches
+# nothing, and a proposed threshold, a sweep, an incident's backtest and a pull
+# request's do, the replay of a rule as it is firing as often as Grafana's
+# history says it did.
 #
-# Needs Docker, Go, curl and jq. Takes 18 to 25 minutes (MINUTES=6 for
+# Needs Docker, Go, curl and jq. Takes 20 to 32 minutes (MINUTES=6 for
 # fewer). Leaves everything up when KEEP is set.
 # ELASTICSEARCH_IMAGE, OPENSEARCH_IMAGE, GRAFANA_IMAGE and PROMETHEUS_IMAGE
 # run other images than the pinned ones.
@@ -33,11 +38,14 @@ for o in PROMETHEUS_IMAGE GRAFANA_IMAGE ELASTICSEARCH_IMAGE OPENSEARCH_IMAGE; do
   echo "$o=${!o} ($(docker image inspect --format '{{index .RepoDigests 0}}' "${!o}" 2>/dev/null || true))"
 done
 p=${PREFIX:-lapilli-e2e-es} # containers and network: another PREFIX runs beside
+port=${PORT:-18170}         # lapilli serve's, and the next, its backtest port
 minutes=${MINUTES:-10}
 
 work=$(mktemp -d)
 pusher=
+served=
 cleanup() {
+  [ -n "$served" ] && kill "$served" 2>/dev/null || true
   [ -n "$pusher" ] && kill "$pusher" 2>/dev/null || true
   if [ -n "${KEEP:-}" ]; then
     echo "kept: $work, containers $p-*"
@@ -168,7 +176,8 @@ began=$(date +%s)
 
 docker run -d --name "$p-grafana" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
   -e GF_PLUGINS_PREINSTALL_SYNC="$plugins" -e GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false \
-  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=prometheus \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=multiple \
+  -e GF_UNIFIED_ALERTING_STATE_HISTORY_PRIMARY=annotations -e GF_UNIFIED_ALERTING_STATE_HISTORY_SECONDARIES=prometheus \
   -e GF_UNIFIED_ALERTING_STATE_HISTORY_PROMETHEUS_TARGET_DATASOURCE_UID=prom \
   -v "$work/prov:/etc/grafana/provisioning:ro" "$grafana" >/dev/null
 gf=http://$(docker port "$p-grafana" 3000/tcp | head -1)
@@ -256,6 +265,111 @@ done
 why=$(jq -r '.items[] | select(.id == "rules.replayable") | .why // ""' <<<"$pre")
 if grep -qF 'lapilli serve searches 14 rules' <<<"$why"; then echo "ok: preflight says serve would search all 14 rules"; else echo "FAILED: preflight: $why"; fail=1; fi
 if [ "$(jq '.asked.refused // 0' <<<"$pre")" = 0 ]; then echo "ok: preflight sent only what is on its list"; else echo "FAILED: preflight refused a request of its own"; fail=1; fi
+
+# lapilli serve, its first run over the last hour, the least it takes: from
+# before the documents and Grafana began. A step of the rules' interval, so
+# that the replay is held to every evaluation Grafana made.
+check() { # what, got, want (an extended regexp)
+  if grep -qE -- "$3" <<<"$2"; then echo "ok: serve: $1"; else echo "FAILED: serve: $1: got $(tail -c 1500 <<<"$2"), want $3"; fail=1; fi
+}
+searches() { # those lapilli asked of the two data sources, as Grafana logs them
+  docker logs "$p-grafana" 2>&1 | grep -F 'Plugin Request Completed' | grep -E 'pluginId=(elasticsearch|grafana-opensearch-datasource)' | grep -cE 'uname=lapilli( |$)' || true
+}
+od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$work/pull-token"
+printf 'trust:\n  - name: pulls\n    token_file: %s\n' "$work/pull-token" >"$work/trust.yaml"
+sleep 5 # what was asked above is in Grafana's log
+before=$(searches)
+"$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --tz UTC \
+  --backfill 1h --settle 1m --step 10s --prometheus "$pu" "${searching[@]}" --changes \
+  --ledger "$work/ledger" --listen "127.0.0.1:$port" \
+  --backtest-listen "127.0.0.1:$((port + 1))" --backtest-trust "$work/trust.yaml" >"$work/serve.log" 2>&1 &
+served=$!
+su=http://127.0.0.1:$port
+bt=http://127.0.0.1:$((port + 1))
+as=(-H 'X-Forwarded-Email: ana@example.com' -H 'Sec-Fetch-Site: same-origin')
+until_true 60 curl -sf "${as[@]}" "$su/api/v1/proposals" || { cat "$work/serve.log"; exit 1; }
+until_true 300 sh -c "curl -sf -H 'X-Forwarded-Email: ana@example.com' '$su/api/v1/runs' | jq -e '[.[] | select(.Kind == \"backfill\" and .Error == \"\")] | length > 0'" ||
+  { cat "$work/serve.log"; exit 1; }
+# The history's copy follows the first run.
+until_true 120 sh -c "curl -sf -H 'X-Forwarded-Email: ana@example.com' '$su/api/v1/sources' | grep -q '\"grafana\"'" || true
+sleep 5
+check "its run searched nothing" "$(($(searches) - before))" '^0$'
+
+for name in EsCountLast OsCountLast; do
+  page=$(curl -s "${as[@]}" "$su/rules/$name?tab=change")
+  bound=$(grep -oE 'name="bound" value="[0-9]+"' <<<"$page" | head -1 | grep -oE '[0-9]+' || true)
+  id=$(curl -s -o "$work/refused.html" -w '%{redirect_url}' "${as[@]}" --data-urlencode "rule=$name" --data-urlencode kind=threshold \
+    --data-urlencode "bound=${bound:-0}" --data-urlencode value=1000000 "$su/proposals" | sed -nE 's|.*/proposals/([0-9]+)$|\1|p')
+  if [ -z "$id" ]; then
+    echo "FAILED: serve: $name: no proposal: $(sed -e 's/<[^>]*>//g' "$work/refused.html" | grep -v '^ *$' | head -c 1500)"
+    fail=1
+    continue
+  fi
+  got=$(curl -s "${as[@]}" "$su/api/v1/proposals/$id" | jq -c '[.. | objects | select(has("searched")) | {from, to, before: .before.firings, after: .after.firings, searched}][0]')
+  # Over the backtest's own period, which began before Grafana did: as many
+  # as lapilli verdict replays, and as many as Grafana's history has.
+  real=$("$work/lapilli" verdict --check-replay --json "${searching[@]}" --prometheus "$pu" --rule "$name" \
+    --from "$(jq -r .from <<<"$got")" --to "$(jq -r .to <<<"$got")" --step 10s 2>/dev/null | jq -c "[.rules[] | select(.rule == \"$name\") | {replayed, real}][0]")
+  if jq -e --argjson w "${real:-null}" '.before > 0 and .after == 0 and .searched.replayed_firings == .before and .before == $w.replayed
+    and .searched.history_firings == $w.real and $w.real > 0' <<<"$got" >/dev/null; then
+    echo "ok: serve: a threshold proposed for $name: $got"
+  else
+    echo "FAILED: serve: a threshold proposed for $name: $got, lapilli verdict $real"
+    fail=1
+  fi
+done
+
+check "a sweep searches, and says both counts" "$(curl -s "${as[@]}" -X POST "$su/rules/EsCountSum/sweep" | sed -e 's/<[^>]*>//g' | tr '\n' ' ')" \
+  "the replay of the rule as it is: ([1-9][0-9]*); Grafana(&#39;|')s history: [1-9][0-9]*\\."
+
+# An incident in the middle of the period: every rule is searched, or says that
+# the few seconds there are for all of them ran out; none that it can't be.
+mid=$(($(date +%s) - 60 - minutes * 30))
+curl -sf -o /dev/null "${as[@]}" -H 'Content-Type: application/json' -X POST "$su/api/v1/incidents" \
+  -d "{\"id\": \"INC-1\", \"title\": \"Errors\", \"start\": \"$(iso "$mid")\", \"end\": \"$(iso $((mid + 120)))\"}"
+got=$(curl -s "${as[@]}" -X POST "$su/incidents/INC-1/backtest" | sed -e 's/<[^>]*>//g' | tr '\n' ' ')
+n=$(sed -nE "s/.*Rules searched through Grafana(&#39;|')s query API: ([0-9]+)\\..*/\\2/p" <<<"$got")
+late=$({ grep -o 'not finished before the timeout' <<<"$got" || true; } | wc -l)
+if [ "${n:-0}" -gt 0 ] && [ $((n + late)) = 14 ]; then
+  echo "ok: serve: an incident's backtest searched $n rules, and the time ran out for $((late))"
+else
+  echo "FAILED: serve: an incident's backtest: ${n:-0} rules searched, $((late)) out of time, of 14: $(tail -c 3000 <<<"$got")"
+  fail=1
+fi
+
+# A pull request's: the thresholds above are backtested, and a query no rule
+# in effect asks is neither searched nor answered.
+backtest() { # the file proposed: the finished backtest
+  local got id key
+  got=$(jq -n --rawfile b "$work/prov/alerting/rules.json" --rawfile a "$1" --arg c "$(od -An -N20 -tx1 /dev/urandom | tr -d ' \n')" \
+    '{before: [{path: "rules.json", content: $b}], after: [{path: "rules.json", content: $a}], days: 1, tz: "UTC", commit: $c}' |
+    curl -s -H "Authorization: Bearer $(cat "$work/pull-token")" -H 'Content-Type: application/json' -d @- "$bt/v1/backtests")
+  id=$(jq -r '.id // ""' <<<"$got")
+  key=$(jq -r '.key // ""' <<<"$got")
+  if [ -z "$id" ]; then
+    echo "$got"
+    return
+  fi
+  for _ in $(seq 150); do
+    got=$(curl -s -H "Authorization: Bearer $key" "$bt/v1/backtests/$id")
+    case $(jq -r '.state // ""' <<<"$got") in waiting | running) sleep 2 ;; *) break ;; esac
+  done
+  echo "$got"
+}
+got=$(backtest "$work/proposed.json")
+for name in EsCountLast OsCountLast; do
+  check "a pull request's threshold for $name" \
+    "$(jq -c --arg n "$name" 'if .report then [.report.rules[] | select(.rule == $n) | .before.firings > 0, .after.firings] else . end' <<<"$got")" '^\[true,0\]$'
+done
+jq '(.groups[].rules[] | select(.uid == "EsCountLast") | .data[] | select(.refId == "A") | .model.query) = "service:cart"' \
+  "$work/prov/alerting/rules.json" >"$work/other.json"
+sleep 5
+before=$(searches)
+got=$(backtest "$work/other.json")
+check "a pull request's query no rule asks is left out" "$(jq -r '.markdown // tojson' <<<"$got")" "query isn(&#39;|')t one a rule in effect asks"
+sleep 5
+check "and isn't searched" "$(($(searches) - before))" '^0$'
+if [ "$fail" != 0 ]; then tail -40 "$work/serve.log"; fi
 
 missed_say Grafana "$missed_in"
 if [ "$fail" != 0 ]; then
