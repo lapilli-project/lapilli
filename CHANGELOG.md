@@ -67,6 +67,11 @@
   isn't over yet is read as it is so far, as a real account did: a
   `sum(last_5m):….rollup(sum, 300)` falls at each new interval
   ([docs/design/datadog.md](docs/design/datadog.md#rollups)).
+- Datadog monitors with `change()` or `pct_change()` are replayed, such as
+  `pct_change(sum(last_5m),1h_ago):sum:requests{*}.as_count() < -50`, up to 31
+  days back. A count that wasn't there before was 0, and a gauge is compared where it
+  was there both times, as on a real account
+  ([docs/design/datadog.md](docs/design/datadog.md#changes)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

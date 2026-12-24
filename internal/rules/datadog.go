@@ -134,8 +134,20 @@ type MonitorQuery struct {
 	// one grouped by the most.
 	Math []MathStep `json:"math,omitempty"`
 	Of   []Measured `json:"of,omitempty"`
-	// Roll is the .rollup() of one of Metrics.
-	Roll *Rollup `json:"roll,omitempty"`
+	// Change is, of change() or pct_change(), what the window is compared with;
+	// Math and Of are then set, of one metric alone too.
+	Change *Change `json:"change,omitempty"`
+	// Roll is the .rollup() of one of Metrics, and Ago how long before the
+	// window it is read: a change's metrics are read twice.
+	Roll *Rollup       `json:"roll,omitempty"`
+	Ago  time.Duration `json:"-"`
+}
+
+// Change is a comparison with the same window so long before.
+type Change struct {
+	Ago time.Duration `json:"ago"`
+	// Percent says it is a percentage of what it was, pct_change().
+	Percent bool `json:"percent,omitempty"`
 }
 
 // Measured is one metric of a query's arithmetic.
@@ -341,8 +353,8 @@ func (m *Monitor) baseStep(fine time.Duration) time.Duration {
 }
 
 // Points is the interval the metric is asked at (I): baseStep, cut so that
-// the window, the full window's buckets and the delay are whole numbers of
-// it.
+// the window, the full window's buckets, the delay and how far a change looks
+// back are whole numbers of it.
 func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 	step := gcd(m.baseStep(fine), m.Query.Window)
 	if m.RequireFullWindow {
@@ -350,6 +362,9 @@ func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 	}
 	if delay, _ := m.Delay(late); delay > 0 {
 		step = gcd(step, delay)
+	}
+	if c := m.Query.Change; c != nil {
+		step = gcd(step, c.Ago)
 	}
 	return max(step, Finest)
 }
@@ -836,6 +851,8 @@ func MonitorLabel(labels map[string]string, size *int, k, v string) bool {
 // The parts of a monitor's query.
 var (
 	monitorHead   = regexp.MustCompile(`^([a-z_0-9]+)\(([^()]*)\):`)
+	monitorChange = regexp.MustCompile(`^(change|pct_change)\(([a-z_0-9]+)\(([^()]*)\), ?([a-z_0-9]+)\):`)
+	monitorAgo    = regexp.MustCompile(`^(?:last_([0-9]{1,6})([mhdw])|([0-9]{1,6})([mhdw])_ago)$`)
 	monitorWindow = regexp.MustCompile(`^last_([0-9]{1,6})([mhdw])$`)
 	monitorSpace  = regexp.MustCompile(`^(avg|sum|min|max):`)
 	monitorMetric = regexp.MustCompile(`^[A-Za-z0-9_.]+`)
@@ -848,7 +865,7 @@ var (
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate() or .rollup() or none, or arithmetic of such metrics, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate() or .rollup() or none, or arithmetic of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -868,6 +885,14 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 		return q, why
 	}
 	head := monitorHead.FindStringSubmatch(rest)
+	if c := monitorChange.FindStringSubmatch(rest); c != nil {
+		ago, err := changeAgo(c[4])
+		if err != nil {
+			return q, err
+		}
+		q.Change = &Change{Ago: ago, Percent: c[1] == "pct_change"}
+		head = []string{c[0], c[2], c[3]}
+	}
 	if head == nil {
 		return q, errNotPlain
 	}
@@ -887,7 +912,7 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 	if n < 1 || n > most {
 		return q, fmt.Errorf("its window %s is past what Datadog documents (last_1%s to last_%d%s)", head[2], w[2], most, w[2])
 	}
-	q.Window = time.Duration(n) * map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[w[2]]
+	q.Window = time.Duration(n) * monitorUnits[w[2]]
 	rest = rest[len(head[0]):]
 	x := &mathParser{rest: rest, window: q.Window}
 	if err := x.sum(0); err != nil {
@@ -908,6 +933,26 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 	}
 	q.Threshold = v
 	return q, nil
+}
+
+var monitorUnits = map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}
+
+// maxAgo is how long before a change may compare with: Datadog's month.
+const maxAgo = 31 * 24 * time.Hour
+
+// changeAgo is how long before its window a change compares with, written
+// last_1h or 1h_ago.
+func changeAgo(s string) (time.Duration, error) {
+	a := monitorAgo.FindStringSubmatch(s)
+	if a == nil {
+		return 0, fmt.Errorf("it compares with %.40q, which isn't minutes, hours, days or weeks before (as last_5m or 1h_ago)", s)
+	}
+	n, _ := strconv.Atoi(a[1] + a[3])
+	ago := time.Duration(n) * monitorUnits[a[2]+a[4]]
+	if n < 1 || ago > maxAgo {
+		return 0, fmt.Errorf("it compares with %.40s, past the month Datadog documents", s)
+	}
+	return ago, nil
 }
 
 // unreplayed says why a query with one of the forms step 1 refuses isn't
@@ -935,8 +980,6 @@ func unreplayed(s string) error {
 		}
 	}
 	switch {
-	case strings.HasPrefix(out, "change(") || strings.HasPrefix(out, "pct_change("):
-		return errors.New("change and pct_change monitors aren't replayed")
 	case percentileAgg.MatchString(out):
 		return errors.New("a percentile isn't replayed: distribution metrics are a later step")
 	}

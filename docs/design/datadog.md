@@ -168,13 +168,13 @@ Since then `.as_count()` and `.as_rate()` are read ("Counts and rates",
 below), and arithmetic of such metrics and numbers, with `+`, `-`, `*`, `/`
 and parentheses ("Arithmetic", below): 16 metrics and 32 levels at most, their
 `by` keys among one another's, as the API has it. So is one `.rollup()` on each
-metric ("Rollups", below).
+metric ("Rollups", below), and `change()` or `pct_change()` of any of these
+("Changes", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
 | In the query | Why not in step 1 |
 |---|---|
-| `change(...)`, `pct_change(...)` | a second window shifted by a timeshift, and `pct_change` is per bucket on the classic path and per window on the `as_count` path ("as_count() in Monitor Evaluations"); later |
 | `moving_rollup(...)`, `rollup(...)` as a function, a second `.rollup()` | a window of its own over the intervals, or a rollup of a rollup; neither was tried; later |
 | `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, `fill`, `default_zero`, ...) | each changes the series or no data in its own way; `default_zero()` locks the no-data behaviour ("Configure Monitors"); later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
@@ -964,9 +964,9 @@ labels come to the firing's.
 ### Step 3: more of the query
 
 `.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
-and rates", below), arithmetic ("Arithmetic", below) and `.rollup()`
-("Rollups", below). Left: formulas (v2's `formulas`), `change` and
-`pct_change`, `fill` and `default_zero`, `top`, and percentiles on distributions. Each
+and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
+("Rollups", below), and `change` and `pct_change` ("Changes", below). Left:
+formulas (v2's `formulas`), `fill` and `default_zero`, `top`, and percentiles on distributions. Each
 comes with what `--check-replay` on a real account showed. Then
 composites of replayed monitors.
 
@@ -1316,6 +1316,69 @@ Where it may differ:
 Refused, each with why: an interval that isn't a whole number of 10 seconds,
 whose window came out otherwise; `.rollup(avg)` on a window that wasn't tried;
 and `daily`, `weekly` and other calendar forms.
+
+### Changes
+
+On 2026-12-24 the account had 345 monitors with `change()` or `pct_change()`, on
+gauges, counts and rates whose groups rise, begin, stop, pause, are 0 or
+negative, or were there an hour before alone. Most of an hour of history was
+sent first, so that there was something to compare with.
+
+What Datadog does:
+
+- **`last_5m` and `5m_ago` are the same**: the window is compared with itself so
+  long before, and both are the window an evaluation of the metric reads.
+- **`change` is what it is less what it was, and `pct_change` that over what it
+  was, times 100**, with its sign: from -200 to -190 is -5%.
+- **With `.as_count()` each window is aggregated by itself and the two are
+  compared; otherwise they are compared every 10 seconds, and the window's
+  aggregator is over that** ("Arithmetic", above, the same way). So the `max` of
+  a `change` is the largest rise, not the rise of the maximum, and the `avg` of a
+  `pct_change` the mean of each moment's.
+- **Arithmetic and `.rollup()` are inside it**: they are worked out for each time,
+  then compared.
+- **A count or a rate that wasn't there before is 0 then, and one that isn't
+  there now is 0 now**: a new group's `change` is all of it, one that stopped has
+  minus what it was, and one that was there before alone is evaluated too. With
+  neither it has no data. What it was counts as data: `timeout_h` didn't end the
+  firing of a group with nothing of its own for over an hour while it was there
+  before.
+- **A gauge needs both.** A new group has no value until it is as old as the
+  comparison, and one that stopped has none, though it was there before.
+- **But where no group at all was there before, a gauge's was 0**: a metric's
+  first groups change by all they are. That ends once any group has a point up to
+  a minute after the earlier window.
+- **A `pct_change` from 0 is a division by zero**, and neither starts a firing nor
+  ends one; from 0 to 0 it is no data.
+- **Where a comparison isn't a whole number of a `.rollup()`'s intervals, no
+  interval of now has one of then to be compared with**, as they begin at other
+  times. So a gauge never has a value, but for a metric whose every group is new:
+  `change(avg(last_5m),1m_ago):….rollup(avg, 300)` is taken by the API and never
+  alerts. A count or a rate is 0 where it has none: the `max` of its `change` is
+  what it is, the `min` minus what it was, the `avg` about 0, and a `pct_change`
+  is -100. A replay has it so.
+
+What the replay does with it: it reads each metric a second time, as it was, and
+evaluates the two as arithmetic. Of the monitors, 238 are replayed to the minute
+from what was sent (`TestMonitorChangeAsRecorded`), with the points moved to each
+one's second. Left out are those that did nothing, those of the whole without
+groups, an interval of 5 minutes that wasn't over, one whose value was its
+threshold, one evaluated two seconds after a point it didn't have yet, those that alerted
+where the history sent begins, and two of a count with `.rollup(sum, 300)` and
+`7m_ago`, which for a minute in five had nothing of before: why isn't known, and a
+replay doesn't. `TestMonitorArithmeticEvaluated` works
+every evaluation out again.
+`lapilli verdict`, through the API, had the firings of 2,031 of 2,219 groups
+within a minute of the account's. The others are for the most part values that
+step or jump within the minute, which an account reads at its own second, and
+alerts where the history sent begins.
+
+Not tried: a comparison of a day or more, taken as 24 hours and as 7 days
+whatever the clocks do; and `no_data_timeframe` and `new_group_delay`, which take
+what a group was as data too.
+
+Refused: `1mo_ago`, as how long a month is wasn't tried; more than 31 days; and a
+percentile.
 
 ## Sources
 
