@@ -148,6 +148,8 @@ type MonitorQuery struct {
 	Ago  time.Duration `json:"-"`
 	// Fill is the .fill() of one of Metrics.
 	Fill *Fill `json:"-"`
+	// Own says the metric is a distribution, as Measured's does.
+	Own bool `json:"-"`
 }
 
 // Change is a comparison with the same window so long before.
@@ -168,6 +170,11 @@ type Measured struct {
 	Fill     *Fill    `json:"fill,omitempty"`
 	// Ago is how long before it is read, by the timeshift() and such around it.
 	Ago time.Duration `json:"ago,omitempty"`
+	// Own says it is a distribution, whose groups have their own points alone:
+	// Datadog fills none in for one, with a .fill(linear) either. Of a
+	// percentile it is known from the query, and of any other metric once
+	// Datadog says its type (OfKinds).
+	Own bool `json:"-"`
 }
 
 // Fill is a metric's .fill(How, For): what a group has where others have a
@@ -229,6 +236,9 @@ func (q MonitorQuery) Unfilled() bool {
 }
 
 func (m Measured) unfilled() bool {
+	if m.Own && (m.Fill == nil || m.Fill.How != "zero") {
+		return true
+	}
 	if m.Fill == nil {
 		return m.Mod != ""
 	}
@@ -283,7 +293,7 @@ func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 
 // first is the query's metric, of one with no arithmetic.
 func (q MonitorQuery) first() Measured {
-	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll, Fill: q.Fill}
+	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll, Fill: q.Fill, Own: q.Own}
 }
 
 // finest is the metric at the finest interval, its group's sources brought
@@ -940,14 +950,13 @@ var (
 	monitorChange = regexp.MustCompile(`^(change|pct_change)\(([a-z_0-9]+)\(([^()]*)\), ?([a-z_0-9]+)\):`)
 	monitorAgo    = regexp.MustCompile(`^(?:last_([0-9]{1,6})([mhdw])|([0-9]{1,6})([mhdw])_ago)$`)
 	monitorWindow = regexp.MustCompile(`^last_([0-9]{1,6})([mhdw])$`)
-	monitorSpace  = regexp.MustCompile(`^(avg|sum|min|max):`)
+	monitorSpace  = regexp.MustCompile(`^(avg|sum|min|max|p[1-9][0-9]?(?:\.[0-9]{1,2})?):`)
 	monitorMetric = regexp.MustCompile(`^[A-Za-z0-9_.]+`)
 	monitorByKey  = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 	monitorBy     = regexp.MustCompile(`^ +by +\{([^{}]*)\}`)
 	monitorMod    = regexp.MustCompile(`^\.(as_count|as_rate)\(\)`)
 	monitorTail   = regexp.MustCompile(`^ *(<=|>=|==|!=|<|>) *([^ ]+) *$`)
 	monitorNumber = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]{1,3})?$`)
-	percentileAgg = regexp.MustCompile(`(^|[:(, ])(p[0-9]{2,3}|percentile)[:(]`)
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
@@ -983,10 +992,10 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 		return q, errNotPlain
 	}
 	switch head[1] {
-	case "avg", "sum", "min", "max":
+	case "avg", "sum", "min", "max", ranked:
 		q.TimeAgg = head[1]
 	default:
-		return q, fmt.Errorf("its time aggregation %s isn't one that is replayed (avg, sum, min, max)", head[1])
+		return q, fmt.Errorf("its time aggregation %s isn't one that is replayed (avg, sum, min, max, percentile)", head[1])
 	}
 	w := monitorWindow.FindStringSubmatch(head[2])
 	if w == nil {
@@ -1021,6 +1030,9 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 		return q, fmt.Errorf("its threshold %.40q isn't a number", tail[2])
 	}
 	q.Threshold = v
+	if q.Ranked() && (q.Op == "==" || q.Op == "!=") {
+		return q, fmt.Errorf("percentile() with %s isn't replayed: whether a percentile is over a threshold is known, and not what it is", q.Op)
+	}
 	return q, nil
 }
 
@@ -1071,8 +1083,6 @@ func unreplayed(s string) error {
 	switch {
 	case strings.HasPrefix(out, "formula("):
 		return errors.New("a formula query (variables) isn't replayed")
-	case percentileAgg.MatchString(out):
-		return errors.New("a percentile isn't replayed: distribution metrics are a later step")
 	}
 	calls := functionCall.FindAllStringSubmatch(out, 8)
 	for i, m := range calls {

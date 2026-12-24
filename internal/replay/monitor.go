@@ -116,6 +116,15 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 		}
 		return out
 	}
+	if r.Monitor.Query.Ranked() {
+		rank := newRankRun(r)
+		_, pieces := monitorPieces(rank.rule, from, to)
+		var out []askedRange
+		for _, p := range pieces {
+			out = append(out, rank.asks(p)...)
+		}
+		return out
+	}
 	every, pieces := monitorPieces(r, from, to)
 	if q := r.Monitor.Query; len(q.Math) > 0 {
 		var out []askedRange
@@ -176,6 +185,9 @@ type monitorGroup struct {
 	points []prom.Sample
 	next   int
 	win    window
+	// newests are, of a percentile()'s points, each of a whole window, when
+	// the newest value in it was: one for each of points.
+	newests []time.Time
 	// slow are when it is read at rules.Finest (slowTimes); own are then
 	// the times of its own points, the others' being filled in: those from
 	// known on, the newest an evaluation has known, whose value is value.
@@ -466,6 +478,12 @@ type monitorRun struct {
 	m            *rules.Monitor
 	every, delay time.Duration
 	values       bool
+	// own says the metric is a distribution, of whose groups Datadog fills
+	// none in. What is asked is as of any other: its type isn't known when the
+	// requests are planned, and it answers alike.
+	own bool
+	// rank is what the points are worked out by, of a percentile().
+	rank *rankRun
 	// zero says an evaluation with no point is one of 0.
 	zero          bool
 	none          float64 // what the query comes to of zeros
@@ -520,7 +538,7 @@ func (mr *monitorRun) known(g *monitorGroup, e, start, end time.Time) (held []ti
 		i++
 	}
 	g.own = g.own[i:]
-	if g.known.IsZero() || !g.known.Before(end) {
+	if mr.own || g.known.IsZero() || !g.known.Before(end) {
 		return nil
 	}
 	from := g.known.Add(1)
@@ -622,7 +640,11 @@ func (mr *monitorRun) windowOf(g *monitorGroup, e, start, end time.Time) heldWin
 	g.fine = slow
 	for g.next < len(g.points) && g.points[g.next].T.Before(end) && !(slow && g.points[g.next].T.After(g.known)) {
 		p := g.points[g.next]
-		g.newest(p.T)
+		if g.newests != nil {
+			g.newest(g.newests[g.next])
+		} else {
+			g.newest(p.T)
+		}
 		g.value, g.fed = p.V, true
 		if m.Query.TimeAgg == "sum" && !g.slow.has(p.T) {
 			g.value *= float64(rules.Finest) / float64(mr.every) // one of those it adds up
@@ -645,9 +667,12 @@ func (mr *monitorRun) windowOf(g *monitorGroup, e, start, end time.Time) heldWin
 	}
 	switch {
 	case g.next == len(g.points):
-		g.points, g.next = nil, 0
+		g.points, g.newests, g.next = nil, nil, 0
 	case g.next > len(g.points)/2 && g.next > 64:
 		g.points = append(g.points[:0:0], g.points[g.next:]...)
+		if g.newests != nil {
+			g.newests = append(g.newests[:0:0], g.newests[g.next:]...)
+		}
 		g.next = 0
 	}
 	if g.slow.has(g.last) {
@@ -807,7 +832,7 @@ func (mr *monitorRun) within() error {
 		n += len(at)
 	}
 	for _, g := range mr.groups {
-		n += g.weight() + len(g.points) - g.next + g.win.len() + len(g.own)
+		n += g.weight() + len(g.points) - g.next + len(g.newests) + g.win.len() + len(g.own)
 	}
 	for _, g := range mr.parked {
 		n += g.weight()
@@ -873,6 +898,9 @@ func (mr *monitorRun) add(series []prom.Series) error {
 			g.read = p.T
 		}
 		g.points = append(g.points, s.Samples...)
+		if mr.rank != nil {
+			g.newests = append(g.newests, mr.rank.newests[k]...)
+		}
 	}
 	return nil
 }
@@ -967,7 +995,10 @@ func tally(every time.Duration) time.Duration {
 // in and the one it ended in have fewer of themselves, and are as those beside
 // them are, but for such a sum; but not one the reading ends in, at end, which is
 // judged by as much of it as had passed.
-func slowTimes(m *rules.Monitor, own, all []prom.Series, every time.Duration, end time.Time) map[string][]time.Time {
+//
+// Unfilled, an average is of a group's own points alone, however many of the
+// finest intervals have one: it is slow with any missing.
+func slowTimes(m *rules.Monitor, own, all []prom.Series, every time.Duration, end time.Time, unfilled bool) map[string][]time.Time {
 	each := tally(every)
 	most := float64(each / rules.Finest)
 	// passed is how much of the interval from t had, by the reading's end.
@@ -1030,6 +1061,9 @@ func slowTimes(m *rules.Monitor, own, all []prom.Series, every time.Duration, en
 				few = 0.75 * float64(rules.Finest) / float64(every)
 			case dense[p.T]:
 				few = 0.9 * float64(rules.Finest) / float64(knows)
+			}
+			if unfilled && m.Query.TimeAgg == "avg" && every <= time.Minute {
+				few = 0.99
 			}
 			if share <= few {
 				is[i] = true
@@ -1097,7 +1131,7 @@ func (mr *monitorRun) judge(ctx context.Context, h History, pieces [][2]time.Tim
 	lo, hi := pieces[0][0], pieces[len(pieces)-1][1]
 	mr.slow = map[string]stretches{}
 	each := tally(mr.every)
-	for k, at := range slowTimes(mr.m, got[0], all, mr.every, hi) {
+	for k, at := range slowTimes(mr.m, got[0], all, mr.every, hi, mr.own) {
 		var ss stretches
 		for _, t := range at {
 			a, b := t.Add(-around).Truncate(mr.every), t.Add(each+around+mr.every-1).Truncate(mr.every)
@@ -1320,10 +1354,28 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 			return nil, err
 		}
 	}
+	if err := m.Query.ByKinds(kinds); err != nil {
+		return nil, &notReplayed{err.Error()}
+	}
+	var rank *rankRun
+	if m.Query.Ranked() {
+		if values {
+			return nil, &notReplayed{"what a percentile() came to isn't known, only whether it was over a threshold"}
+		}
+		rank = newRankRun(r)
+		r = rank.rule
+	}
+	m = r.Monitor
 	every, pieces := monitorPieces(r, from, to)
+	if len(m.Query.Math) > 0 {
+		own := *m
+		own.Query = m.Query.OfKinds(kinds)
+		m = &own
+	}
 	delay, _ := m.Delay(r.Late)
 	first, last := monitorEvals(m, from, to)
-	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
+	mr := &monitorRun{m: m, every: every, delay: delay, values: values, rank: rank,
+		own:    len(m.Query.Math) == 0 && kinds[0] == rules.Distribution,
 		zero:   m.OnMissing == "default" && (m.Query.Mod != "" || kinds[0] == "count"),
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}
 	if trails {
@@ -1359,7 +1411,12 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 		var parts [][2]time.Time
 		var slow []bool
 		if mr.math == nil {
-			if series, err = target.QueryRange(ctx, expr, p[0], p[1], every); err != nil {
+			if rank != nil {
+				series, err = rank.read(ctx, target, p)
+			} else {
+				series, err = target.QueryRange(ctx, expr, p[0], p[1], every)
+			}
+			if err != nil {
 				return nil, err
 			}
 			parts, slow = mr.slowParts(series, p)

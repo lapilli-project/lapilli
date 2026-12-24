@@ -64,6 +64,8 @@ const SweepCrossNote = "The grid is a cross, not every pair: the rule's own \"fo
 func SweepBound(r rules.Rule) (b rules.Bound, why string, ok bool) {
 	bs := r.Bounds()
 	switch {
+	case r.Unsupported == "" && r.Monitor != nil && r.Monitor.Query.Ranked():
+		return b, "what a percentile() came to isn't known, only whether it was over a threshold", false
 	case len(bs) == 0:
 		return b, "its condition compares no number with a value", false
 	case len(bs) > 1:

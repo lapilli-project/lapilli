@@ -101,6 +101,9 @@ func (r Rule) Bounds() []Bound {
 		if m.Composite != nil {
 			return nil // it has no number of its own
 		}
+		if m.Query.Ranked() {
+			return nil // how near its values came isn't known
+		}
 		// The threshold a firing starts at: critical alone, when there is a
 		// warning, changes no firing.
 		v, _ := m.Start()

@@ -137,7 +137,7 @@ bound the run with `--timeout` (10 minutes unless you say otherwise).
 
 What is replayed is the plain form
 `time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with
-`avg`, `sum`, `min` or `max`, and `.as_count()` or `.as_rate()` and
+`avg`, `sum`, `min` or `max`, or a percentile such as `p95`, and `.as_count()` or `.as_rate()` and
 `.rollup(avg, 60)` and `.fill(last, 60)` after the metric, or arithmetic of
 such metrics and numbers with `+`, `-`, `*`, `/`, `default_zero()` and parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
 sum:hits{*}.as_count() * 100 > 5`, and `change()` or `pct_change()` of either,
@@ -145,7 +145,9 @@ such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. Any of it may
 be as it was before, with `timeshift()`, `hour_before()`, `day_before()`,
 `week_before()`, `month_before()` or a `calendar_shift()` of days or weeks, such as
 `sum(last_10m):sum:hits{*}.as_count() / week_before(sum:hits{*}.as_count()) <
-0.9`. Formulas (`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, SLO
+0.9`. A percentile of the window's values,
+`percentile(last_5m):p95:latency{*} > 0.5`, is replayed against a number alone
+([what of percentiles is](design/datadog.md#percentiles)). Formulas (`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, `moving_rollup()`, SLO
 monitors and drafts are listed with why, not replayed. A composite, such as
 `123 && !456`, is replayed when the monitors it names are read with it and
 replayed ([which aren't](design/datadog.md#composites)). With `notify_by`, a
@@ -158,7 +160,8 @@ monitor's ID. `--sweep` and near misses try the threshold a firing starts at
 and still catch, `--compare` backtests an edit, and there are no longer `for`s:
 a monitor has none. So a sweep is the threshold alone, and `--sweep-grid` adds nothing to
 it: every number is already tried. `lapilli serve` sweeps them likewise, and
-proposes no change to one.
+proposes no change to one. A `percentile()` has neither these nor `--room`: a
+replay knows whether it was past its thresholds, not what it was.
 
 This was set beside one trial account's monitors, on metrics made for it, and
 [agreed but for what is known to differ](design/datadog.md#checked-on-an-account):

@@ -171,7 +171,9 @@ and parentheses ("Arithmetic", below): 16 metrics and 32 levels at most, their
 metric ("Rollups", below), and `change()` or `pct_change()` of any of these
 ("Changes", below), and `.fill()` on a metric and `default_zero()` around one or
 around arithmetic ("Fills and zeros", below), and `timeshift()`, `week_before()`
-and such around any of these ("Time shifts", below).
+and such around any of these ("Time shifts", below). A percentile, such as
+`p95:`, is a `space_aggr` too, and `percentile` a `time_aggr` of one
+("Percentiles", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
@@ -180,7 +182,6 @@ Refused in step 1, each with its reason as the rule's `Unsupported`:
 | `moving_rollup(...)`, `rollup(...)` as a function, a second `.rollup()` | a window of its own over the intervals, or a rollup of a rollup; neither was tried; later |
 | `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `ewma_*`, ...) | each changes the series or no data in its own way; later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
-| a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
 | `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
 | `variables` (formula queries: `formula("a / b")...`, documented for a metric monitor with a relative threshold alone, and refused by the account's API), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
 
@@ -486,7 +487,8 @@ A monitor costs, for its query, one request a day for a window under 24
 hours at 60 seconds, and one per ten days for a window of 24 hours or
 more. A run adds one day before its period (two weeks for `last_1w`),
 once, two requests of how often its groups report, and one metric metadata
-request per distinct metric. A metric with groups that report seldom
+request per distinct metric. A `percentile()` costs three requests and one for
+each of its thresholds in place of its query ("Percentiles", below). A metric with groups that report seldom
 ("Metrics that report seldom") costs about three times as many. Requests that
 are the same query over the same day are asked once and shared
 (internal/replay/shared.go's `request` key: the query, range and step).
@@ -503,15 +505,15 @@ instead of one.
 
 `lapilli serve`'s hourly runs ask, of each replayed monitor, its query over
 the hours replayed and two counts of points (none of these with `.as_count()` or
-`.as_rate()`): 72 requests a day, and each
+`.as_rate()`), the query in two requests, as the day before is read too: 96 a day, and each
 metric's type once a day. The list is a page of 100 monitors every
 `--alarms-every` (144 a day at 10 minutes). Monitors of one query share.
 
 | Monitors (under 24h windows) | Requests a day | An hour |
 |---|---|---|
-| 50 | about 3,700 | 155 |
-| 200 | about 14,900 | 620 |
-| 1,000 | about 74,400 | 3,100 |
+| 50 | about 5,000 | 208 |
+| 200 | about 19,700 | 820 |
+| 1,000 | about 98,400 | 4,100 |
 
 That is slow for a first run over many monitors and many days. Step 1
 keeps it inside the limit and says how long it will take:
@@ -970,8 +972,9 @@ labels come to the firing's.
 and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
 ("Rollups", below), `change` and `pct_change` ("Changes", below), and `fill` and
 `default_zero` ("Fills and zeros", below), composites of replayed monitors
-("Composites", below), and time shifts ("Time shifts", below). Left: `top`, and
-percentiles on distributions. Formulas (`variables`) aren't: a metric monitor's
+("Composites", below), time shifts ("Time shifts", below), and percentiles
+("Percentiles", below). Left: `top`, and `count:` and `count(v: v<=10):` of a
+distribution. Formulas (`variables`) aren't: a metric monitor's
 are documented with a relative threshold alone, the trial account's API refused
 the documentation's own example, and a ratio made in Datadog's editor is stored
 as the plain form in its examples. Each comes with what `--check-replay` on a real account
@@ -1384,8 +1387,8 @@ Not tried: a comparison of a day or more, taken as 24 hours and as 7 days
 whatever the clocks do; and `no_data_timeframe` and `new_group_delay`, which take
 what a group was as data too.
 
-Refused: `1mo_ago`, as how long a month is wasn't tried; more than 31 days; and a
-percentile.
+Refused: `1mo_ago`, as how long a month is wasn't tried; more than 31 days; and
+`change(percentile(...))` ("Percentiles", below).
 
 ### Fills and zeros
 
@@ -1513,6 +1516,71 @@ seconds, the finest a replay reads; more than 31 days in all, a `change()`'s
 among them; a `calendar_shift()` of months; and a `default_zero()` of a
 `.rollup()` shifted by other than a whole number of its intervals, which wasn't
 tried.
+
+### Percentiles
+
+On 2026-12-25 the account had 274 monitors on a distribution whose percentiles
+were enabled, of three nodes with ten low values in most ten seconds and a hundred
+high ones in one of six, and others that begin, stop, pause or report every two
+minutes. The values rose all along, so a percentile of the window's values, one of
+its ten seconds' and one of its minutes' came to far apart numbers.
+
+What Datadog does:
+
+- **`percentile(last_5m):p95:…` is of all the values in the window**, not of the
+  percentiles of its parts, whatever `.rollup()` it has.
+- **`avg(last_5m):p95:…` is the average of the ten seconds' percentiles**, and
+  `sum`, `min` and `max` are of them likewise: with these values an average of 115
+  where `percentile()` had 594. With `.rollup(avg, 60)` they are of the minutes'.
+- **Nothing is filled in for a distribution**, whatever it is asked for, and with
+  `.fill(linear)` either: `avg:` and `max:` of one too. A replay filled them in as a
+  gauge's for five minutes, and had a group that stopped go on that long.
+- `percentile()` is evaluated whether the window is full or not, with
+  `require_full_window` too.
+- **A percentile is its bin's number.** Values are counted in bins 1/64 apart, so
+  669 is answered as 672.99, but never past the most and the least there are. Of n
+  values it is that of rank `floor(p/100 * (n-1))`, from 0.
+- A percentile, and `count(v: v<=T)`, are there from when percentiles were enabled
+  for the metric on, and its `count:`, `avg:` and `max:` from before.
+
+A percentile of a window that moves on by a minute can't be had of what its minutes
+came to, a `.rollup(avg, 300)` begins on the clock (a `timeshift()` around it moves
+its times and not its intervals), and a request for each evaluation would be 1,440 a
+day. But counts add up: with n values of which `count(v: v<=T)` are at most T, the
+percentile's rank says which side of T it is. So a replay asks, at whole minutes,
+how many values there were, the most and the least of them, and how many weren't
+past each of the monitor's thresholds: four to seven requests for each day of data,
+the day before the period among them. With an evaluation delay that isn't whole
+minutes they are of its common divisor with one, so of 10 seconds up to six times as
+many. Of 3,136
+comparisons with what the API answered for the same windows, at thresholds over, at
+and under 0, all agreed.
+
+What a `percentile()` came to isn't known that way, only what it was past. So one is
+replayed against a number alone, and has no sweep, near misses or room.
+
+Of the monitors, 149 are replayed to the minute from the values sent
+(`TestMonitorPercentileAsRecorded`). Left out are those that did nothing, those of
+the whole without groups, and those refused. `TestMonitorPercentileEvaluated` works
+every evaluation out again from the values. `lapilli verdict`, through the API, had
+the firings of 480 of 493 groups within a minute of the account's; the others are
+at the first or last minute of what was sent.
+
+Refused, each with why:
+
+- `percentile()` with arithmetic, `change()` or a time shift, with `==` or `!=`, or
+  over a day or more;
+- `avg`, `sum`, `min` or `max` of a percentile over more than 10 minutes: an hour's
+  average wasn't of ten seconds' percentiles, nor of 20, 30 or 60 seconds', and what
+  else it is of isn't known;
+- a percentile with a `.rollup()` of more than a minute, whose last interval isn't
+  over at an evaluation;
+- a percentile with `.fill()`, `.as_count()` or `.as_rate()`, which weren't tried;
+- `default_zero()` around a distribution without `.as_count()`: the account had
+  groups at 0 before their first point and long after their last.
+
+Not tried: a `.fill(zero)` on a distribution, and `avg:` of one over a long window,
+which is read as of its ten seconds' averages.
 
 ### Composites
 

@@ -47,6 +47,9 @@ type mathRun struct {
 // has its points that much later, at the times they are compared with.
 type measuredRun struct {
 	rules.MonitorQuery
+	// planned is the query as its requests were planned, before its metric's
+	// type said it is a distribution (Own): they are asked so, to be shared.
+	planned rules.MonitorQuery
 	// whole says it is grouped by the query's every key: a group is there
 	// while one of these has a value. What it was before one of the others says
 	// so of counts and rates alone, which are 0 where they have none; before
@@ -115,7 +118,7 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 	x := &mathRun{mr: mr, zero: true, kinds: kinds}
 	x.rolls = slices.ContainsFunc(mr.m.Query.Of, func(m rules.Measured) bool { return m.Roll != nil })
 	for i, q := range mr.m.Query.Metrics() {
-		x.of = append(x.of, &measuredRun{MonitorQuery: q, whole: len(q.By) == len(mr.m.Query.By), groups: map[string]*measuredGroup{}})
+		x.of = append(x.of, &measuredRun{MonitorQuery: q, planned: q.Planned(), whole: len(q.By) == len(mr.m.Query.By), groups: map[string]*measuredGroup{}})
 		x.zero = x.zero && (q.Mod != "" || kinds[i] == "count")
 	}
 	// With a timeshift() around it all, now is as long before.
@@ -229,7 +232,7 @@ func mathAsks(q rules.MonitorQuery, r [2]time.Time, every time.Duration) (values
 func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 	mr := x.mr
 	for _, q := range x.of {
-		r := mathRange(q.MonitorQuery, p, mr.delay)
+		r := mathRange(q.planned, p, mr.delay)
 		if r[0].Before(q.to) {
 			r[0] = q.to
 		}
@@ -237,7 +240,10 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 			continue
 		}
 		q.to = r[1]
-		values, own, within, level := mathAsks(q.MonitorQuery, r, mr.every)
+		values, own, within, level := mathAsks(q.planned, r, mr.every)
+		if own != nil && q.Unfilled() {
+			values, own, level = *own, nil, nil // its own points are all it has
+		}
 		ask := func(a askedRange) ([]prom.Series, error) {
 			got, err := h.QueryRange(ctx, a.expr, a.start, a.end, a.step)
 			return later(got, q.Ago), err
