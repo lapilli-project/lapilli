@@ -258,8 +258,9 @@ environments: `RENDER_1` with `RENDER_VALUES_1`, `RENDER_2` with
 `RENDER_VALUES_2` and on. A value that would change the rule in another
 environment than the proposal's is refused unless `RENDER_SHARED=true`, and
 the pull request then lists them. The recipe needs `lapilli` and `helm` in
-its image. An undo of such a change, a rule turned off, deleted or added,
-and what an alert says are still for a person.
+its image. An undo of such a change is written the same way: the value as it
+was, at its key. A rule turned off, deleted or added, and what an alert says,
+are still for a person.
 
 #### A for written in the template
 
@@ -336,7 +337,10 @@ alarm's, by its ID, whatever its history is named), or the cloud says it
 fires: CloudWatch's `ALARM`, an Azure alert of it whose monitor condition
 is `Fired`, an open Google alert of the policy, OCI's `FIRING`. Every applied change can be
 undone from its page by an approver, the same way it was made; in a ruler
-or a cloud, undo puts back the rule as it was kept, the rest as it is now.
+or a cloud, undo puts back the rule as it was kept, the rest as it is now. In
+a file, the undo of a `for` or a threshold puts back that one value, though
+other lines changed since; any other is refused once the file changed, and is
+reverted in the repository.
 
 ## Limits and pausing
 

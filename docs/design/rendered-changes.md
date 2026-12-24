@@ -150,8 +150,9 @@ sets a `for` or a threshold carries `rendered`:
 (`field` is `for` or `threshold`; a threshold has `bound` too, which of the
 condition's numbers it is.) The recipe finds the rule in its render by
 `before_hash`, which covers the rule's group, name, labels, expression and
-durations. Every other kind of change, an undo and a Loki or Grafana rule
-carry none. The recipe says where it wrote with
+durations. The undo of such a change carries it too, with the value as it
+was and the two hashes the other way round. Every other kind of change, and
+a Loki rule, carry none. The recipe says where it wrote with
 `{"state": "opened", "link": …, "written": {"file": …, "key": …,
 "template": …, "line": …, "added": false, "shared": […]}}`, kept in the
 proposal's evidence.

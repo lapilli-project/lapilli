@@ -1,6 +1,7 @@
 # Taking a change back when it misses an incident
 
-Status: proposed, not built. The questions at the end are the maintainer's.
+Status: accepted 2026-12-24, with the questions at the end answered as
+recommended. Step 1 is built; the check and the box are not.
 
 ## Why
 
@@ -58,15 +59,18 @@ change. It waits, and says so.
 - **Incidents written down.** With none, nothing is ever taken back. The box
   says so when no incident began in the last twelve weeks, so that nobody
   relies on it.
-- **An undo of a rendered rule.** Today the recipe is given a rendered rule's
-  `for` or threshold but not its undo, so a change written into a chart is
-  undone by hand ([rendered-changes.md](rendered-changes.md)). An undo there
-  is the same change with its two values and hashes the other way round, and
-  is found the same way.
+- **An undo of a rendered rule.** The recipe was given a rendered rule's `for`
+  or threshold but not its undo, so a change written into a chart was undone
+  by hand ([rendered-changes.md](rendered-changes.md)). An undo there is the
+  same change with its two values and hashes the other way round, and is
+  found the same way (step 1).
 
 ## Building it
 
-1. The undo of a rendered rule, through the recipe. Useful by itself.
+1. The undo of a rendered rule, through the recipe. Useful by itself. As
+   built, the value to put back is read from the file as it was, and is put
+   back in the file as it is now: what a chart renders changes with any rule
+   in it.
 2. The check alone: for four weeks after any change, its page says when the
    rule as it was would have caught an incident that it missed, and offers
    the undo. Nothing is written.
@@ -86,13 +90,12 @@ would act before it can.
 - **Approve changes by a policy, with no person.** Against the first
   principle in GOVERNANCE.md, and not proposed.
 
-## Questions for review
+## Questions, answered
 
 1. GOVERNANCE.md says Lapilli applies a change only once a person has
    approved it. Is an undo approved in advance, on a condition, within that?
-   Recommended: yes, and say it there in a sentence.
+   Yes, and it says so there in a sentence, once step 3 is built.
 2. Should the change be kept when another rule caught the incident?
-   Recommended: yes. Nobody went untold, and the change may be why there is
-   less noise.
-3. Four weeks, or a number an operator sets? Recommended: four weeks, as the
-   Outcomes page measures, with no setting until someone needs one.
+   Yes. Nobody went untold, and the change may be why there is less noise.
+3. Four weeks, or a number an operator sets? Four weeks, as the Outcomes
+   page measures, with no setting until someone needs one.

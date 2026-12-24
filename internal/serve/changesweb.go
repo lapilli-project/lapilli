@@ -1096,7 +1096,7 @@ func (s *Server) postUndo(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	uev := undoEvidence(proposalEvidence(p))
+	uev := s.undoOf(p)
 	if uev.ownedBy, err = s.ownedNow(r.Context(), p); err != nil {
 		s.oops(w, r, err)
 		return

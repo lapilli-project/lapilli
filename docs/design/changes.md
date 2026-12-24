@@ -472,7 +472,9 @@ The first step, for v0.22.0, as above, except:
 - **Undo** is a proposal of its own, approved by the approver who asks
   (since phase 4 of the web UI, ticking the same box an approval takes,
   checked by the server): on the git path the file written back as it
-  was, refused if the file changed since (revert it in the repository); in
+  was, refused if the file changed since (revert it in the repository), but
+  for a `for` or a threshold, which is put back alone in the file as it is
+  now ([rollback.md](rollback.md), step 1); in
   Grafana the rule as it was kept, put back whole, what was edited in
   Grafana since that doesn't change when it fires (its annotations) put
   back with it, which the page says, or made again with its uid when it
