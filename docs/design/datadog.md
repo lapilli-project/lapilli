@@ -173,14 +173,15 @@ metric ("Rollups", below), and `change()` or `pct_change()` of any of these
 around arithmetic ("Fills and zeros", below), and `timeshift()`, `week_before()`
 and such around any of these ("Time shifts", below). A percentile, such as
 `p95:`, is a `space_aggr` too, and `percentile` a `time_aggr` of one
-("Percentiles", below).
+("Percentiles", below), and `top()` and its short names take one metric ("The top
+groups", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
 | In the query | Why not in step 1 |
 |---|---|
 | `moving_rollup(...)`, `rollup(...)` as a function, a second `.rollup()` | a window of its own over the intervals, or a rollup of a rollup; neither was tried; later |
-| `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `ewma_*`, ...) | each changes the series or no data in its own way; later, one at a time |
+| other functions (`abs`, `log2`, `per_second`, `diff`, `ewma_*`, ...) | each changes the series or no data in its own way; later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
 | `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
 | `variables` (formula queries: `formula("a / b")...`, documented for a metric monitor with a relative threshold alone, and refused by the account's API), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
@@ -972,8 +973,8 @@ labels come to the firing's.
 and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
 ("Rollups", below), `change` and `pct_change` ("Changes", below), and `fill` and
 `default_zero` ("Fills and zeros", below), composites of replayed monitors
-("Composites", below), time shifts ("Time shifts", below), and percentiles
-("Percentiles", below). Left: `top`, and `count:` and `count(v: v<=10):` of a
+("Composites", below), time shifts ("Time shifts", below), percentiles
+("Percentiles", below), and `top` ("The top groups", below). Left: `count:` and `count(v: v<=10):` of a
 distribution. Formulas (`variables`) aren't: a metric monitor's
 are documented with a relative threshold alone, the trial account's API refused
 the documentation's own example, and a ratio made in Datadog's editor is stored
@@ -1581,6 +1582,86 @@ Refused, each with why:
 
 Not tried: a `.fill(zero)` on a distribution, and `avg:` of one over a long window,
 which is read as of its ten seconds' averages.
+
+### The top groups
+
+On 2026-12-25 the account had 827 monitors, most of them with `top()` or a short
+name of it, on groups whose order changes: eight of plain levels, then twelve of
+random ones, two of which report every 70 seconds. With a threshold everything is
+past and `on_missing_data: resolve`, a group's firings are when it is among the top,
+so each evaluation shows which are.
+
+What Datadog does:
+
+- **The groups are ranked at each evaluation, by the values of its window** and
+  nothing before it. `mean`, `max`, `min`, `last`, `sum`, `area` and `l2norm` are of
+  the metric's values, whatever the monitor's own aggregation; `area` came out as
+  `sum` does.
+- **Those values are of the line between a group's points**, filled in for 5 minutes,
+  at the intervals of a `default_zero()` ("Fills and zeros", above): 1 second over a
+  minute, 2 over 5, 5 over 15 and 10 over 30. Over an hour they are averages of 20
+  seconds. A `.fill()` says how they are filled in, and with `.as_rate()`,
+  `.fill(null)` or a distribution's `max:` they are a group's own points.
+- With `.rollup()` they are what the intervals that begin in the window come to, an
+  empty one on the line between those beside it; with `.as_count()` a group's rank is
+  by the window's total, whichever of the seven is asked for: over 30 minutes and an
+  hour in 149 of 150 evaluations.
+- **A group that isn't among them has no data.** By default its firing goes on, with
+  `resolve` it ends, and in arithmetic around a `top()` it has no value: `top(X) +
+  top(Y)` is of the groups among both. Counts are no other: with `on_missing_data:
+  default` a group of theirs that stops is 0 without a `top()`, and has no data with
+  one, even where it has room for more groups.
+- **A group is new when it first comes among them**, whenever its data began: with
+  `new_group_delay` it alerts at the first evaluation more than that after. It isn't
+  new again when it comes back. That gave the groups in 293 of 300 evaluations.
+- `top5()` is `top(…, 5, 'mean', 'desc')`, `bottom5_max()` is `top(…, 5, 'max',
+  'asc')`, and `norm` is `l2norm`; 5, 10, 15 and 20 have such names.
+
+By these rules, at the second each monitor was evaluated at, the groups were those
+the account had in 654 of 660 evaluations of the first monitors, and of each later
+form that is replayed in 53 to 55 of 55 or 43 to 45 of 45, but for the `max` of a
+rate, in 41 of 45. Those looked at were of groups that came to nearly the same, or of
+a peak at the window's edge.
+
+A replay asks what it does for the metric alone, and ranks every group of it at each
+evaluation. Of groups that come to the same it takes the first by their tags: which
+Datadog takes isn't known. `timeout_h` counts from when a group last was among them,
+which wasn't tried. One out of them for a day while its metric goes on is taken to be
+as one without data that long: still firing, if it was, and the report says so.
+
+Of the monitors, 175 are replayed to the minute from the values sent
+(`TestMonitorTopAsRecorded`). Left out are those evaluated more than three seconds
+before a whole ten, which a replay brings them to; those with groups that come to
+the same; those of a 5 minute `.rollup()`, which go by the second of the evaluation
+("Rollups", above); a few with two groups seconds from changing places; and, with
+the default for missing data, those a group fires in from before the monitor was
+made. `TestMonitorTopEvaluated` works every ranking out again from the points.
+
+`lapilli verdict`, through the API, had the groups these rules give in all 1,280
+evaluations of twelve forms, worked out on whole minutes, where a replay evaluates.
+The account evaluates at a second of its own, and which groups are among the top can
+change within it: with values that jump from minute to minute a firing of the
+account's may not be in a replay, or be in it as another group's.
+
+Refused, each with why:
+
+- `top()` of arithmetic: ranked by the values from 5 minutes before the window to a
+  minute after it, but only 45 to 55 of 55 evaluations came out so, the fewest for a
+  division;
+- `top()` of a time shift, or a shift of a `top()`: ranked over the same stretch,
+  which a replay doesn't read;
+- `change()` of a `top()`: over a minute the groups were those among the top now, but
+  over 5 minutes in only 9 of 42;
+- `top()` beside the average of a distribution, itself a sum over a count, which came
+  out in 37 to 40 of 45, of percentiles, which wasn't tried, or beside a
+  `default_zero()`;
+- `top()` in arithmetic of counts or rates, a number's too, where a group with none
+  may have 0;
+- over 13, 14 and 21 to 24 minutes, a metric with no `.rollup()`: at what interval its
+  values are isn't known;
+- over an hour, `max` and the rest without a `.rollup()` (`max` came out in 41 of
+  55), and longer windows: totals of counts over 2 and 4 hours came out in 47 and 45
+  of 50, and nothing else was tried.
 
 ### Composites
 

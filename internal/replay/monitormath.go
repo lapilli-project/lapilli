@@ -33,6 +33,8 @@ type mathRun struct {
 	// for (in).
 	grid    time.Duration
 	gridded []time.Time
+	// tops are the top()s of the query.
+	tops []*topRun
 	// kinds are the metrics' types, and st what steps works on.
 	kinds []string
 	st    []mathValue
@@ -91,6 +93,8 @@ type measuredGroup struct {
 	// within are, of a metric with a .rollup(), the points its intervals are of
 	// (partial).
 	within []prom.Sample
+	// parts are what a top() ranks the group by, a minute at a time.
+	parts map[*topRun][]rankedPart
 }
 
 // knowsRolled is how long after a whole minute the points are that a query with
@@ -132,6 +136,11 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 		q.before = q.Ago > now
 		q.whole = q.whole && (!q.before || x.zero || onGrid(mr.m.Query))
 		q.fill, q.fillFor = q.Filled()
+	}
+	for i, s := range mr.m.Query.Math {
+		if s.Op == "top" {
+			x.tops = append(x.tops, &topRun{MathStep: s, of: mr.m.Query.Math[i-1].Of})
+		}
 	}
 	x.counts = x.zero
 	// A metric alone is as one with no .rollup(): there, or not.
@@ -389,6 +398,9 @@ func (x *mathRun) keys(g *monitorGroup) {
 // held them: since when it is there, and until when it was.
 func (x *mathRun) seen(g *monitorGroup, start time.Time) {
 	x.keys(g)
+	if len(x.tops) > 0 {
+		return // it is there while it is among the top
+	}
 	from := g.looked
 	if g.last.After(from) {
 		from = g.last
@@ -474,6 +486,9 @@ func (x *mathRun) size() int {
 		n += len(q.starts) + len(q.begun)
 		for _, g := range q.groups {
 			n += 4 + len(g.points) + len(g.own) + len(g.within) + g.win.len()
+			for _, ps := range g.parts {
+				n += 2 * len(ps)
+			}
 		}
 	}
 	return n
@@ -782,6 +797,12 @@ func (x *mathRun) windowOf(g *monitorGroup, e, start, end time.Time) heldWindow 
 	}
 	if w.empty && x.grid == 0 && (mr.m.Query.Counted() || !x.zero) {
 		return w
+	}
+	for _, s := range x.tops {
+		if !x.among(s, e, start, end)[g.of[s.of]] {
+			w.out, w.empty = !w.empty, true
+			return w
+		}
 	}
 	if mr.m.Query.Counted() {
 		x.apart(g, of, &w, e, start, end)

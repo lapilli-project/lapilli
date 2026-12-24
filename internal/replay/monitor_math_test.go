@@ -233,6 +233,11 @@ func TestMonitorTimeshiftAsRecorded(t *testing.T) {
 	likeTheAccount(t, "testdata/datadog-shift.json", 290)
 }
 
+// And of top() and such ("The top groups").
+func TestMonitorTopAsRecorded(t *testing.T) {
+	likeTheAccount(t, "testdata/datadog-top.json", 150)
+}
+
 func likeTheAccount(t *testing.T, file string, least int) {
 	b, err := os.ReadFile(file)
 	if err != nil {

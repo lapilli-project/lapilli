@@ -1402,7 +1402,7 @@ func UnseenText(code string) string {
 	case rules.UnseenHostDelay:
 		return "its new host delay is replayed as its new group delay: which hosts were new to Datadog isn't in a metric's history"
 	case rules.UnseenVanished:
-		return "a group stopped reporting while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see"
+		return "a group stopped reporting, or left its top(), while firing, and is held firing to the period's end, or until it reports again: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see"
 	case rules.UnseenDelay:
 		return "its evaluation delay doesn't fall on the steps asked: it is replayed rounded down to 10 seconds"
 	case rules.UnseenSearch:
@@ -1446,7 +1446,7 @@ func unseen(w io.Writer, say Say, rs []RuleResult) {
 		case rules.UnseenHostDelay:
 			line = say("%d Datadog monitors have a new host delay, replayed as a new group delay: which hosts were new to Datadog isn't in a metric's history (%s).", len(names), list)
 		case rules.UnseenVanished:
-			line = say("%d Datadog monitors have a group that stopped reporting while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).", len(names), list)
+			line = say("%d Datadog monitors have a group that stopped reporting, or left its top(), while firing, held firing until it reports again or the period ends: Datadog drops a group without data after 24 hours, or sooner for monitors with many groups, and whether that sends a recovery needs a real account to see (%s).", len(names), list)
 		case rules.UnseenDelay:
 			line = say("%d Datadog monitors have an evaluation delay that doesn't fall on the steps asked, replayed rounded down to 10 seconds (%s).", len(names), list)
 		case rules.UnseenSearch:

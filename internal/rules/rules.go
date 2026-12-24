@@ -628,7 +628,7 @@ const (
 	// as a delay of new host groups.
 	UnseenHostDelay = "host-delay"
 	// UnseenVanished is a Datadog monitor with a group that stopped
-	// reporting while firing, which the replay holds firing.
+	// reporting, or left its top(), while firing, which the replay holds firing.
 	UnseenVanished = "vanished"
 	// UnseenDelay is a Datadog monitor whose evaluation delay is rounded to
 	// the points the replay asks.

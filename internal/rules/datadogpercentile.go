@@ -92,6 +92,10 @@ func (q MonitorQuery) ByKinds(kinds []string) error {
 			return errors.New("a percentile of a metric that isn't a distribution isn't replayed")
 		case kinds[i] == Distribution && m.Mod != "as_count" && q.Zeroed():
 			return errDistributionZero
+		case kinds[i] == Distribution && m.SpaceAgg == "avg" && q.Tops():
+			return errTopDistribution
+		case kinds[i] == "count" && m.Mod == "" && q.Tops() && len(q.Math) > 2:
+			return errTopCounts
 		}
 	}
 	return nil

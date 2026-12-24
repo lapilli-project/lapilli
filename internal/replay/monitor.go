@@ -214,6 +214,9 @@ type monitorGroup struct {
 	// assumed says it starts firing for another's sake (held0), until an
 	// evaluation of its own: one gone before any was never seen to.
 	assumed bool
+	// entered is, with a top(), the evaluation the group is new from: that it
+	// was among them at first, or after a day without; among is the last it was.
+	entered, among time.Time
 	// Of arithmetic: of are the keys of its metrics' groups, done how far win
 	// has the times of, gone the metrics read as 0 in it, and divided the last
 	// time of those it divided by zero at.
@@ -607,6 +610,8 @@ type heldWindow struct {
 	some, full bool
 	// empty says no point is in it, and spent that none read is still to come.
 	empty, spent bool
+	// out says the points in it are of a group that isn't among a top().
+	out bool
 	// divided says there are, but that they came to a division by zero.
 	divided bool
 	// every is the interval of the group's newest point.
@@ -726,7 +731,22 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 			mr.park(key, g)
 			continue
 		}
+		if w.out && !g.last.IsZero() && end.Sub(g.last) >= newGroupAfter {
+			// As one without data that long, but that it may be back with a
+			// point there already: so it stays.
+			if !g.firing {
+				mr.note(key, g, e, stateGone)
+				continue
+			}
+			mr.quiet = true
+		}
 		if g.last.IsZero() {
+			if g.assumed && w.out {
+				g.state, g.firing, g.assumed = stateOK, false, false
+			}
+			if w.spent && mr.math != nil && len(mr.math.tops) > 0 {
+				delete(mr.groups, key) // never among the top; its next point has it back
+			}
 			continue // nothing of it yet
 		}
 		// Since the data stopped: from the end of the newest interval.
@@ -753,7 +773,15 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 		case m.OnMissing == "show_no_data":
 			g.state = stateNoData // a firing stays until OK
 		}
-		if some && full && !g.resolved && !(delay > 0 && end.Sub(g.since) < delay) {
+		young := delay > 0 && end.Sub(g.since) < delay
+		if mr.math != nil && len(mr.math.tops) > 0 && (some || w.divided) {
+			if !g.firing && (g.among.IsZero() || e.Sub(g.among) >= newGroupAfter) {
+				g.entered = e
+			}
+			g.among = e
+			young = delay > 0 && e.Sub(g.entered) <= delay
+		}
+		if some && full && !g.resolved && !young {
 			if mr.values {
 				if emit && !math.IsNaN(v) && !math.IsInf(v, 0) {
 					g.out = append(g.out, prom.Sample{T: e, V: v})
@@ -1387,7 +1415,8 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 	if len(m.Query.Math) > 0 {
 		mr.math = newMathRun(mr, kinds)
 		mr.none = m.Query.Value(make([]float64, len(metrics)))
-		mr.zero = m.OnMissing == "default" && mr.math.counts
+		// A count's group that isn't among a top(), or has no data, isn't 0.
+		mr.zero = m.OnMissing == "default" && mr.math.counts && len(mr.math.tops) == 0
 	}
 	e := first
 	if warm && len(pieces) > 0 {
