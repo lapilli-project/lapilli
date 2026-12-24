@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 type several struct {
 	sent  map[string]map[string]map[int]float64 // by k and node, seconds after ddT0
 	max   int
+	mu    sync.Mutex // rules are replayed side by side
 	asked []string
 }
 
@@ -35,7 +37,9 @@ func (*several) MetricType(_ context.Context, m string) (string, error) {
 func (d *several) MaxSamples() int { return d.max }
 
 func (d *several) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	d.mu.Lock()
 	d.asked = append(d.asked, fmt.Sprint(expr, " ", start.Unix(), " ", end.Unix(), " ", step))
+	d.mu.Unlock()
 	if strings.Contains(expr, " / ") {
 		return nil, fmt.Errorf("asked for arithmetic: %s", expr)
 	}
