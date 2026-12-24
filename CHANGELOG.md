@@ -55,6 +55,11 @@
   did both. A group whose errors stop is one of 0 errors, and a division by zero
   neither starts a firing nor ends one
   ([docs/design/datadog.md](docs/design/datadog.md#arithmetic)).
+- Datadog monitors with `.rollup()` are replayed, alone and in arithmetic. Its
+  intervals are on the clock and the window is of whole minutes, and one that
+  isn't over yet is read as it is so far, as a real account did: a
+  `sum(last_5m):….rollup(sum, 300)` falls at each new interval
+  ([docs/design/datadog.md](docs/design/datadog.md#rollups)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

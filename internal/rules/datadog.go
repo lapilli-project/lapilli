@@ -128,11 +128,14 @@ type MonitorQuery struct {
 	Threshold float64  `json:"threshold"`
 	// Mod is as_count or as_rate, or "" for neither.
 	Mod string `json:"mod,omitempty"`
-	// Math is, of arithmetic, how its metrics (Of) come to one value; none for
-	// a query of one metric. SpaceAgg, Metric, Scope and Mod are then the
-	// first metric's, and By the keys of the one grouped by the most.
+	// Math is, of arithmetic or a metric with a .rollup(), how its metrics (Of)
+	// come to one value; none for any other query of one metric. SpaceAgg,
+	// Metric, Scope and Mod are then the first metric's, and By the keys of the
+	// one grouped by the most.
 	Math []MathStep `json:"math,omitempty"`
 	Of   []Measured `json:"of,omitempty"`
+	// Roll is the .rollup() of one of Metrics.
+	Roll *Rollup `json:"roll,omitempty"`
 }
 
 // Measured is one metric of a query's arithmetic.
@@ -142,6 +145,14 @@ type Measured struct {
 	Scope    string   `json:"scope"`
 	By       []string `json:"by,omitempty"`
 	Mod      string   `json:"mod,omitempty"`
+	Roll     *Rollup  `json:"roll,omitempty"`
+}
+
+// Rollup is a metric's .rollup(How, Every): each source's points of each
+// interval, on the clock, come to one.
+type Rollup struct {
+	How   string        `json:"how"`
+	Every time.Duration `json:"every"`
 }
 
 // Finest is the interval a gauge's points are read at before the window's
@@ -159,6 +170,14 @@ const Finest = 10 * time.Second
 // source's points, as its evaluation does: a sum counts them. Of arithmetic
 // each metric is asked by itself (Metrics).
 func (q MonitorQuery) Inner(every time.Duration) string {
+	if q.Roll != nil {
+		// Asked as the monitor does, each interval of it once.
+		inner := q.first().query()
+		if q.Unfilled() {
+			inner = OwnPoints(inner)
+		}
+		return inner
+	}
 	if q.Unfilled() {
 		return q.rolled(ownFill, q.TimeAgg, every)
 	}
@@ -207,7 +226,7 @@ func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 
 // first is the query's metric, of one with no arithmetic.
 func (q MonitorQuery) first() Measured {
-	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod}
+	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll}
 }
 
 // finest is the metric at the finest interval, its group's sources brought
@@ -224,7 +243,26 @@ func (m Measured) finest(fill string) string {
 // minutes after its own last. A group's sources aren't brought together then,
 // so it says where the points are, and not what they come to.
 func OwnPoints(inner string) string {
-	return strings.Replace(inner, rolledFinest, ownFill+rolledFinest, 1)
+	if strings.Contains(inner, rolledFinest+",") {
+		return strings.Replace(inner, rolledFinest, ownFill+rolledFinest, 1)
+	}
+	i := strings.LastIndex(inner, ".rollup(") // the query's own
+	return inner[:i] + ownFill + inner[i:]
+}
+
+// Within is, of a metric with a .rollup(), what an interval that isn't over is
+// worked out of: what it would be of the finest intervals, where each group has
+// a point of its own. A group's sources are brought together at each of them, so
+// one that reports between another's points has to be filled in there: level is
+// the query that has it so, and "" where nothing is to be, as a sum adds up what
+// there is, and so does a count.
+func (q MonitorQuery) Within() (own, level string) {
+	q.Roll = &Rollup{How: q.Roll.How, Every: Finest}
+	all := q.first().query()
+	if how := q.Roll.How; q.Unfilled() || how == q.SpaceAgg || how == "sum" || how == "count" {
+		return OwnPoints(all), ""
+	}
+	return OwnPoints(all), all
 }
 
 // Ungrouped is an Inner without its groups: one series where it had one
@@ -810,7 +848,7 @@ var (
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count() or .as_rate() or neither, or arithmetic of such metrics, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate() or .rollup() or none, or arithmetic of such metrics, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -851,7 +889,7 @@ func parseMonitorQuery(s string) (MonitorQuery, error) {
 	}
 	q.Window = time.Duration(n) * map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[w[2]]
 	rest = rest[len(head[0]):]
-	x := &mathParser{rest: rest}
+	x := &mathParser{rest: rest, window: q.Window}
 	if err := x.sum(0); err != nil {
 		return q, err
 	}
@@ -901,8 +939,6 @@ func unreplayed(s string) error {
 		return errors.New("change and pct_change monitors aren't replayed")
 	case percentileAgg.MatchString(out):
 		return errors.New("a percentile isn't replayed: distribution metrics are a later step")
-	case strings.Contains(out, ".rollup(") || strings.Contains(out, "moving_rollup("):
-		return errors.New("a rollup isn't replayed: a monitor aligns its intervals to the clock, not to the window")
 	}
 	calls := functionCall.FindAllStringSubmatch(out, 8)
 	for i, m := range calls {

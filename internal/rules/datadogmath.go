@@ -1,11 +1,14 @@
 package rules
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Arithmetic between the metrics of a Datadog monitor's query, and numbers
@@ -31,9 +34,10 @@ var mathNumber = regexp.MustCompile(`^[0-9]+(\.[0-9]*)?([eE][+-]?[0-9]{1,3})?`)
 
 // mathParser reads arithmetic from the start of rest, as far as it goes.
 type mathParser struct {
-	rest  string
-	of    []Measured
-	steps []MathStep
+	rest   string
+	window time.Duration // the query's, which a .rollup()'s default is by
+	of     []Measured
+	steps  []MathStep
 }
 
 // next is the first character after spaces, or 0 at the end.
@@ -108,7 +112,7 @@ func (p *mathParser) value(depth int) error {
 }
 
 // measured reads one metric: space_aggr:metric{scope} [by {keys}]
-// [.as_count()|.as_rate()].
+// [.as_count()|.as_rate()] [.rollup(...)], the last two either way round.
 func (p *mathParser) measured() error {
 	var m Measured
 	sp := monitorSpace.FindStringSubmatch(p.rest)
@@ -147,9 +151,27 @@ func (p *mathParser) measured() error {
 		}
 		rest = rest[len(by[0]):]
 	}
-	if mod := monitorMod.FindStringSubmatch(rest); mod != nil {
-		m.Mod = mod[1]
-		rest = rest[len(mod[0]):]
+	for {
+		if mod := monitorMod.FindStringSubmatch(rest); mod != nil && m.Mod == "" {
+			m.Mod = mod[1]
+			rest = rest[len(mod[0]):]
+			continue
+		}
+		roll := monitorRoll.FindStringSubmatch(rest)
+		if roll == nil || m.Roll != nil {
+			break
+		}
+		r, err := rollupOf(roll[1])
+		if err != nil {
+			return err
+		}
+		if r.Every == 0 {
+			if r.Every, err = rollupDefault(p.window); err != nil {
+				return err
+			}
+		}
+		m.Roll = r
+		rest = rest[len(roll[0]):]
 	}
 	p.rest = rest
 	// One metric written twice is read once.
@@ -173,10 +195,59 @@ func (m Measured) query() string {
 	if m.Mod != "" {
 		s += "." + m.Mod + "()"
 	}
+	if m.Roll != nil {
+		s += ".rollup(" + m.Roll.How + ", " + strconv.Itoa(int(m.Roll.Every/time.Second)) + ")"
+	}
 	return s
 }
 
-// measure is q of the arithmetic steps are of: of a metric alone, plain.
+var (
+	monitorRoll = regexp.MustCompile(`^\.rollup\(([^()]*)\)`)
+	rollupArgs  = regexp.MustCompile(`^(?:(avg|sum|min|max|count)|'(avg|sum|min|max|count)')?(?:(^|, ?)([0-9]{1,6}))?$`)
+)
+
+// rollupDefaults are the intervals an account gave a .rollup() that names none,
+// by the window they are of: other windows weren't measured.
+var rollupDefaults = map[time.Duration]time.Duration{
+	time.Hour:          20 * time.Second,
+	2 * time.Hour:      30 * time.Second,
+	4 * time.Hour:      time.Minute,
+	12 * time.Hour:     2 * time.Minute,
+	24 * time.Hour:     5 * time.Minute,
+	7 * 24 * time.Hour: time.Hour,
+}
+
+func rollupDefault(window time.Duration) (time.Duration, error) {
+	if window <= 30*time.Minute {
+		return Finest, nil
+	}
+	if every := rollupDefaults[window]; every > 0 {
+		return every, nil
+	}
+	return 0, errors.New("its rollup names no interval, and the one Datadog picks for this window isn't known: write it, as in .rollup(avg, 60)")
+}
+
+// rollupOf reads a .rollup()'s arguments: an aggregator, avg where there is
+// none, and an interval in seconds, 0 where there is none.
+func rollupOf(args string) (*Rollup, error) {
+	a := rollupArgs.FindStringSubmatch(args)
+	if a == nil || args == "" || a[1]+a[2] == "" && a[3] != "" || a[1]+a[2] != "" && a[4] != "" && a[3] == "" {
+		return nil, errors.New("its rollup isn't of the form .rollup(avg, 60), with avg, sum, min, max or count and an interval in seconds")
+	}
+	how := cmp.Or(a[1], a[2], "avg")
+	if a[4] == "" {
+		return &Rollup{How: how}, nil
+	}
+	n, _ := strconv.Atoi(a[4])
+	every := time.Duration(n) * time.Second
+	if every < Finest || every%Finest != 0 || every > 24*time.Hour {
+		return nil, fmt.Errorf("its rollup's interval of %d seconds isn't a whole number of 10 seconds, up to a day", n)
+	}
+	return &Rollup{How: how, Every: every}, nil
+}
+
+// measure is q of the arithmetic steps are of: of a metric alone, with no
+// .rollup(), plain.
 func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 	if len(of) == 0 {
 		return errors.New("its query is of numbers alone")
@@ -191,7 +262,7 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 		}
 	}
 	q.SpaceAgg, q.Metric, q.Scope, q.Mod, q.By = of[0].SpaceAgg, of[0].Metric, of[0].Scope, of[0].Mod, most.By
-	if len(steps) == 1 {
+	if len(steps) == 1 && of[0].Roll == nil {
 		return nil
 	}
 	for _, m := range of {
@@ -215,7 +286,7 @@ func (q MonitorQuery) Metrics() []MonitorQuery {
 	for i, m := range q.Of {
 		x := q
 		x.Math, x.Of = nil, nil
-		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod
+		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll
 		out[i] = x
 	}
 	return out

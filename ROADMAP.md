@@ -371,7 +371,7 @@ its own, the others held, the report naming which each row moves.
   judged through [recipes/firings](recipes/firings), one script a cloud;
   Datadog's monitors and New Relic's alert conditions the same way since
   0.67, from their events. Datadog's metric monitors of the plain query form,
-  and of arithmetic between such metrics, are also replayed, from files by
+  with `.rollup()` and of arithmetic between such metrics too, are also replayed, from files by
   `lapilli verdict --datadog` and, read with `--alarms`, by `lapilli serve` too
   ([docs/design/datadog.md](docs/design/datadog.md), steps 1 and 2 in part),
   and New Relic's

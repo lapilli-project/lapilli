@@ -24,10 +24,15 @@ type mathRun struct {
 	// of the query has a point, as every one is a count or a rate. With a gauge
 	// among them there is nothing where any has none.
 	zero bool
+	// counts says every one is a count or a rate.
+	counts bool
+	// rolls says a metric has a .rollup(): the window is then of whole minutes.
+	rolls bool
 	// times are those at which any group of any metric has a point: where
 	// Datadog fills the others in.
 	times []time.Time
 	vals  []float64
+	has   []bool
 }
 
 // measuredRun is one of the metrics.
@@ -38,6 +43,12 @@ type measuredRun struct {
 	whole  bool
 	groups map[string]*measuredGroup
 	to     time.Time // read up to
+	// starts are, of one with a .rollup(), when its intervals with a value in
+	// any group begin.
+	starts []time.Time
+	// begun are the times any group has a point at, of those whose intervals
+	// may not be over (partial): one with none yet isn't there.
+	begun []time.Time
 	// none says no group has a value of it in the window of the evaluation at
 	// at: every group then has 0.
 	none bool
@@ -57,6 +68,26 @@ type measuredGroup struct {
 	// values before fed.
 	win window
 	fed time.Time
+	// within are, of a metric with a .rollup(), the points its intervals are of
+	// (partial).
+	within []prom.Sample
+}
+
+// knowsRolled is how long after a whole minute the points are that a query with
+// a .rollup() is evaluated on: its window ends at the minute, while an account
+// evaluates it at some second of the next, half a minute in on average, with
+// the points of 55 seconds more.
+const knowsRolled = 85 * time.Second
+
+// minutes is start and end as a query with a .rollup() has its window: Datadog
+// reads the intervals that begin in it once its end is brought down to a whole
+// minute, the newest of them of the points there are by then.
+func (x *mathRun) minutes(start, end time.Time) (time.Time, time.Time) {
+	if !x.rolls {
+		return start, end
+	}
+	back := end.Sub(end.Truncate(time.Minute))
+	return start.Add(-back), end.Add(-back)
 }
 
 // mathPiece is how many points of each group a request asks for: a day at the
@@ -65,21 +96,77 @@ const mathPiece = 8640
 
 func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 	x := &mathRun{mr: mr, zero: true}
+	x.rolls = slices.ContainsFunc(mr.m.Query.Of, func(m rules.Measured) bool { return m.Roll != nil })
 	for i, q := range mr.m.Query.Metrics() {
 		x.of = append(x.of, &measuredRun{MonitorQuery: q, whole: len(q.By) == len(mr.m.Query.By), groups: map[string]*measuredGroup{}})
 		x.zero = x.zero && (q.Mod != "" || kinds[i] == "count")
 	}
-	x.vals = make([]float64, len(x.of))
+	x.counts = x.zero
+	// A metric alone is as one with no .rollup(): there, or not.
+	x.zero = x.zero && len(mr.m.Query.Math) > 1
+	x.vals, x.has = make([]float64, len(x.of)), make([]bool, len(x.of))
 	return x
 }
 
 // mathRange is what a replay reads of a metric for the evaluations of p: of
 // one filled in, as far on as they know.
 func mathRange(q rules.MonitorQuery, p [2]time.Time, delay time.Duration) [2]time.Time {
-	if !q.Unfilled() {
+	switch {
+	case q.Roll != nil:
+		p[1] = p[1].Add(delay + knowsRolled)
+	case !q.Unfilled():
 		p[1] = p[1].Add(delay + knows)
 	}
+	if q.Roll != nil {
+		p[0] = onClock(p[0], q.Roll.Every)
+		p[1] = onClock(p[1].Add(q.Roll.Every-1), q.Roll.Every)
+	}
 	return p
+}
+
+// onClock is t brought down to the start of an interval of every, which are
+// counted from the Unix epoch (Truncate counts from the year 1).
+func onClock(t time.Time, every time.Duration) time.Time {
+	n := t.UnixNano() % int64(every)
+	if n < 0 {
+		n += int64(every)
+	}
+	return t.Add(-time.Duration(n))
+}
+
+// partial reports whether an evaluation may read an interval of q that isn't
+// over by what it knows: then the points it is of are read too.
+func partial(q rules.MonitorQuery) bool {
+	if q.Roll == nil {
+		return false
+	}
+	// The last to begin before a whole minute does so this long before one.
+	least := q.Roll.Every
+	for m := time.Minute; m > 0; {
+		least, m = m, least%m
+	}
+	return q.Roll.Every-least > knowsRolled
+}
+
+// mathAsks are what is asked of q for the range r: what it comes to, a metric's
+// own points where others are filled in, and the points its intervals are of
+// where one may not be over, with what they are level with (Within).
+func mathAsks(q rules.MonitorQuery, r [2]time.Time, every time.Duration) (values askedRange, own, within, level *askedRange) {
+	if q.Roll != nil {
+		every = q.Roll.Every
+	}
+	values = askedRange{expr: q.Inner(every), start: r[0], end: r[1], step: every}
+	if !q.Unfilled() {
+		own = &askedRange{expr: rules.OwnPoints(values.expr), start: r[0], end: r[1], step: every}
+	}
+	if partial(q) {
+		points, all := q.Within()
+		within = &askedRange{expr: points, start: r[0], end: r[1], step: rules.Finest}
+		if all != "" {
+			level = &askedRange{expr: all, start: r[0], end: r[1], step: rules.Finest}
+		}
+	}
+	return values, own, within, level
 }
 
 // read reads the metrics as far as the evaluations in p need them.
@@ -94,25 +181,47 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 			continue
 		}
 		q.to = r[1]
-		inner := q.Inner(mr.every)
-		got, err := h.QueryRange(ctx, inner, r[0], r[1], mr.every)
+		values, own, within, level := mathAsks(q.MonitorQuery, r, mr.every)
+		ask := func(a askedRange) ([]prom.Series, error) { return h.QueryRange(ctx, a.expr, a.start, a.end, a.step) }
+		got, err := ask(values)
 		if err != nil {
 			return err
 		}
-		x.times = append(x.times, timesOf(got, int(r[1].Sub(r[0])/mr.every))...)
+		ts := timesOf(got, int(r[1].Sub(r[0])/values.step))
+		x.times = append(x.times, ts...)
+		if q.Roll != nil {
+			q.starts = append(q.starts, ts...)
+		}
 		if err := x.add(q, got); err != nil {
 			return err
 		}
-		if q.Unfilled() {
-			continue
+		if own != nil {
+			if got, err = ask(*own); err != nil {
+				return err
+			}
+			for _, s := range got {
+				if g := q.groups[sse.PairKey(s.Labels)]; g != nil {
+					for _, s := range s.Samples {
+						g.own = append(g.own, s.T)
+					}
+				}
+			}
 		}
-		if got, err = h.QueryRange(ctx, rules.OwnPoints(inner), r[0], r[1], mr.every); err != nil {
-			return err
-		}
-		for _, s := range got {
-			if g := q.groups[sse.PairKey(s.Labels)]; g != nil {
-				for _, s := range s.Samples {
-					g.own = append(g.own, s.T)
+		if within != nil {
+			if got, err = ask(*within); err != nil {
+				return err
+			}
+			if level != nil {
+				all, err := ask(*level)
+				if err != nil {
+					return err
+				}
+				levelled(got, all)
+			}
+			q.begun = append(q.begun, timesOf(got, int(r[1].Sub(r[0])/rules.Finest))...)
+			for _, s := range got {
+				if g := q.groups[sse.PairKey(s.Labels)]; g != nil {
+					g.within = append(g.within, s.Samples...)
 				}
 			}
 		}
@@ -120,6 +229,25 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 	slices.SortFunc(x.times, time.Time.Compare)
 	x.times = slices.CompactFunc(x.times, time.Time.Equal)
 	return nil
+}
+
+// levelled gives own's points all's values, where it has them.
+func levelled(own, all []prom.Series) {
+	by := make(map[string][]prom.Sample, len(all))
+	for _, s := range all {
+		by[sse.PairKey(s.Labels)] = s.Samples
+	}
+	for _, s := range own {
+		ps := by[sse.PairKey(s.Labels)]
+		for i, p := range s.Samples {
+			for len(ps) > 0 && ps[0].T.Before(p.T) {
+				ps = ps[1:]
+			}
+			if len(ps) > 0 && ps[0].T.Equal(p.T) {
+				s.Samples[i].V = ps[0].V
+			}
+		}
+	}
 }
 
 func (x *mathRun) add(q *measuredRun, series []prom.Series) error {
@@ -147,10 +275,17 @@ func (x *mathRun) add(q *measuredRun, series []prom.Series) error {
 }
 
 // series is how many series are read of the metrics, a metric's own points
-// among them.
+// among them: as many as hold the same at the interval of the rest.
 func (x *mathRun) series() int {
 	n := 0
 	for _, q := range x.of {
+		if q.Roll != nil {
+			n += 2*len(q.groups)*int(x.mr.every/rules.Finest)/int(q.Roll.Every/rules.Finest) + 1
+			if partial(q.MonitorQuery) {
+				n += len(q.groups) * int(x.mr.every/rules.Finest)
+			}
+			continue
+		}
 		n += len(q.groups)
 		if !q.Unfilled() {
 			n += len(q.groups)
@@ -187,6 +322,12 @@ func (x *mathRun) seen(g *monitorGroup, start time.Time) {
 		if !q.whole || p == nil {
 			continue
 		}
+		if partial(q.MonitorQuery) {
+			for _, s := range p.within[after(p.within, from):max(after(p.within, from), after(p.within, start))] {
+				ts = append(ts, s.T)
+			}
+			continue
+		}
 		for _, s := range p.points[after(p.points, from):after(p.points, start)] {
 			ts = append(ts, s.T)
 		}
@@ -199,12 +340,21 @@ func (x *mathRun) seen(g *monitorGroup, start time.Time) {
 
 // done lets go of what no window from start on holds.
 func (x *mathRun) done(start time.Time) {
+	if x.rolls {
+		start = start.Truncate(time.Minute)
+	}
 	for _, g := range x.mr.groups {
 		x.seen(g, start)
 	}
 	i, _ := slices.BinarySearchFunc(x.times, start, time.Time.Compare)
 	x.times = slices.Clone(x.times[i:])
 	for _, q := range x.of {
+		if i, _ := slices.BinarySearchFunc(q.starts, start, time.Time.Compare); i > 0 {
+			q.starts = slices.Clone(q.starts[i:])
+		}
+		if i, _ := slices.BinarySearchFunc(q.begun, start, time.Time.Compare); i > 0 {
+			q.begun = slices.Clone(q.begun[i:])
+		}
 		for k, g := range q.groups {
 			g.trim(start)
 			if len(g.points) == 0 && len(g.own) == 0 {
@@ -223,6 +373,9 @@ func (g *measuredGroup) trim(start time.Time) {
 	if i, _ := slices.BinarySearchFunc(g.own, start, time.Time.Compare); i > 0 {
 		g.own = slices.Clone(g.own[i:])
 	}
+	if i := after(g.within, start); i > 0 {
+		g.within = slices.Clone(g.within[i:])
+	}
 }
 
 // after is where the points at t or later begin.
@@ -235,8 +388,9 @@ func after(ps []prom.Sample, t time.Time) int {
 func (x *mathRun) size() int {
 	n := len(x.times)
 	for _, q := range x.of {
+		n += len(q.starts) + len(q.begun)
 		for _, g := range q.groups {
-			n += 4 + len(g.points) + len(g.own) + g.win.len()
+			n += 4 + len(g.points) + len(g.own) + len(g.within) + g.win.len()
 		}
 	}
 	return n
@@ -248,6 +402,21 @@ func (g *measuredGroup) bring(q *measuredRun, e time.Time) {
 		return
 	}
 	g.at = e
+	if q.Roll != nil {
+		over := e.Add(knowsRolled - q.Roll.Every)
+		g.known = over
+		if !q.Unfilled() {
+			i, _ := slices.BinarySearchFunc(g.own, over.Add(1), time.Time.Compare)
+			if i < len(g.own) && len(g.sofar(g.own[i])) > 0 {
+				i++
+			}
+			g.known = time.Time{}
+			if i > 0 {
+				g.known = g.own[i-1]
+			}
+		}
+		return
+	}
 	if q.Unfilled() {
 		g.known = e
 		return
@@ -257,10 +426,122 @@ func (g *measuredGroup) bring(q *measuredRun, e time.Time) {
 	}
 }
 
+// sofar are the points of the interval of a .rollup() that begins at t that
+// the evaluation g was brought to knows.
+func (g *measuredGroup) sofar(t time.Time) []prom.Sample {
+	a, b := after(g.within, t), after(g.within, g.at.Add(knowsRolled))
+	return g.within[a:max(a, b)]
+}
+
+// there reports whether any group has a point in the interval of a .rollup()
+// that begins at t, by what the evaluation at e knows.
+func (q *measuredRun) there(t, e time.Time) bool {
+	if _, on := slices.BinarySearchFunc(q.starts, t, time.Time.Compare); !on {
+		return false
+	}
+	known := e.Add(knowsRolled)
+	if !partial(q.MonitorQuery) || !t.Add(q.Roll.Every).After(known) {
+		return true
+	}
+	i, _ := slices.BinarySearchFunc(q.begun, t, time.Time.Compare)
+	return i < len(q.begun) && q.begun[i].Before(known)
+}
+
+// newest has g know p's points in the interval, or at the time, t: from the
+// first of them known, to the last.
+func (p *measuredGroup) newest(q *measuredRun, g *monitorGroup, t time.Time) {
+	if q.Roll == nil {
+		g.newest(t)
+		return
+	}
+	if !partial(q.MonitorQuery) {
+		g.newest(t)
+		g.newest(t.Add(q.Roll.Every - rules.Finest))
+		return
+	}
+	ps := p.sofar(t)
+	ps = ps[:after(ps, t.Add(q.Roll.Every))]
+	if len(ps) == 0 {
+		g.newest(t) // filled in there
+		return
+	}
+	g.newest(ps[0].T)
+	g.newest(ps[len(ps)-1].T)
+}
+
+// final is until when g's values are what they will be at every evaluation
+// after the one it was brought to.
+func (g *measuredGroup) final(q *measuredRun) time.Time {
+	if q.Roll == nil {
+		return g.known
+	}
+	over := g.at.Add(knowsRolled - q.Roll.Every)
+	if !over.Before(g.known) {
+		return g.known
+	}
+	if !q.Unfilled() {
+		// The newest it knows isn't over, and those up to it are on the line
+		// to it.
+		if i, _ := slices.BinarySearchFunc(g.own, g.known, time.Time.Compare); i > 0 {
+			return g.own[i-1]
+		}
+		return time.Time{}
+	}
+	return over
+}
+
+// rolled is what the points of an interval that isn't over come to.
+func (g *measuredGroup) rolled(q *measuredRun, t time.Time, ps []prom.Sample) float64 {
+	v := ps[0].V
+	for _, p := range ps[1:] {
+		switch q.Roll.How {
+		case "min":
+			v = min(v, p.V)
+		case "max":
+			v = max(v, p.V)
+		default:
+			v += p.V
+		}
+	}
+	switch q.Roll.How {
+	case "avg":
+		v /= float64(len(ps))
+	}
+	if q.Mod == "as_rate" {
+		// Each point was read as a second's of the finest interval. A sum is
+		// over as much of the interval as has passed, any other over it all.
+		over := q.Roll.Every
+		if q.Roll.How == "sum" {
+			over = (g.at.Add(knowsRolled).Sub(t) + rules.Finest - 1).Truncate(rules.Finest)
+		}
+		v *= float64(rules.Finest) / float64(over)
+	}
+	return v
+}
+
 // value is g's at t, as the evaluation it was brought to has it.
 func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	if g == nil {
 		return 0, false
+	}
+	if q.Roll != nil && !q.there(t, g.at) {
+		return 0, false
+	}
+	if partial(q.MonitorQuery) && t.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
+		if ps := g.sofar(t); len(ps) > 0 {
+			return g.rolled(q, t, ps), true
+		}
+		if q.Unfilled() || g.known.IsZero() || !g.known.Before(t) || t.Sub(g.known) > fillFor {
+			return 0, false
+		}
+		if ps := g.sofar(g.known); len(ps) > 0 && g.known.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
+			return g.rolled(q, g.known, ps), true
+		}
+		j := after(g.points, g.known.Add(1))
+		if j == 0 {
+			return 0, false
+		}
+		return g.points[j-1].V, true
 	}
 	if q.Unfilled() {
 		if i := after(g.points, t); i < len(g.points) && g.points[i].T.Equal(t) {
@@ -285,6 +566,9 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	if t.After(g.known) {
 		t = g.known
 	}
+	if v, ok := g.toward(q, last, t); ok {
+		return v, true
+	}
 	j := after(g.points, t)
 	switch {
 	case j < len(g.points) && g.points[j].T.Equal(t):
@@ -298,6 +582,25 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	return a.V + (b.V-a.V)*float64(t.Sub(a.T))/float64(b.T.Sub(a.T)), true
 }
 
+// toward is g's value at t on the line from its own at last to the newest it
+// knows, when that is an interval that isn't over: its value is what there is of
+// it so far, where the points read are on the line to what it came to.
+func (g *measuredGroup) toward(q *measuredRun, last, t time.Time) (float64, bool) {
+	if !partial(q.MonitorQuery) || !t.After(last) || !t.Before(g.known) || !g.known.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
+		return 0, false
+	}
+	if i, _ := slices.BinarySearchFunc(g.own, g.known, time.Time.Compare); i == 0 || !g.own[i-1].Equal(last) {
+		return 0, false
+	}
+	i := after(g.points, last)
+	ps := g.sofar(g.known)
+	if len(ps) == 0 || i == len(g.points) || !g.points[i].T.Equal(last) {
+		return 0, false
+	}
+	a, b := g.points[i].V, g.rolled(q, g.known, ps)
+	return a + (b-a)*float64(t.Sub(last))/float64(g.known.Sub(last)), true
+}
+
 // in are the times in [from, to) that any metric has a point at.
 func (x *mathRun) in(from, to time.Time) []time.Time {
 	a, _ := slices.BinarySearchFunc(x.times, from, time.Time.Compare)
@@ -309,6 +612,9 @@ func (x *mathRun) in(from, to time.Time) []time.Time {
 func (x *mathRun) some(q *measuredRun, g *measuredGroup, start, end time.Time) bool {
 	if g == nil {
 		return false
+	}
+	if q.Roll != nil {
+		return slices.ContainsFunc(x.in(start, end), func(t time.Time) bool { _, ok := g.value(q, t); return ok })
 	}
 	if q.Unfilled() {
 		i := after(g.points, start)
@@ -335,6 +641,7 @@ func (x *mathRun) some(q *measuredRun, g *measuredGroup, start, end time.Time) b
 // windowOf is a group's window at the evaluation at e, from start to end.
 func (x *mathRun) windowOf(g *monitorGroup, e, start, end time.Time) heldWindow {
 	mr := x.mr
+	start, end = x.minutes(start, end)
 	x.seen(g, start)
 	g.looked = end
 	of := make([]*measuredGroup, len(x.of))
@@ -374,6 +681,10 @@ func (x *mathRun) gone(q *measuredRun, e, start, end time.Time) bool {
 		return q.none
 	}
 	q.at, q.none = e, true
+	if q.Roll != nil {
+		// One that begins after the window is there to be read, though not in it.
+		end = e.Add(knowsRolled)
+	}
 	for _, g := range q.groups {
 		g.bring(q, e)
 		if x.some(q, g, start, end) {
@@ -403,7 +714,7 @@ func (x *mathRun) apart(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, 
 	for i, q := range x.of {
 		if of[i] != nil && q.whole {
 			if t, ok := x.last(q, of[i], start, end); ok {
-				g.newest(t)
+				of[i].newest(q, g, t)
 			}
 		}
 	}
@@ -415,7 +726,7 @@ func (x *mathRun) alone(q *measuredRun, g *measuredGroup, start, end time.Time) 
 	if g.fed.Before(start) {
 		g.fed = start
 	}
-	if q.Unfilled() {
+	if q.Unfilled() && q.Roll == nil {
 		for j := after(g.points, g.fed); j < len(g.points) && g.points[j].T.Before(end); j++ {
 			g.win.add(g.points[j])
 		}
@@ -425,7 +736,7 @@ func (x *mathRun) alone(q *measuredRun, g *measuredGroup, start, end time.Time) 
 		return v
 	}
 	at := func(t time.Time) (float64, bool) { return g.value(q, t) }
-	g.fed = x.feed(&g.win, g.fed, g.known.Add(1), end, at)
+	g.fed = x.feed(&g.win, g.fed, g.final(q).Add(1), end, at)
 	g.win.drop(start)
 	win := x.held(&g.win, g.fed, end, at)
 	v, _ := win.value(0, 0)
@@ -482,8 +793,14 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 		if !x.zero && x.gone(q, e, start, end) {
 			gone |= 1 << i
 		}
-		if p := of[i]; p != nil && !q.Unfilled() && p.known.Before(till) {
-			till = p.known.Add(1)
+		if p := of[i]; p != nil && (!q.Unfilled() || q.Roll != nil) {
+			if t := p.final(q); t.Before(till) {
+				till = t.Add(1)
+			}
+		} else if q.Roll != nil {
+			if t := e.Add(knowsRolled - q.Roll.Every); t.Before(till) {
+				till = t.Add(1)
+			}
 		}
 	}
 	if g.gone != gone {
@@ -493,6 +810,9 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 	}
 	var divided time.Time // the last it divided by zero at
 	at := func(t time.Time) (float64, bool) {
+		if !x.begun(t, e) {
+			return 0, false
+		}
 		some := false
 		for i, q := range x.of {
 			v, ok := of[i].value(q, t)
@@ -500,9 +820,14 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 				return 0, false
 			}
 			x.vals[i], some = v, some || ok && q.whole
+			x.has[i] = ok && q.whole
 		}
 		if some {
-			g.newest(t)
+			for i, q := range x.of {
+				if x.has[i] {
+					of[i].newest(q, g, t)
+				}
+			}
 		} else if g.last.IsZero() || t.Before(g.since) || t.Sub(g.last) >= newGroupAfter {
 			return 0, false
 		}
@@ -524,10 +849,45 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 	if divided.IsZero() {
 		divided = g.divided
 	}
-	w.full = !x.mr.m.RequireFullWindow || win.full(start, end, x.mr.every, nil)
+	w.full = !x.mr.m.RequireFullWindow || x.full(win, start, end)
 	w.v, w.some = win.value(0, 0)
 	w.divided = !w.some && !divided.IsZero() && !divided.Before(start)
 	w.empty = !w.some && !w.divided
+}
+
+// full is window.full of a window that may be of a .rollup()'s intervals: the
+// first that begins in it is there, or one within its first bucket is.
+func (x *mathRun) full(win window, start, end time.Time) bool {
+	first := start.Add(win.bucket - 1)
+	long := false
+	for _, q := range x.of {
+		if q.Roll == nil {
+			continue
+		}
+		long = true
+		if t := onClock(start.Add(q.Roll.Every-1), q.Roll.Every); t.After(first) {
+			first = t
+		}
+		win.bucket = max(win.bucket, q.Roll.Every)
+	}
+	if !long {
+		return win.full(start, end, x.mr.every, nil)
+	}
+	if win.len() == 0 || win.vals[win.head].T.After(first) {
+		return false
+	}
+	return int(end.Sub(start)/win.bucket)-win.filled(start.UnixNano()%int64(win.bucket)) <= 3
+}
+
+// begun reports whether anything of the query is there at t by the evaluation at
+// e: with nothing but .rollup()s, whose interval none has a point in yet, not.
+func (x *mathRun) begun(t, e time.Time) bool {
+	for _, q := range x.of {
+		if q.Roll == nil || q.there(t, e) {
+			return true
+		}
+	}
+	return false
 }
 
 // project is what labels say of keys.

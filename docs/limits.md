@@ -271,7 +271,8 @@
   `lapilli serve` (those it reads with `--alarms`, one source), not by a pull
   request's recipe or MCP, with no proposals of a change and no writes to
   Datadog. Only the plain query form is replayed, with `.as_count()` or
-  `.as_rate()` or neither, and arithmetic of such metrics and numbers. Each
+  `.as_rate()` or neither, `.rollup()`, and arithmetic of such metrics and
+  numbers. Each
   monitor is evaluated at a second of the minute that Datadog doesn't say, and
   a replay on whole minutes: a firing may start
   or end a minute apart, and a short one, of a window of a minute or two that

@@ -114,7 +114,6 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 		var out []askedRange
 		delay, _ := r.Monitor.Delay(r.Late)
 		for _, m := range q.Metrics() {
-			expr := m.Inner(every)
 			var to time.Time
 			for _, p := range pieces {
 				if p = mathRange(m, p, delay); p[0].Before(to) {
@@ -123,9 +122,16 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 				if to = p[1]; !p[0].Before(p[1]) {
 					continue
 				}
-				out = append(out, askedRange{expr: expr, start: p[0], end: p[1], step: every})
-				if !m.Unfilled() {
-					out = append(out, askedRange{expr: rules.OwnPoints(expr), start: p[0], end: p[1], step: every})
+				values, own, within, level := mathAsks(m, p, every)
+				out = append(out, values)
+				if own != nil {
+					out = append(out, *own)
+				}
+				if within != nil {
+					out = append(out, *within)
+				}
+				if level != nil {
+					out = append(out, *level)
 				}
 			}
 		}
@@ -1293,7 +1299,7 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	if len(m.Query.Math) > 0 {
 		mr.math = newMathRun(mr, kinds)
 		mr.none = m.Query.Value(make([]float64, len(metrics)))
-		mr.zero = m.OnMissing == "default" && mr.math.zero
+		mr.zero = m.OnMissing == "default" && mr.math.counts
 	}
 	e := first
 	if warm && len(pieces) > 0 {
