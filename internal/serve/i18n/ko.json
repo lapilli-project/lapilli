@@ -4881,6 +4881,7 @@
  "it isn't backtested: not even a day of it can be searched within the caps: it takes %d searches in all and %d for the rule that asks most, --grafana-searches is %d and --grafana-searches-per-rule %d": "백테스트하지 않아요: 상한 안에서는 하루치도 검색할 수 없어요. 모두 %d번, 가장 많이 묻는 규칙은 %d번 검색해야 하는데 --grafana-searches는 %d, --grafana-searches-per-rule은 %d예요",
  "Rules searched through Grafana's query API: %d.": "Grafana의 query API로 검색한 규칙: %d개.",
  "Rules not searched, past %s: %d.": "%s 상한을 넘어 검색하지 않은 규칙: %d개.",
+ "Rules the time to search ran out for: %d (--grafana-searches-time sets it).": "시간이 모자라 검색을 마치지 못한 규칙: %d개(시간은 --grafana-searches-time으로 정해요).",
  "The period was shortened to its last day, as much as %s lets be searched.": "검색 상한(%s) 때문에 기간을 마지막 하루로 줄였어요.",
  "The period was shortened to its last %d days, as many as %s lets be searched.": "검색 상한 때문에 기간을 마지막 %d일로 줄였어요(%s).",
  "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "이 기간의 알림 수: 지금 규칙을 다시 돌린 결과 %d건, Grafana 기록 %d건. 다시 돌린 결과는 지금 인덱스에 있는 데이터를 읽어요.",

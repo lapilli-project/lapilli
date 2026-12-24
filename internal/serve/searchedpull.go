@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"lapilli.dev/internal/firing"
 	"lapilli.dev/internal/incident"
+	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/replay"
 	"lapilli.dev/internal/rules"
@@ -354,6 +356,8 @@ type incidentSearched struct {
 	// PastCap are those left as without the flag, not replayed, for a cap,
 	// by its flag.
 	PastCap map[string]int `json:"past_cap,omitempty" jsonschema:"rules not searched, and so not replayed, for a cap, by its flag"`
+	// OutOfTime are those not replayed as the time to search ran out.
+	OutOfTime int `json:"out_of_time,omitempty" jsonschema:"rules not replayed because the time to search ran out (--grafana-searches-time sets it)"`
 }
 
 // incidentSearch is what searching found of an incident's hours.
@@ -388,8 +392,56 @@ func (f incidentSearch) into(ran []rules.Rule, fired *[]firing.Firing) {
 	}
 }
 
+// searchOrder is the rules in effect in the order an incident's backtest
+// takes them to search, so that the caps and the time run out last for those
+// that matter to in: those Grafana's history has a firing of that agrees with
+// it, on from the longest lead before it to its end; then those whose own
+// labels agree with its on a label matched on; then those whose labels say
+// nothing; then those whose labels contradict its. Each in the rules' order.
+// current itself without --grafana-searches.
+func (s *Server) searchOrder(ctx context.Context, current []rules.Rule, in incident.Incident, o verdict.Options) []rules.Rule {
+	if s.cfg.Searches == nil {
+		return current
+	}
+	fired := map[string]bool{}
+	fs, err := s.l.RecordedFiringsOn(ctx, ledger.GrafanaSource, in.Start.Add(-o.MaxLead()), in.EndOr(o.UnknownLen))
+	if err != nil {
+		s.log.Warn("an incident's backtest searches without Grafana's history of firings to go by", "err", err)
+	}
+	for _, f := range fs {
+		if !fired[f.Rule] && o.Agrees(f.Rule, f.Labels, in) {
+			fired[f.Rule] = true
+		}
+	}
+	match := o.Match
+	if in.Match != nil {
+		match = in.Match
+	}
+	rank := func(r rules.Rule) int {
+		if fired[r.Name] {
+			return 0
+		}
+		// A templated value is known only once it fires: it says nothing.
+		labels := maps.Clone(r.AlertLabels())
+		maps.DeleteFunc(labels, func(_, v string) bool { return strings.Contains(v, "{{") })
+		switch {
+		case !in.Labels.Agree(labels, match):
+			return 3
+		case slices.ContainsFunc(match, func(n string) bool {
+			_, its := labels[n]
+			return its && len(in.Labels[n]) > 0
+		}):
+			return 1
+		}
+		return 2
+	}
+	out := slices.Clone(current)
+	slices.SortStableFunc(out, func(a, b rules.Rule) int { return cmp.Compare(rank(a), rank(b)) })
+	return out
+}
+
 // searchIncident searches, with --grafana-searches, the rules in effect that
-// can be, over [from, to]: all of them share it, taken in the rules' order
+// can be, over [from, to]: all of them share it, taken in current's order
 // while they fit both caps, counted before anything is asked. A rule past a
 // cap, and every rule when Grafana can't be read, is left as it is without
 // the flag; one whose search fails or doesn't finish within isn't replayed
@@ -405,6 +457,7 @@ func (s *Server) searchIncident(ctx context.Context, current []rules.Rule, from,
 	rctx, done := context.WithTimeout(sctx, min(within, 10*time.Second))
 	defer done()
 	var take []rules.Rule
+	outOfTime := 0
 	capped := map[string]int{}
 	// Firings are told apart by their rule's name alone, and the report
 	// counts rules of one name together: a rule that shares its name (alike
@@ -437,12 +490,16 @@ func (s *Server) searchIncident(ctx context.Context, current []rules.Rule, from,
 		if err != nil {
 			s.log.Warn("an incident's backtest searched nothing", "err", err)
 		} else {
-			ran, fired := replay.RunEach(with, s.withOthers(s.h), [][]replay.Version{{{Rules: take}}}, from, to, s.cfg.Step, s.cfg.Parallel)
+			inOrder := replay.InOrder(with)
+			ran, fired := replay.RunEach(inOrder, s.withOthers(s.h), [][]replay.Version{{{Rules: take}}}, from, to, s.cfg.Step, s.cfg.Parallel)
 			ok := map[string]bool{}
 			for _, r := range ran[0] {
 				if r.Unsupported == "" {
 					found.ran, ok[r.Name] = append(found.ran, r), true
 					continue
+				}
+				if r.Unsupported == replay.Unfinished {
+					outOfTime++
 				}
 				if found.failed == nil {
 					found.failed = map[string]string{}
@@ -459,8 +516,8 @@ func (s *Server) searchIncident(ctx context.Context, current []rules.Rule, from,
 			found.searches = replay.SearchesOf(with)
 		}
 	}
-	if len(found.ran)+len(capped) > 0 {
-		found.said = &incidentSearched{Rules: len(found.ran), PastCap: capped}
+	if len(found.ran)+len(capped)+outOfTime > 0 {
+		found.said = &incidentSearched{Rules: len(found.ran), PastCap: capped, OutOfTime: outOfTime}
 	}
 	return found
 }

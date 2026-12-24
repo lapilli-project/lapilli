@@ -330,3 +330,37 @@ func TestMigrate030(t *testing.T) {
 		t.Errorf("after migrating, Stock low's copies cover %v: %v", hours(spans), err)
 	}
 }
+
+// RecordedFiringsOn gives the firings on at any time in a period, both ends
+// in, those begun before it too, of the source alone.
+func TestRecordedFiringsOn(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, time.UTC)
+	h := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Hour) }
+	on := func(rule string, from, to int) firing.Firing {
+		f := firing.Firing{Rule: rule, Labels: map[string]string{"service": "orders"}, Start: h(from)}
+		if to > 0 {
+			f.End = h(to)
+		}
+		return f
+	}
+	putFirings(t, l, GrafanaSource, h(0), h(20), []firing.Firing{
+		on("Ended before", 1, 4), on("Begun before", 2, 6), on("Still on", 3, 0), on("Within", 6, 7),
+		on("At the end", 10, 11), on("After", 11, 12)})
+	putFirings(t, l, "other", h(0), h(20), []firing.Firing{on("Elsewhere", 6, 7)})
+	fs, err := l.RecordedFiringsOn(ctx, GrafanaSource, h(4), h(10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range fs {
+		if f.Labels["service"] != "orders" || f.Start.IsZero() {
+			t.Errorf("%+v", f)
+		}
+		got = append(got, f.Rule)
+	}
+	slices.Sort(got)
+	if want := []string{"At the end", "Begun before", "Still on", "Within"}; !slices.Equal(got, want) {
+		t.Errorf("on: %v, want %v", got, want)
+	}
+}

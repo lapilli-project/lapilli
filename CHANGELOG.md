@@ -22,6 +22,9 @@
 - With it, an incident's backtest searches those rules too, and a pull
   request's backtest through `lapilli serve` searches a change to one when it
   asks only what the rules in effect already ask.
+  An incident's searches first the rules most likely to matter to it, says
+  how many the time ran out for, and `--grafana-searches-time` (the chart's
+  `serve.grafanaSearchesTime`) gives it longer.
 - `--client-cert-file` and `--client-key-file` (`verdict`, `serve`,
   `preflight`, `impact suggest`; the chart's `clientCertSecret`) give a
   client certificate to a server that asks for one (mTLS).

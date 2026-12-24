@@ -159,7 +159,11 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	within := min(s.cfg.Timeout, compareTime)
 	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
 	// Searched first, under its own time, which takes none from the rest.
-	found := s.searchIncident(ctx, current, from, to, within/2)
+	searchTime := within / 2
+	if c := s.cfg.Searches; c != nil && c.Time > 0 {
+		searchTime = min(c.Time, s.cfg.Timeout)
+	}
+	found := s.searchIncident(ctx, s.searchOrder(ctx, current, in.Incident, o), from, to, searchTime)
 	out.Searched = found.said
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
 	defer cancel()
@@ -470,6 +474,11 @@ func (s *Server) postIncidentBacktest(w http.ResponseWriter, r *http.Request) {
 	var b *incidentBacktest
 	done, err := s.mayReplay(r.Context(), s.user(r), false)
 	if err == nil {
+		if c := s.cfg.Searches; c != nil && c.Time > 0 {
+			// A longer search leaves little of the server's WriteTimeout
+			// after a wait for the turn: counted again from here.
+			http.NewResponseController(w).SetWriteDeadline(time.Now().Add(2 * time.Minute))
+		}
 		b, err = s.backtestIncident(r.Context(), id, nil)
 		done()
 		s.refundBusy(s.user(r), false, err)

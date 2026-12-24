@@ -441,6 +441,10 @@ serve:
   # 0 keeps them all. With keep: 0, leave it empty.
   keepActivity: ""
   digest: mon@09:00  # the weekly digest, in the zone report.timeZone says (timeZone when empty), until an admin sets it in the UI
+  # With grafanaSearches, the longest an incident's backtest searches for
+  # (--grafana-searches-time), from 1s to 60s; empty for about 12s. A proxy
+  # or an ingress in front may give up on a request sooner.
+  grafanaSearchesTime: ""
   # The replay set beside what really fired (ALERTS, GRAFANA_ALERTS), a day
   # at a time once the runs won't replay it again; a rule whose replay
   # differs says so (docs/design/fidelity.md).

@@ -1135,6 +1135,13 @@ The ledger:
   --grafana-searches-per-rule N
                       as for lapilli verdict: the most searches of one
                       rule, here in one backtest (default 11520)
+  --grafana-searches-time DUR
+                      with --grafana-searches, the longest an incident's
+                      backtest searches for, from 1s to 60s (default: half
+                      of 25s, or of --timeout when shorter), never past
+                      --timeout. A sign-in proxy or an ingress in front may
+                      give up on a request sooner. One comparison runs at a
+                      time, so others wait or are refused meanwhile
 
 Sharing the history with the alerts, so that Lapilli never takes their
 quota (docs/design/quota.md). /metrics counts what this process asks of

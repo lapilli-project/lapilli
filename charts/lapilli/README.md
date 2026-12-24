@@ -1586,6 +1586,9 @@ the loudest, such as `[P1, P2, P3]`, in place of `critical`, `warning`,
 Elasticsearch and OpenSearch by searching them: in `mode: cronjob` in each
 run; in `mode: serve` only when a backtest is asked for, the first being the
 most searches of one backtest.
+`serve.grafanaSearchesTime` (`--grafana-searches-time`, empty for unset) is
+the longest an incident's backtest searches for, from 1s to 60s; it needs
+`grafanaSearches`.
 `serve.criticalSeverities` (`--critical-severities`) says which severities
 the summary, and a `critical.*` goal that names none, count as critical, such
 as `[critical, P1]` (`critical` when empty), and

@@ -76,3 +76,28 @@ func TestPastDeadlineUnfinished(t *testing.T) {
 		t.Errorf("%q", ran[0].Unsupported)
 	}
 }
+
+// asking is a history that keeps the queries asked, in order.
+type asking struct{ exprs *[]string }
+
+func (h asking) QueryRange(_ context.Context, expr string, _, _ time.Time, _ time.Duration) ([]prom.Series, error) {
+	*h.exprs = append(*h.exprs, expr)
+	return nil, nil
+}
+
+// TestInOrder: with InOrder rules are started as given; without it, in an
+// order of their queries.
+func TestInOrder(t *testing.T) {
+	rs := []rules.Rule{{Name: "C", Expr: "c > 0"}, {Name: "A", Expr: "a > 0"}, {Name: "B", Expr: "b > 0"}}
+	for want, ctx := range map[string]context.Context{"[c a b]": InOrder(context.Background()), "[a b c]": context.Background()} {
+		var exprs []string
+		Run(ctx, asking{&exprs}, []Version{{Rules: rs}}, t0, t0.Add(time.Hour), time.Minute, 1)
+		var got []string
+		for _, e := range exprs {
+			got = append(got, e[:1])
+		}
+		if fmt.Sprint(got) != want {
+			t.Errorf("asked %v, want %s", got, want)
+		}
+	}
+}

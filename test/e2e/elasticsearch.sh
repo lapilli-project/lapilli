@@ -257,7 +257,8 @@ if [ "$left" = "[]" ]; then echo "ok: compare left no rule out"; else echo "FAIL
 
 # A week (verdict's --since) of rules every 10s: caps past what it asks.
 pre=$("$work/lapilli" preflight --json --queries --grafana "$gf" --grafana-token-file "$work/viewer" \
-  --grafana-searches 2000000 --grafana-searches-per-rule 100000 --prometheus "$pu" --step 10s || true)
+  --grafana-searches 2000000 --grafana-searches-per-rule 100000 \
+  --grafana-searches-time 60s --prometheus "$pu" --step 10s || true)
 for id in history.grafana queries.grafana; do
   state=$(jq -r --arg i "$id" '.items[] | select(.id == $i) | .state' <<<"$pre")
   if [ "$state" = ok ]; then echo "ok: preflight $id"; else echo "FAILED: preflight $id"; jq -c --arg i "$id" '.items[] | select(.id == $i)' <<<"$pre"; fail=1; fi
@@ -280,7 +281,7 @@ printf 'trust:\n  - name: pulls\n    token_file: %s\n' "$work/pull-token" >"$wor
 sleep 5 # what was asked above is in Grafana's log
 before=$(searches)
 "$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --tz UTC \
-  --backfill 1h --settle 1m --step 10s --prometheus "$pu" "${searching[@]}" --changes \
+  --backfill 1h --settle 1m --step 10s --prometheus "$pu" "${searching[@]}" --grafana-searches-time 60s --changes \
   --ledger "$work/ledger" --listen "127.0.0.1:$port" \
   --backtest-listen "127.0.0.1:$((port + 1))" --backtest-trust "$work/trust.yaml" >"$work/serve.log" 2>&1 &
 served=$!
@@ -323,7 +324,7 @@ check "a sweep searches, and says both counts" "$(curl -s "${as[@]}" -X POST "$s
   "the replay of the rule as it is: ([1-9][0-9]*); Grafana(&#39;|')s history: [1-9][0-9]*\\."
 
 # An incident in the middle of the period: every rule is searched, or says that
-# the few seconds there are for all of them ran out; none that it can't be.
+# the 60s there are for all of them ran out; none that it can't be.
 mid=$(($(date +%s) - 60 - minutes * 30))
 curl -sf -o /dev/null "${as[@]}" -H 'Content-Type: application/json' -X POST "$su/api/v1/incidents" \
   -d "{\"id\": \"INC-1\", \"title\": \"Errors\", \"start\": \"$(iso "$mid")\", \"end\": \"$(iso $((mid + 120)))\"}"

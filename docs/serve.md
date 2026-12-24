@@ -1921,11 +1921,20 @@ before, and its page says so.
   refused when its search fails too; when Grafana couldn't be read it waits
   for the next round.
 - An incident's backtest searches the rules in effect over the incident's
-  hours: all share `N`, in the order of the rules. One past a cap, or all of
-  them when Grafana can't be read, is listed as not replayed, as without the
-  flag; one whose search failed, or didn't finish in the seconds an incident's
-  backtest searches for, is too, and says so. The page and the agent's answer say how many
-  were searched and how many weren't for each cap. No room is worked
+  hours, and all share `N`. It takes first the rules that Grafana's history
+  has a firing of that agrees with the incident, from the longest lead before
+  it to its end. Then come the rules whose own labels agree with the
+  incident's, then those whose labels say nothing, then those whose labels
+  contradict it. Each group keeps the rules' order.
+- One past a cap, or all of them when Grafana can't be read, is listed as not
+  replayed, as without the flag. One whose search failed, or that the time
+  ran out for, is too, and says so.
+- It searches for about 12 seconds in all. `--grafana-searches-time` gives it
+  from 1 to 60 seconds, never past `--timeout`. A sign-in proxy or an ingress
+  in front may give up on a request sooner. One comparison runs at a time, so
+  others wait or are refused meanwhile.
+- The page and the agent's answer say how many rules were searched, how many
+  weren't for each cap, and how many the time ran out for. No room is worked
   out for them. A rule that shares its name with another, alike in group and
   labels too, is left as it is: their firings couldn't be told apart. A
   backtest of an incident with a change still takes
@@ -1943,7 +1952,8 @@ before, and its page says so.
 - A new `for` is written as any Grafana rule's is, after approval and only if
   the rule is as it was backtested. A threshold of a Grafana rule is changed
   by a person, in Grafana.
-- In the chart, `grafanaSearches` and `grafanaSearchesPerRule`.
+- In the chart, `grafanaSearches`, `grafanaSearchesPerRule` and
+  `serve.grafanaSearchesTime`.
 
 With the firings token, `--rules` and `--prometheus` are optional: a team
 with only cloud alarms runs `lapilli serve --jobs-listen :8082
