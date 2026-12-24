@@ -171,6 +171,7 @@
 {{- else if eq .Kind "approved"}}{{tbdi "Approved by %s: %d of %d" (.Name $.Lang) .Of (or .Need $v.Need)}}
 {{- else if eq .Kind "waits"}}{{template "proposalbadge" .Badge}} {{t "waits: it fires now"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
 {{- else if eq .Kind "unread"}}{{template "proposalbadge" .Badge}} {{t "waits: Grafana couldn't be read"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
+{{- else if eq .Kind "unreached"}}{{template "proposalbadge" .Badge}} {{t "waits: where it is written couldn't be read"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
 {{- else if eq .Kind "frozen"}}{{template "proposalbadge" .Badge}} {{t "waits: a change freeze holds it"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
 {{- else if eq .Kind "promoted"}}{{t "Approved, as fewer approvals are needed"}}
 {{- else if eq .Kind "demoted"}}{{t "Waiting for approval again, as more approvals are needed"}}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -201,17 +203,36 @@ type CloudError struct {
 
 func (e CloudError) Error() string { return fmt.Sprintf("the cloud: HTTP %d: %s", e.Code, e.msg) }
 
-// Passing says whether a request failed in a way that passes: the cloud
-// throttled it (429) or failed itself (5xx), or it timed out. Asked again
-// later, it may be answered.
+// HTTPError is Grafana's or a ruler's answer of an HTTP status that isn't
+// what was asked for.
+type HTTPError struct {
+	Code int
+	Msg  string // what is said of it, the status in it
+}
+
+func (e HTTPError) Error() string { return e.Msg }
+
+// Passing says whether a request failed in a way that passes: the server
+// throttled it (429) or failed itself (5xx), it timed out, or the connection
+// was refused, cut, or found no way there, as while a server restarts. Asked
+// again later, it may be answered. A name that isn't found, a certificate
+// that isn't trusted and a request turned away don't pass.
 func Passing(err error) bool {
 	var c CloudError
+	var h HTTPError
 	var n net.Error
 	switch {
 	case errors.As(err, &c):
 		return c.Code == http.StatusTooManyRequests || c.Code >= 500
-	case errors.As(err, &n): // context.DeadlineExceeded's too
-		return n.Timeout()
+	case errors.As(err, &h):
+		return h.Code == http.StatusTooManyRequests || h.Code >= 500
+	case errors.As(err, &n) && n.Timeout(): // context.DeadlineExceeded's too
+		return true
+	}
+	for _, x := range []error{io.EOF, io.ErrUnexpectedEOF, syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EPIPE, syscall.EHOSTUNREACH, syscall.ENETUNREACH} {
+		if errors.Is(err, x) {
+			return true
+		}
 	}
 	return false
 }

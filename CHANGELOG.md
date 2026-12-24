@@ -290,6 +290,11 @@
 
 ### Fixed
 
+- An approved change whose rule couldn't be read just before it was written,
+  as Grafana, a ruler or a cloud was restarting, throttling or failing, failed
+  and had to be proposed again. Nothing had been sent: it waits, approved, for
+  the next round now, and its page, its history and the API say so. One turned
+  away (401, 403) still fails.
 - A change applied through Grafana's or a ruler's API after a change freeze
   ended says that the freeze ended. It said it was read back applied "after it
   couldn't be at first", and one that couldn't be read back right after being

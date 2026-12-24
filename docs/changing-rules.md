@@ -342,6 +342,12 @@ a file, the undo of a `for` or a threshold puts back that one value, though
 other lines changed since; any other is refused once the file changed, and is
 reverted in the repository.
 
+An approved change is written only after its rule is read again. When Grafana,
+the ruler or the cloud can't be reached then, throttles or answers with an
+error of its own (5xx), nothing is sent: the change waits, approved and not
+counted against the limits, is tried again each round, and its page says so.
+When it turns Lapilli away (401, 403), the change fails, saying why.
+
 ## Limits and pausing
 
 At most five deletions a day and twenty changes an hour are carried out

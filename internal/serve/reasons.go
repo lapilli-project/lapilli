@@ -9,7 +9,7 @@ import (
 // Lapilli worded them when it made the move: they are said in the reader's
 // language when shown, through the catalog (stepReason).
 var reasonNotes = []string{
-	firesNote, firedNote, unreadNote, readNote, thawedNote, twoAlikeNote,
+	firesNote, firedNote, unreadNote, readNote, unreachedNote, reachedNote, thawedNote, twoAlikeNote,
 	"the pull request was closed without merging",
 	"merged, but the rule reads as neither it was nor as proposed: the pull request was changed in review",
 	"the rule is gone from Grafana",

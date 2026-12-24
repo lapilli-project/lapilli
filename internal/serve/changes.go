@@ -1734,12 +1734,18 @@ func (s *Server) carryOut(ctx context.Context) error {
 				}
 				continue // the cloud says the alarm fires: it waits, approved, uncounted
 			case errors.Is(err, errWaits):
-				// Grafana couldn't be read, which its page says, or its
-				// namespace is being written: it waits, approved, uncounted.
-				if errors.As(err, new(notRead)) {
-					if err := s.waitsUnread(ctx, p); err != nil {
-						return err
-					}
+				// Grafana, or where it is written, couldn't be read, which
+				// its page says, or its namespace is being written: it
+				// waits, approved, uncounted.
+				note := ""
+				switch {
+				case errors.As(err, new(notRead)):
+					note = unreadNote
+				case errors.As(err, new(notSent)):
+					note = unreachedNote
+				}
+				if err := s.waitsUnread(ctx, p, note); err != nil {
+					return err
 				}
 				continue
 			case errors.Is(err, context.Canceled):
@@ -1762,7 +1768,8 @@ var errPaused = errors.New("changes are paused")
 // Amazon namespace being made, updated or deleted, or a unit another change
 // was sent to and isn't read back yet. It waits, approved and uncounted, to
 // the next round. So does one Grafana couldn't be read to backtest again,
-// which wraps notRead too.
+// which wraps notRead too, and one whose rule couldn't be read just before
+// it was to be written (notSent).
 var errWaits = errors.New("the unit is being written: the change waits")
 
 // errFires is a rule turned off or deleted while the cloud says it fires:
@@ -1785,20 +1792,37 @@ const (
 	readNote   = "Grafana could be read again, and it was carried out then"
 )
 
+// unreachedNote is why an approved change waits when Grafana, a ruler or a
+// cloud failed for a while (source.Passing) as the rule was read again to
+// write it: nothing was sent. reachedNote is what it says once it was
+// carried out after.
+const (
+	unreachedNote = "where it is written couldn't be read just before, so nothing was sent: it waits, approved, and is tried again each round"
+	reachedNote   = "where it is written could be read again, and it was carried out then"
+)
+
+// notSent is a change not sent, as where it is written couldn't be read.
+type notSent struct{ err error }
+
+func (e notSent) Error() string { return e.err.Error() }
+func (e notSent) Unwrap() error { return e.err }
+
 // saidCarried reports whether a reason is what carry says of an approved
 // change that had waited, as it is carried out: true of it still once it is
 // applied, so reading it back isn't said over it.
 func saidCarried(reason string) bool {
-	return reason == firedNote || reason == thawedNote || reason == readNote
+	return reason == firedNote || reason == thawedNote || reason == readNote || reason == reachedNote
 }
 
-// waitsUnread says of an approved change, once, that it waits for Grafana
-// to be read.
-func (s *Server) waitsUnread(ctx context.Context, p ledger.Proposal) error {
-	if p.Reason == unreadNote {
+// waitsUnread says of an approved change, once, that it waits for Grafana,
+// or where it is written, to be read: note is unreadNote or unreachedNote,
+// or empty, to say nothing. One of them isn't said over the other, or a
+// server that comes and goes would add a step each round.
+func (s *Server) waitsUnread(ctx context.Context, p ledger.Proposal, note string) error {
+	if note == "" || p.Reason == unreadNote || p.Reason == unreachedNote {
 		return nil
 	}
-	_, err := s.l.Move(ctx, p.ID, []string{ledger.StateApproved}, ledger.StateApproved, ledger.Proposer, ledger.Step{Reason: unreadNote})
+	_, err := s.l.Move(ctx, p.ID, []string{ledger.StateApproved}, ledger.StateApproved, ledger.Proposer, ledger.Step{Reason: note})
 	if errors.Is(err, ledger.ErrMoved) {
 		return nil
 	}
@@ -1863,7 +1887,11 @@ func (s *Server) carry(ctx context.Context, p ledger.Proposal) error {
 	if err == nil && p.Reason == unreadNote {
 		step.Reason = readNote
 	}
-	if err == nil {
+	if err == nil && p.Reason == unreachedNote {
+		step.Reason = reachedNote
+	}
+	again := err == nil // checked again, and still to be carried out
+	if again {
 		switch p.Path {
 		case ledger.PathGrafana:
 			err = s.grafanaApply(ctx, p, step)
@@ -1886,6 +1914,12 @@ func (s *Server) carry(ctx context.Context, p ledger.Proposal) error {
 				err = refusal{"the proposal names a cloud's alarm, and lapilli serve no longer reads any (--alarms)"}
 			}
 		}
+	}
+	if apiPath(p.Path) && again && source.Passing(err) {
+		// Before anything was sent: what a write came to is read back, not
+		// said by an error (grafanaSettle, apiSettle).
+		s.log.Warn("an approved change waits: where it is written couldn't be read", "proposal", p.ID, "err", err)
+		return fmt.Errorf("%w: %w", errWaits, notSent{err})
 	}
 	var no refusal
 	if errors.As(err, &no) {

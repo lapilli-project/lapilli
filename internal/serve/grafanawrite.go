@@ -19,6 +19,7 @@ import (
 	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
+	"lapilli.dev/internal/source"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -87,7 +88,7 @@ func grafanaFailed(code int, body []byte) error {
 	if len(msg) > 200 {
 		msg = strings.ToValidUTF8(msg[:200], "")
 	}
-	return fmt.Errorf("Grafana: HTTP %d: %s", code, msg)
+	return source.HTTPError{Code: code, Msg: fmt.Sprintf("Grafana: HTTP %d: %s", code, msg)}
 }
 
 // grafanaRule reads a rule from Grafana: as its API gives it, and as its
