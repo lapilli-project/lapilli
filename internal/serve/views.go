@@ -2656,6 +2656,9 @@ type incidentView struct {
 	// TeamName is the team the reader edits, and that owns it, when they are
 	// an editor of that team alone: its tasks are that team's.
 	TeamName string
+	// MissedBy are the changes in effect whose rule, as it was, would have
+	// caught it (changescheck.go).
+	MissedBy []missedByChange
 	// Timeline is when the rules fired around it.
 	Timeline *timelineView
 	// Long is how long it lasted, "" with no end written down; Since, when
@@ -2883,6 +2886,9 @@ func (s *Server) incidentPage(r *http.Request) (any, error) {
 		if b := caughtBarely(v.CaughtBy, kept[in.ID]); b != nil {
 			v.CaughtBarely, v.Barely = b, *b
 		}
+	}
+	if v.MissedBy, err = s.changesMissing(ctx, in, t.o); err != nil {
+		return nil, err
 	}
 	v.Replaying = s.replaying()
 	if !in.End.IsZero() {

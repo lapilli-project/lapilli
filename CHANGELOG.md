@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- For four weeks after a `for`, a threshold or turning a rule off takes
+  effect, its page says when the rule as it was would have caught an incident
+  that the changed rule missed, beside the undo, and whether another rule
+  caught it. The incident's page links the change, and
+  `GET /api/v1/proposals/{id}` gives it as `applied_check`. No rule is
+  written and nothing is proposed. It needs `--changes`.
+
 ## [0.77.0] - 2026-12-26
 
 **The ledger's schema goes from 036 to 038.** The first start of

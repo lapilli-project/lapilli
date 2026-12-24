@@ -575,6 +575,9 @@ type proposalView struct {
 	MayApprove *mayApprove
 	// Add is, of a rule added, where it goes and what it is held to.
 	Add *addView
+	// Check is, of a change in effect, what the incidents since say of it
+	// (changescheck.go).
+	Check *checkView
 	// What its team's boundaries say of it now (bounds.go).
 	proposalBounds
 }
@@ -714,6 +717,9 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	}
 	s.offs(r, p, &v)
 	v.MayApprove = s.mayApproveOf(r, p, v.Need)
+	if v.Check, err = s.checkOf(ctx, p); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 
@@ -1433,6 +1439,10 @@ func (s *Server) apiProposal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.Expectations, out.Tests = x.Text, x.Tests
+	}
+	if out.AppliedCheck, err = s.checkOf(r.Context(), p); err != nil {
+		s.oops(w, r, err)
+		return
 	}
 	writeJSON(w, out)
 }
