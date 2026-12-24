@@ -2,6 +2,7 @@ package serve
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -62,6 +63,9 @@ func (s *Server) postVerdict(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	// The page a notification's link opens says so: use counted, and no
+	// number a goal or a stone reads.
+	c.FromLink = r.PostFormValue("via") == "link"
 	if _, err := s.l.SetVerdict(r.Context(), k, c, s.verdictBy(r), o); err != nil {
 		s.oops(w, r, err)
 		return
@@ -204,6 +208,14 @@ type apiVerdictIn struct {
 	UnrelatedNote *string `json:"unrelated_note"`
 	Action        *string `json:"action"`
 	ActionNote    *string `json:"action_note"`
+	// UntilRecorded keeps "action" for a firing not recorded yet.
+	UntilRecorded bool `json:"until_recorded"`
+}
+
+// apiKept is the answer to a verdict kept until its firing is recorded.
+type apiKept struct {
+	Kept        bool      `json:"kept"`
+	LapsesAfter time.Time `json:"lapses_after"`
 }
 
 // apiVerdictPart is one part of a verdict, as the API gives it.
@@ -270,6 +282,11 @@ func (s *Server) apiPutVerdict(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
+	if in.UntilRecorded && (in.Action == nil || *in.Action != verdict.ActionYes && *in.Action != verdict.ActionNo || in.Unrelated != nil || in.UnrelatedNote != nil) {
+		// The other verdicts need the firing judged.
+		s.oops(w, r, bad("until_recorded keeps \"action\" yes or no, and its note, alone"))
+		return
+	}
 	o, err := s.options(r.Context())
 	if err != nil {
 		s.oops(w, r, err)
@@ -277,6 +294,15 @@ func (s *Server) apiPutVerdict(w http.ResponseWriter, r *http.Request) {
 	}
 	v, err := s.l.SetVerdict(r.Context(), k, ledger.VerdictChange{Unrelated: in.Unrelated, UnrelatedNote: in.UnrelatedNote, Action: in.Action, ActionNote: in.ActionNote},
 		s.verdictBy(r), o)
+	if errors.Is(err, ledger.ErrNoFiring) && in.UntilRecorded {
+		var lapses time.Time
+		if lapses, err = s.keepUntilRecorded(r, in, k.Start); err == nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusAccepted)
+			json.NewEncoder(w).Encode(apiKept{true, lapses.UTC()})
+			return
+		}
+	}
 	if err != nil {
 		s.oops(w, r, err)
 		return
@@ -300,6 +326,31 @@ func (s *Server) apiPutVerdict(w http.ResponseWriter, r *http.Request) {
 		out = apiVerdict{apiFiring: in.apiFiring, OnFiring: true}
 	}
 	writeJSON(w, out)
+}
+
+// keepUntilRecorded keeps the answer of PUT /api/v1/verdicts for a firing
+// not recorded yet, bounded as a link is; a firing that should have been
+// recorded, or of a rule the ledger doesn't have, is ErrNoFiring, as
+// without until_recorded.
+func (s *Server) keepUntilRecorded(r *http.Request, in apiVerdictIn, start time.Time) (time.Time, error) {
+	_, raw, _ := strings.Cut(firingLink{Rule: in.Rule, Labels: in.Labels, Start: start}.query(), "?")
+	k, err := linkOfQuery(raw, s.now())
+	if err != nil {
+		return time.Time{}, err
+	}
+	q := ledger.LinkQuery{Alert: k.alert(), Labels: k.Labels, Start: k.Start}
+	if q.Within, err = s.within(r.Context()); err != nil {
+		return time.Time{}, err
+	}
+	note := ""
+	if in.ActionNote != nil {
+		note = *in.ActionNote
+	}
+	lapses, err := s.l.KeepLinkAnswer(r.Context(), q, *in.Action, note, s.verdictBy(r), s.linkWait())
+	if errors.Is(err, ledger.ErrLinkRecorded) {
+		err = ledger.ErrNoFiring
+	}
+	return lapses, err
 }
 
 func sameLabels(a, b map[string]string) bool {

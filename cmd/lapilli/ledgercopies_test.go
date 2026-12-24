@@ -73,7 +73,7 @@ func TestLedgerCopyCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Close()
-		for _, q := range append(slices.Concat(ledgertest.Undo037, ledgertest.Undo036), "PRAGMA user_version = 35") {
+		for _, q := range append(slices.Concat(ledgertest.Undo038, ledgertest.Undo037, ledgertest.Undo036), "PRAGMA user_version = 35") {
 			if _, err := db.Exec(q); err != nil {
 				t.Fatal(q, err)
 			}

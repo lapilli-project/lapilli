@@ -240,38 +240,7 @@ func (l *Ledger) FiringsForLink(ctx context.Context, q LinkQuery) (LinkMatch, er
 		}
 		looked = looked[:MaxLinkFirings]
 	}
-	var fit []Firing
-	for _, f := range looked {
-		d := int64(within(f.Rule) / time.Second)
-		switch {
-		case !q.Start.IsZero() && abs(f.Start.Unix()-q.Start.Unix()) > d:
-		case q.Start.IsZero() && !q.At.IsZero() && (f.Start.Unix() > q.At.Unix()+d || !f.End.IsZero() && f.End.Unix() < q.At.Unix()-d):
-		case agrees(f.Labels, labels):
-			fit = append(fit, f)
-		}
-	}
-	// With no time and none on now, the latest start alone.
-	if at.IsZero() && len(fit) > 0 && !fit[0].End.IsZero() {
-		latest := fit[0].Start
-		fit = slices.DeleteFunc(fit, func(f Firing) bool { return !f.Start.Equal(latest) })
-	}
-	exact := slices.DeleteFunc(slices.Clone(fit), func(f Firing) bool { return !among(f.Labels, labels) })
-	if !q.Start.IsZero() && len(exact) > 1 {
-		s := q.Start.Unix()
-		near := abs(exact[0].Start.Unix() - s)
-		for _, f := range exact {
-			near = min(near, abs(f.Start.Unix()-s))
-		}
-		exact = slices.DeleteFunc(exact, func(f Firing) bool { return abs(f.Start.Unix()-s) != near })
-	}
-	// Of firings at one distance, one whose labels are the link's own, none
-	// more and none fewer, is the one: so that its own link opens it, and
-	// not also a firing with fewer of those labels.
-	if len(exact) > 1 {
-		if same := slices.DeleteFunc(slices.Clone(exact), func(f Firing) bool { return len(f.Labels) != len(labels) }); len(same) == 1 {
-			exact = same
-		}
-	}
+	fit, exact := linkTies(looked, q, within, labels)
 	switch {
 	case len(exact) == 1:
 		m.State, m.Firings, m.Exact = LinkFound, exact, true
@@ -411,4 +380,53 @@ func (l *Ledger) NotifiedAlert(ctx context.Context, q LinkQuery, w time.Duration
 	}, `SELECT n.at, n.receiver, x.labels FROM notified x JOIN notifications n ON n.id = x.notification_id
 		WHERE x.rule = ? AND x.start_at >= ? AND x.start_at <= ? ORDER BY n.at, n.id LIMIT ?`, q.Alert, s-d, s+d, notifiedLooked)
 	return
+}
+
+// onTime reports whether f is one a link's time could be of: it started
+// within d of the link's start, or was on within d of its time; any, with no
+// time.
+func (q LinkQuery) onTime(f Firing, d time.Duration) bool {
+	s := int64(d / time.Second)
+	switch {
+	case !q.Start.IsZero():
+		return abs(f.Start.Unix()-q.Start.Unix()) <= s
+	case !q.At.IsZero():
+		return f.Start.Unix() <= q.At.Unix()+s && (f.End.IsZero() || f.End.Unix() >= q.At.Unix()-s)
+	}
+	return true
+}
+
+// linkTies are, of the firings looked at, those a link fits (its time, and
+// every label both carry), and of them those that tie exactly: every label
+// of the firing in the link; of several, those nearest its start; of those,
+// the one whose labels are the link's own.
+func linkTies(looked []Firing, q LinkQuery, within Within, labels map[string]string) (fit, exact []Firing) {
+	for _, f := range looked {
+		if q.onTime(f, within(f.Rule)) && agrees(f.Labels, labels) {
+			fit = append(fit, f)
+		}
+	}
+	// With no time and none on now, the latest start alone.
+	if q.time().IsZero() && len(fit) > 0 && !fit[0].End.IsZero() {
+		latest := fit[0].Start
+		fit = slices.DeleteFunc(fit, func(f Firing) bool { return !f.Start.Equal(latest) })
+	}
+	exact = slices.DeleteFunc(slices.Clone(fit), func(f Firing) bool { return !among(f.Labels, labels) })
+	if !q.Start.IsZero() && len(exact) > 1 {
+		s := q.Start.Unix()
+		near := abs(exact[0].Start.Unix() - s)
+		for _, f := range exact {
+			near = min(near, abs(f.Start.Unix()-s))
+		}
+		exact = slices.DeleteFunc(exact, func(f Firing) bool { return abs(f.Start.Unix()-s) != near })
+	}
+	// Of firings at one distance, one whose labels are the link's own, none
+	// more and none fewer, is the one: so that its own link opens it, and
+	// not also a firing with fewer of those labels.
+	if len(exact) > 1 {
+		if same := slices.DeleteFunc(slices.Clone(exact), func(f Firing) bool { return len(f.Labels) != len(labels) }); len(same) == 1 {
+			exact = same
+		}
+	}
+	return fit, exact
 }

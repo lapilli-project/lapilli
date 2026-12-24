@@ -1461,12 +1461,13 @@ func errCode(err error) (int, bool) {
 	case errors.Is(err, ledger.ErrMoved), errors.Is(err, ledger.ErrApproved), errors.Is(err, ledger.ErrProposed), errors.As(err, new(frozenErr)):
 		return http.StatusConflict, true
 	case errors.Is(err, ledger.ErrFiringChanged), errors.Is(err, ledger.ErrSaidUnrelated), errors.Is(err, ledger.ErrCaughtNothing),
-		errors.Is(err, ledger.ErrRealFiring):
+		errors.Is(err, ledger.ErrRealFiring), errors.Is(err, ledger.ErrLinkRecorded),
+		errors.Is(err, ledger.ErrLinkNotExact), errors.Is(err, ledger.ErrLinkAhead):
 		// What a firing is now (docs/design/judging.md, item 3).
 		return http.StatusConflict, true
 	case errors.Is(err, ledger.ErrTooOld), errors.Is(err, ledger.ErrUnrelatedRole):
 		return http.StatusForbidden, true
-	case errors.Is(err, ledger.ErrTooManyVerdicts):
+	case errors.Is(err, ledger.ErrTooManyVerdicts), errors.Is(err, ledger.ErrTooManyLinkAnswers):
 		return http.StatusTooManyRequests, true
 	case errors.Is(err, ledger.ErrDeclared), errors.Is(err, ledger.ErrNamedByDeclared), errors.Is(err, ledger.ErrNotTheUIs):
 		// --config's, or the marked file's: changed in the file alone.

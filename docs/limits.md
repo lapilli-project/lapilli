@@ -258,8 +258,13 @@
 - A notification's link ([firing-links.md](firing-links.md)) finds a
   firing by the alert's labels and start. One Lapilli's replay doesn't
   have, or starts more than two evaluations away, isn't found, and one not
-  replayed yet isn't found until the next run; answers given before then
-  aren't kept. A link sets 1,000 of a rule's firings beside its labels at
+  replayed yet isn't found until the next run. Until then "needed action"
+  alone is kept: not "unrelated" or "This was real", which need the firing
+  judged, and only from a link with `start=`: nothing from a group's link
+  (`at=`), a cloud alarm's or one with no time, nor for a start more than
+  five minutes ahead. A kept answer is attached only to a firing it ties
+  exactly, and lapses when the run after the one that should have recorded
+  it has gone by. A link sets 1,000 of a rule's firings beside its labels at
   most, and lists none past that. A cloud's fixed link doesn't say which of
   an alarm's firings it is about.
 

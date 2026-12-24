@@ -1,7 +1,6 @@
 # A link from each notification to its firing, and a verdict left there
 
-Status: accepted (2026-12-14); step 1 built, step 2 (the answer kept before
-its firing is recorded, and ledger schema 037) to come. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
+Status: built (steps 1 and 2); accepted 2026-12-14. Under [GOVERNANCE.md](../../GOVERNANCE.md) this adds a
 route people reach from outside (a link in a notification) and, in its
 second step, a new kind of data in the ledger (an answer kept until its
 firing is recorded), so it is designed first. With one maintainer it may
@@ -266,7 +265,7 @@ to come back for the rest.
   firing's start and end, and only on a black stone (`Ledger.Real`,
   `internal/ledger/real.go:27`); before the firing is judged its stone
   isn't known (an incident may catch it), and its end isn't either.
-- **Where it is kept: a table of its own** (step 2, schema 037,
+- **Where it is kept: a table of its own** (step 2, schema 038,
   `link_answers`). A verdict is kept by its alert's series and start
   (`verdicts`, unique by `(series_id, start_at)`), and a link's alert may
   be one the ledger has never seen (a new pod), so there is no series to
@@ -276,12 +275,22 @@ to come back for the rest.
 
 What is kept, and for how long:
 
+- **Only from a link that can tie one firing**: one by its `start`. A
+  group's link says `at=`, a time it was on, and names the labels the
+  group shares, so it ties none of a group of several: kept, it would
+  lapse every time and read as a replay gap. A cloud alarm's link and one
+  with no time are the same. For these the page says why it keeps nothing
+  and when the next run records, and the post is refused (409). So it is
+  for a `start` more than five minutes past serve's clock: a made-up link
+  to tomorrow's alert gets no one to answer ahead. (The page itself still
+  reads a time up to a day ahead.)
 - **A row**: the rule's name as the link gives it (a rule the ledger has,
   checked as it is kept), the link's labels (as kept, 64 at most), its
-  `start` or `at`, the answer (`yes` or `no`), its note (500 characters,
-  one line, as a verdict's), who said it and when, the teams their write
-  was limited to (`''` for every team), and the cursor past which it
-  lapses.
+  `start`, the answer (`yes` or `no`), its note (500 characters, one line,
+  as a verdict's), who said it, when and whether as an admin, the teams
+  their write was limited to (`''` for every team), and the cursor past
+  which it lapses. One row for a person and a link: answering again
+  replaces it, and the same answer again writes nothing.
 - **Attached by the judging that records its firing.** `Ledger.judge`
   (`internal/ledger/judge.go:321`) moves people's verdicts to their
   firings before the stones (`moveVerdicts`, `verdicts.go:1210`); right
@@ -293,15 +302,17 @@ What is kept, and for how long:
   since wins). The change row says so ("needed action: yes on RULE
   {labels} at START, said from a link at 14:05"); the row is deleted. It
   isn't counted again against the 30 an hour: it was counted when kept.
-- **Lapses** once the ledger's cursor passes its time plus two
+- **Lapses** once the ledger's cursor passes its start plus two
   evaluations, `--settle` and one `--every`: the run that should have
   recorded the firing has run, and the one after it. It is deleted, and
-  the change row says why ("needed action said from a link on RULE
-  {labels} at START: no firing of it was recorded"). That is a finding
-  in itself: an alert people were paged for that Lapilli's replay doesn't
-  have, which `--check-replay` looks into; `lapilli_serve_link_answers_total{outcome="lapsed"}`
-  counts them. A run held (the history down) holds the cursor, so an
-  answer waits with it.
+  the change row says which of two it was: "no firing of it was recorded"
+  (a finding in itself, an alert people were paged for that Lapilli's
+  replay doesn't have, which `--check-replay` looks into), or "recorded,
+  but the link tied none or several of its firings" (a label left out of
+  the link, or two at one distance). `lapilli_serve_link_answers_total{outcome="lapsed"}`
+  counts both, and those no longer allowed (below); the metric isn't
+  split by why, the activity log says it. A run held (the history
+  down) holds the cursor, so an answer waits with it.
 - **Bounds.** 10,000 rows at most in all, beyond which keeping one is
   refused ("too many answers are waiting for their firings"); each counts
   against its person's 30 verdict writes an hour (`verdictsLeft`,
@@ -309,11 +320,20 @@ What is kept, and for how long:
   copy` carries them.
 - **Who.** As "needed action": an editor, an admin, a team's editor of
   the rule's team as the link's labels make it (`ruleScope`), checked
-  when kept and again, by the teams kept, when attached.
+  when kept and again, by the teams kept, when attached. Who isn't an
+  admin answers for no alert started more than 14 days before, checked at
+  both. An answer is let go at attach, too, when the ledger saw an editor's
+  role taken from its writer's name, or ended, since and none left covers
+  the firing; roles a flag or a group gives aren't in the ledger. Only the
+  ledger's grants are checked at attach, so a role given by a flag or a
+  group is taken as still held. A service account's answer
+  (serviceaccounts.md) is let go when the account was removed since, has
+  ended, or doesn't edit the firing's team; a token taken back takes
+  nothing from what was said with it.
 
-Until step 2 is built, the not-recorded page says when to come back
-(step 1). Without the schema change nothing is kept, and nothing is lost:
-the link works the same once the firing is recorded.
+Where nothing is kept, and in step 1 alone, the not-recorded page says
+when to come back: nothing is lost, and the link works the same once the
+firing is recorded.
 
 ## The page
 
@@ -389,7 +409,8 @@ routes, each carrying the firing's series and start (`firingref`) and
 Not recorded yet (step 2): "Did this need someone to act?" alone, posting
 to `POST /firing/answer` with the link's parameters, and "Lapilli keeps
 your answer until it records the firing, then attaches it; it keeps
-nothing else of this page".
+nothing else of this page". From a link that can't tie one firing, one line
+in its place says why nothing is kept.
 
 No script, as every page (GOVERNANCE, "Safe by default"): the order of the
 offers follows the answer after the post, served again.
@@ -575,7 +596,7 @@ Grafana documents no link setting for PagerDuty, so none is given for it.
 | The page | `internal/serve/templates/firing.html` (new), `page("firing", s.firingPage)` in `web.go` | `firingLine`, `Server.saidOn`, the `verdict` and `firingref` templates of `firings.html`, the stone words of the other pages |
 | Not recorded yet | the same | `Ledger.Cursor` (`ledger.go:664`), `--every`; `notified` near the start |
 | The API | `GET /api/v1/firing` beside `GET /api/v1/verdicts` | `apiFiring`, `verdictOut` (`verdictsweb.go`) |
-| Kept answers (step 2) | `internal/ledger/linkanswers.go`, `schema/037.sql` and `schema/postgres/037.sql`; `POST /firing/answer` under `s.teamWrite` | `verdictsLeft`, `ruleScope`, `changeAt`; attached in `Ledger.judge` after `moveVerdicts`; pruned with `--keep`; copied by `ledger copy` |
+| Kept answers (step 2) | `internal/ledger/linkanswers.go`, `schema/038.sql` and `schema/postgres/038.sql`; `POST /firing/answer` under `s.teamWrite` | `verdictsLeft`, `ruleScope`, `changeAt`; attached in `Ledger.judge` after `moveVerdicts`; pruned with `--keep`; copied by `ledger copy` |
 | Recipes | `recipes/links/` | rendered in a Go test with Alertmanager's data's shape |
 | Docs | `docs/firing-links.md` (new, a line in `docs/README.md` and in `docs/ko/README.md` and `docs/ja/README.md`), `docs/api.md`, `docs/serve.md`, `docs/limits.md`, CHANGELOG | |
 
@@ -817,7 +838,7 @@ link opened sooner says when it will. Its fidelity is the notifications
 tie's: exact as above, the rest listed or said. About 2,500 lines with
 tests.
 
-**Step 2: answers kept until recorded (schema 037; a minor release).**
+**Step 2: answers kept until recorded (schema 038; a minor release).**
 `link_answers`, `POST /firing/answer`, `"until_recorded"` on `PUT
 /api/v1/verdicts`, attached in `judge`, lapsing, the metric, `via` counted
 in `/outcomes`.
@@ -833,7 +854,7 @@ came from links.
 Each proposed answer was accepted on 2026-12-14, as written.
 
 1. **Keep answers before the firing is recorded?** Decided: yes, "needed
-   action" alone, in a table of its own (step 2, schema 037), attached by
+   action" alone, in a table of its own (step 2, schema 038), attached by
    the judging that records the firing, lapsing one run after it should
    have; never "unrelated" or "This was real", which need the firing
    judged.

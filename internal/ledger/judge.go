@@ -336,6 +336,11 @@ func (l *Ledger) judge(t *txn, lo, hi int64, o verdict.Options) error {
 	if lo, hi, err = l.moveVerdicts(t, lo, hi, o); err != nil {
 		return err
 	}
+	// Answers said from a notification's link before their firings were
+	// recorded, each to the firing that is there now.
+	if lo, hi, err = l.attachLinkAnswers(t, lo, hi, o); err != nil {
+		return err
+	}
 	if stale, err := l.staleSignals(t, o); err != nil {
 		return err
 	} else if stale {

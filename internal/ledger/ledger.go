@@ -36,6 +36,8 @@ var schema embed.FS
 // Ledger is a ledger open for reading and writing. Its methods may be
 // called at once from several goroutines; writes take turns.
 type Ledger struct {
+	// linkAnswers counts the kept answers since this ledger was opened.
+	linkAnswers struct{ kept, attached, lapsed atomic.Int64 }
 	// replayed is when the earliest run that replayed the rules replayed
 	// from (ReplayedFrom), read once for each generation of the ledger.
 	replayed struct {
@@ -454,6 +456,9 @@ type txn struct {
 	// changed any week's.
 	weeks []int64
 	all   bool
+	// answers are the kept answers this write kept, attached and lapsed,
+	// counted once it commits (linkanswers.go).
+	answers LinkAnswerCounts
 	// versioned are the names the versions of the rules hold, read once.
 	versioned map[string]bool
 	// marking is whether the ledger keeps a kind of marked window: 0 not
@@ -592,6 +597,7 @@ func (l *Ledger) writeTx(ctx context.Context, counted bool, f func(*txn) error) 
 	if t.recorded {
 		l.recorded.Add(1)
 	}
+	l.countAnswers(t.answers)
 	if len(t.weeks) > 0 || t.all {
 		// The generation this write is counted in, or will be.
 		g := l.gen.Load() + 1

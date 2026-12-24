@@ -171,6 +171,16 @@
   lists it as ended. Schema 037: a release before this one can't open the
   ledger after, so keep a copy first
   ([docs/design/serviceaccounts.md](docs/design/serviceaccounts.md)).
+- A link to an alert's start, opened before its firing is recorded, keeps the
+  answer to "did this need someone to act?" and attaches it when a run records
+  the firing, or lets it lapse, said in the activity log and counted in
+  `lapilli_serve_link_answers_total`. Who answered must still be able to when
+  it is attached: an answer lapses when their role was taken away or has
+  ended, or their service account is gone. `PUT /api/v1/verdicts` takes
+  `until_recorded` for the same, and the Outcomes page counts the firings
+  answered from a link. Schema 038: a release before this one can't open the
+  ledger after, so keep a copy first
+  ([docs/firing-links.md](docs/firing-links.md)).
 - For clusters with their own rules, the chart takes `imagePullSecrets`,
   `priorityClassName`, `proxy` (`http`, `https`, `no`), `extraEnv`,
   `podSecurityContext` (`runAsUser: null` for a UID the cluster assigns) and

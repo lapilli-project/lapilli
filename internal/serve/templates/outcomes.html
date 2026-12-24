@@ -99,6 +99,8 @@
     <div class="tile-value">{{.Open}}</div>
     <div class="tile-of{{if .Overdue}} status-bad{{end}}">{{t "%d overdue" .Overdue}}</div><div class="tile-delta"> </div></div>
 </section>
+{{- if .FromLinks}}
+<p class="quiet">{{if ge .FromLinksPeople 0}}{{t "Firings answered from a notification's link in four weeks: %d, by %d people." .FromLinks .FromLinksPeople}}{{else}}{{t "Firings answered from a notification's link in four weeks: %d." .FromLinks}}{{end}}</p>{{end}}
 {{end}}
 <div class="cards">
 <figure class="card">

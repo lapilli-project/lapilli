@@ -144,6 +144,9 @@ type VerdictChange struct {
 	UnrelatedNote *string
 	Action        *string
 	ActionNote    *string
+	// FromLink says it was said on the page a notification's link opens,
+	// which the change noted keeps, to count its use.
+	FromLink bool
 }
 
 // VerdictBy is who writes a verdict, and when: an admin's reaches any
@@ -259,7 +262,11 @@ func (l *Ledger) SetVerdict(ctx context.Context, k FiringKey, c VerdictChange, w
 		// and takes away no verdict another holds of the firing.
 		_, limited := scopeOf(t.ctx)
 		said := c.Unrelated != nil && !limited && *c.Unrelated != (len(was.Unrelated) > 0)
-		return l.keepVerdict(t, f, was, now, said, w, "verdict on "+firingName(f), o)
+		var via string
+		if c.FromLink && c.Action != nil && *c.Action != "" || c.FromLink && c.Unrelated != nil {
+			via = viaLink
+		}
+		return l.keepVerdict(t, f, was, now, said, w, "verdict on "+firingName(f), via, o)
 	})
 	if errors.Is(err, errNothing) {
 		err = nil
@@ -404,7 +411,7 @@ func sameVerdict(a, b Verdict) bool {
 // it, takes away the verdicts another held of f (movedHeld), each noted as
 // taken away by w: what a person says of f now is what it is. A note
 // rewritten alone, by whoever, takes none away.
-func (l *Ledger) keepVerdict(t *txn, f Firing, was, now Verdict, said bool, w VerdictBy, what string, o verdict.Options) error {
+func (l *Ledger) keepVerdict(t *txn, f Firing, was, now Verdict, said bool, w VerdictBy, what, via string, o verdict.Options) error {
 	if was.ID != 0 && sameVerdict(was, now) {
 		return errNothing
 	}
@@ -429,7 +436,7 @@ func (l *Ledger) keepVerdict(t *txn, f Firing, was, now Verdict, said bool, w Ve
 			}
 		}
 	}
-	if err := changeAt(t, w.now(), w.By, what, verdictShown(was), verdictShown(now)); err != nil {
+	if err := changeAt(t, w.now(), w.By, what, verdictShown(was), shownVia(now, via)); err != nil {
 		return err
 	}
 	// One held by another firing (movedHeld) is judged with it: the
@@ -879,7 +886,7 @@ func (l *Ledger) DeleteVerdict(ctx context.Context, k FiringKey, part string, w 
 		if sameVerdict(was, now) {
 			return ErrNoVerdict
 		}
-		return l.keepVerdict(t, f, was, now, false, w, "verdict on "+firingName(f)+verdictUndone, o)
+		return l.keepVerdict(t, f, was, now, false, w, "verdict on "+firingName(f)+verdictUndone, "", o)
 	})
 	return err
 }
@@ -969,7 +976,8 @@ func (l *Ledger) MovedVerdicts(ctx context.Context, most int, since time.Time) (
 // firing among them, so that an undoing, which may keep no verdict, counts
 // as a saying does.
 func (l *Ledger) VerdictsSince(ctx context.Context, since time.Time, wFrom, wTo time.Time) (int, error) {
-	rows, err := l.r.QueryContext(ctx, "SELECT what, after FROM changes WHERE at >= ? AND what LIKE 'verdict%'", since.Unix())
+	// An answer said from a link and attached since is one too.
+	rows, err := l.r.QueryContext(ctx, "SELECT what, after FROM changes WHERE at >= ? AND (what LIKE 'verdict%' OR what LIKE 'needed action%')", since.Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -984,6 +992,9 @@ func (l *Ledger) VerdictsSince(ctx context.Context, since time.Time, wFrom, wTo 
 		var what, after string
 		if err := rows.Scan(&what, &after); err != nil {
 			return 0, err
+		}
+		if name, ok := linkAnsweredOn(what); ok {
+			what = "verdict on " + name
 		}
 		if _, alert, start, ok := verdictOn(what); ok {
 			in(alert, start)

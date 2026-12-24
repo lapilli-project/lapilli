@@ -188,6 +188,7 @@ The Outcomes page's numbers ([Keep judging](serve.md)), from the ledger.
 
 | Metric | Type | Labels | What it counts |
 |---|---|---|---|
+| `lapilli_serve_link_answers_total` | counter | `outcome` | Answers said from a notification's link before their firing was recorded ([firing-links.md](firing-links.md)), since the process started: `kept`, `attached` to the firing, and `lapsed`, let go without one (the activity log says why) |
 | `lapilli_serve_runs_total` | counter | `kind`, `result` | Runs since the process started, by `kind`, `hourly` or `backfill` (one whose period ends before now), and `result`, `ok`, `failed` or `held` |
 | `lapilli_serve_run_duration_seconds` | gauge | | How long the last run that ended `ok` took; 0 before one |
 | `lapilli_serve_cursor_timestamp_seconds` | gauge | | How far the ledger has firings up to, in Unix seconds; there once a run is recorded |

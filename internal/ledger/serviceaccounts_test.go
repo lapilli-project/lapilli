@@ -367,7 +367,7 @@ func TestMigrate037(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, q := range append(slices.Clone(ledgertest.Undo037), "UPDATE schema_version SET version = 36") {
+		for _, q := range append(slices.Concat(ledgertest.Undo038, ledgertest.Undo037), "UPDATE schema_version SET version = 36") {
 			if _, err := c.Exec(ctx, q); err != nil {
 				t.Fatal(q, err)
 			}
@@ -378,7 +378,7 @@ func TestMigrate037(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, q := range append(slices.Clone(ledgertest.Undo037), "PRAGMA user_version = 36") {
+		for _, q := range append(slices.Concat(ledgertest.Undo038, ledgertest.Undo037), "PRAGMA user_version = 36") {
 			if _, err := l.w.ExecContext(ctx, q); err != nil {
 				t.Fatal(q, err)
 			}

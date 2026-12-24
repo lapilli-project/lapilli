@@ -320,6 +320,7 @@ func (l *Ledger) PruneKeeping(ctx context.Context, before, activity time.Time) e
 		"DELETE FROM edge_retries WHERE to_at < ?",
 		"DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE started < ? LIMIT 5000)",
 		"DELETE FROM results WHERE id IN (SELECT id FROM results WHERE at < ? LIMIT 5000)",
+		"DELETE FROM link_answers WHERE id IN (SELECT id FROM link_answers WHERE time_at < ? LIMIT 5000)",
 		pruneChanges,
 		// A window --config declares stays while it does: the file would make
 		// it again, and tell of it, each time.
