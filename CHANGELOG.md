@@ -294,6 +294,21 @@
   its name and flag, and the goals table no longer breaks a team's name into
   pieces. On a phone the page no longer slides sideways while the board's
   pebbles fall.
+- The rules list inside a kind of marked window or outside it (`during=`,
+  `outside=`, and `/api/v1/rules` with them) judges the firings it counts.
+  It set them against the whole weeks' judged ones, so firings not judged
+  could come out below zero, with precision, noisy and the bars wrong. What
+  isn't counted by kind is no longer given of the whole weeks beside them:
+  deploys, people's verdicts, what was done about the firings, notifications
+  and pages, and firings asleep, off hours or after their incident was over.
+  A rule that fired only outside the kind is no longer said never to have
+  fired (`Silent`).
+- Opening such a list, or `during=deploy`, no longer changes what each rule
+  adds (incidents caught first or alone, spare) on the overview and the
+  other pages until the ledger changed.
+- `during=deploy` keeps each rule with firings during deploys in the weeks
+  shown as it is. It left out its weeks without any, and so counted a part of
+  its firings.
 
 ## [0.76.7] - 2026-12-22
 

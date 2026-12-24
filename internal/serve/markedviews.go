@@ -266,57 +266,77 @@ func markedAsked(q interface{ Get(string) string }) (during, outside string) {
 
 // markedOnly makes t's tallies, of the weeks it holds, those of the
 // firings during the kind in, or outside the kind out: by rule and week,
-// from marked_weeks, whose rows are of firings judged, so excused nothing.
-// during deploy keeps the rules with firings during deploys, as they are:
-// their column as a filter.
-func (s *Server) markedOnly(ctx context.Context, t *tallies, in, out string) error {
+// from marked_weeks, whose rows are of firings judged, so excused nothing;
+// those of them judged, by the record, as the whole weeks' are (judge).
+// What marked_weeks doesn't count by kind is left out rather than given of
+// the whole weeks: deploys, people's verdicts and what was done about the
+// firings (cut). What a rule adds stays reckoned over the whole weeks.
+// during deploy keeps the rules with firings during deploys in the last n
+// weeks, those shown, every week of them as it is: their column as a
+// filter.
+func (s *Server) markedOnly(ctx context.Context, t *tallies, n int, in, out string) error {
 	if in == "" && out == "" {
 		return nil
 	}
+	t.keepEveryone()
+	t.uncut = cloneWeeks(t.by)
 	if in == "deploy" {
-		for _, w := range t.weeks {
+		keep := map[int64]bool{}
+		for _, w := range t.weeks[len(t.weeks)-n:] {
 			for id, x := range t.by[w] {
-				if x.Deploy == 0 {
-					delete(t.by[w], id)
+				keep[id] = keep[id] || x.Deploy > 0
+			}
+		}
+		for _, w := range t.weeks {
+			for id := range t.by[w] {
+				if !keep[id] {
+					t.drop(w, id)
 				}
 			}
 		}
 		return nil
 	}
-	ms, err := s.l.MarkedWeeks(ctx, t.weeks[0], t.weeks[len(t.weeks)-1])
+	ms, err := s.markedWeeksBy(ctx, t, t.weeks[0], t.weeks[len(t.weeks)-1])
 	if err != nil {
 		return err
 	}
+	t.cut = true
 	kind := in + out
-	marked := map[int64]map[int64]ledger.MarkedTally{}
+	type at struct{ w, rule int64 }
+	marked, judged := map[at]ledger.Tally{}, map[at]ledger.Tally{}
 	for _, m := range ms {
 		if m.Kind != kind {
 			continue
 		}
-		if marked[m.At] == nil {
-			marked[m.At] = map[int64]ledger.MarkedTally{}
+		k := at{m.At, m.Rule}
+		x := ledger.Tally{Firings: m.Firings, White: m.White, Refired: m.Refired, Episodes: m.Episodes, EpisodesWhite: m.EpisodesWhite}
+		marked[k] = marked[k].Add(x)
+		if !t.judgedPart(m.On(), m.Rule, m.Signals) {
+			if !t.o.Signals.Named() {
+				continue
+			}
+			// What caught something is judged whatever its signals (judge).
+			x = ledger.Tally{Firings: m.White, White: m.White, Episodes: m.EpisodesWhite, EpisodesWhite: m.EpisodesWhite}
 		}
-		marked[m.At][m.Rule] = m
+		judged[k] = judged[k].Add(x)
+	}
+	counts := func(w, id int64, x ledger.Tally) ledger.Tally {
+		return ledger.Tally{At: w, Rule: id, Firings: x.Firings, White: x.White, Refired: x.Refired, Excused: x.Excused,
+			Episodes: x.Episodes, EpisodesWhite: x.EpisodesWhite}
 	}
 	for _, w := range t.weeks {
 		for id, x := range t.by[w] {
-			m := marked[w][id]
-			if in != "" {
-				if m.Firings == 0 {
-					delete(t.by[w], id)
-					continue
-				}
-				t.by[w][id] = ledger.Tally{At: w, Rule: id, Firings: m.Firings, White: m.White, Refired: m.Refired,
-					Episodes: m.Episodes, EpisodesWhite: m.EpisodesWhite}
-				continue
+			m, j := marked[at{w, id}], judged[at{w, id}]
+			if out != "" {
+				m, j = minus(x, m), minus(t.jby[w][id], j)
 			}
-			x.Firings, x.White, x.Refired = x.Firings-m.Firings, x.White-m.White, x.Refired-m.Refired
-			x.Episodes, x.EpisodesWhite = x.Episodes-m.Episodes, x.EpisodesWhite-m.EpisodesWhite
-			if x.Firings+x.Excused == 0 {
+			if m.Firings+m.Excused == 0 {
+				// Not of ub, by which it is noisy over the whole weeks.
 				delete(t.by[w], id)
+				delete(t.jby[w], id)
 				continue
 			}
-			t.by[w][id] = x
+			t.by[w][id], t.jby[w][id] = counts(w, id, m), counts(w, id, j)
 		}
 	}
 	return nil

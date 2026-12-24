@@ -44,23 +44,46 @@ func (s *Server) readRecord(ctx context.Context, t *tallies) error {
 	return nil
 }
 
+// keepEveryone keeps the tallies as they are, everyone's, before some are
+// left out: what a rule adds is reckoned from them, and kept for every page
+// (credit).
+func (t *tallies) keepEveryone() {
+	if t.everyone != nil {
+		return
+	}
+	t.everyone, t.jeveryone, t.ueveryone = cloneWeeks(t.by), cloneWeeks(t.jby), cloneWeeks(t.ub)
+}
+
+func cloneWeeks(by map[int64]map[int64]ledger.Tally) map[int64]map[int64]ledger.Tally {
+	out := make(map[int64]map[int64]ledger.Tally, len(by))
+	for w, rows := range by {
+		out[w] = maps.Clone(rows)
+	}
+	return out
+}
+
+// fired are the firings by week and rule that say whether a rule fired at
+// all: by, before only those during a kind of marked window were kept.
+func (t *tallies) fired() map[int64]map[int64]ledger.Tally {
+	if t.uncut != nil {
+		return t.uncut
+	}
+	return t.by
+}
+
+// drop leaves rule id out of week w.
+func (t *tallies) drop(w, id int64) {
+	delete(t.by[w], id)
+	delete(t.jby[w], id)
+	delete(t.ub[w], id)
+}
+
 // only keeps, of the tallies, the rules a team owns, judged by the
 // incidents the team owns: its days read where its own record changes
 // within a week, not only where everyone's does. What a rule adds is
 // still reckoned against everyone's: see credit.
 func (s *Server) only(ctx context.Context, t *tallies, o *owners, team ledger.Team) error {
-	t.everyone = make(map[int64]map[int64]ledger.Tally, len(t.by))
-	for w, rows := range t.by {
-		t.everyone[w] = maps.Clone(rows)
-	}
-	t.jeveryone = make(map[int64]map[int64]ledger.Tally, len(t.jby))
-	for w, rows := range t.jby {
-		t.jeveryone[w] = maps.Clone(rows)
-	}
-	t.ueveryone = make(map[int64]map[int64]ledger.Tally, len(t.ub))
-	for w, rows := range t.ub {
-		t.ueveryone[w] = maps.Clone(rows)
-	}
+	t.keepEveryone()
 	// Its weeks judged by the incidents it owns (teamKeeps); everyone's, by
 	// all.
 	t.keptAll, t.team = t.kept, &team
@@ -75,9 +98,7 @@ func (s *Server) only(ctx context.Context, t *tallies, o *owners, team ledger.Te
 	for _, w := range t.weeks {
 		for id := range t.by[w] {
 			if o.rule[t.rules[id].Name] != team.ID {
-				delete(t.by[w], id)
-				delete(t.jby[w], id)
-				delete(t.ub[w], id)
+				t.drop(w, id)
 			}
 		}
 	}
