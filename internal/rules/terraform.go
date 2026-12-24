@@ -307,7 +307,7 @@ func terraformMonitor(addr string, v map[string]any, unknown []string) Rule {
 		doc[k] = v[k]
 	}
 	r := monitorRule(doc, addr, unknown)
-	if v["require_full_window"] == nil && !slices.Contains(unknown, "require_full_window") {
+	if r.Monitor.Composite == nil && v["require_full_window"] == nil && !slices.Contains(unknown, "require_full_window") {
 		missing := "Terraform's JSON doesn't give require_full_window, whose default differs between the API (false) and the provider (true)"
 		if r.Unsupported != "" {
 			missing = r.Unsupported + "; " + missing

@@ -1805,7 +1805,8 @@ nothing is filled in, as with those, and two where it is, and at most as many ag
 `.rollup()`, and one or two requests more where an interval may not be over at
 an evaluation, as one of 5 minutes. `change()` and `pct_change()` read each
 metric twice, now and as it was, so twice as many.
-Monitors of one query share them. The list is read 100 monitors at a
+Monitors of one query share them, and a composite asks for nothing its monitors
+don't, but where a metric reports seldom, whose points are read again for it. The list is read 100 monitors at a
 time; a read that runs out of time goes on from there at the next. So 50 monitors are about 3,700 requests a day and 200 about 14,900,
 or 620 an hour, which is more than the 600 an hour asked for while Datadog's
 answers say no limit. `lapilli preflight` counts them for your monitors.

@@ -304,6 +304,7 @@ func ReadPicked(path string, p Picking) ([]Rule, []Doc, Picked, error) {
 		if err != nil {
 			return nil, nil, picked, err
 		}
+		LinkMonitors(rs)
 		return rs, []Doc{d}, picked, nil
 	}
 	walk := path
@@ -377,6 +378,7 @@ func ReadPicked(path string, p Picking) ([]Rule, []Doc, Picked, error) {
 		}
 		return nil, nil, picked, fmt.Errorf("%s: %w", path, ErrNoneInDir)
 	}
+	LinkMonitors(out)
 	return out, docs, picked, nil
 }
 

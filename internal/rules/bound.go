@@ -98,6 +98,9 @@ func (r Rule) Bounds() []Bound {
 	}
 	var out []Bound
 	if m := r.Monitor; m != nil {
+		if m.Composite != nil {
+			return nil // it has no number of its own
+		}
 		// The threshold a firing starts at: critical alone, when there is a
 		// warning, changes no firing.
 		v, _ := m.Start()

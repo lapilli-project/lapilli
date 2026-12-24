@@ -925,6 +925,7 @@ func FromDocsRecorded(ctx context.Context, docs []Doc, rec *[]Recording) ([]Rule
 		}
 		out = append(out, rs...)
 	}
+	LinkMonitors(out)
 	return out, nil
 }
 

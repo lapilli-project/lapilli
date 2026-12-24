@@ -85,6 +85,12 @@
   nothing left, and then the group is gone and its firing ends; and
   `.fill(zero)` fills nothing in on an `avg:`
   ([docs/design/datadog.md](docs/design/datadog.md#fills-and-zeros)).
+- Datadog's composite monitors are replayed, such as `123 && !456`, from the
+  states of the monitors they name, when those are read with them and replayed.
+  They ask Datadog for nothing more, but where a metric reports seldom. One that Datadog never alerts on, as when a
+  monitor without groups comes after one grouped by a single key, is listed with
+  the order it needs
+  ([docs/design/datadog.md](docs/design/datadog.md#composites)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

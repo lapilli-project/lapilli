@@ -448,10 +448,10 @@ func Steady(versions []replay.Version) []rules.Rule {
 // apart from it.
 func TellApart(sets ...[]rules.Rule) {
 	tellMonitorsApart(sets)
-	for pass := 0; pass < 8; pass++ {
-		if !tellApart(sets, pass > 0) {
-			return
-		}
+	for pass := 0; pass < 8 && tellApart(sets, pass > 0); pass++ {
+	}
+	for _, rs := range sets {
+		rules.NameParts(rs)
 	}
 }
 

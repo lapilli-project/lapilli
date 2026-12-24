@@ -142,8 +142,10 @@ What is replayed is the plain form
 such metrics and numbers with `+`, `-`, `*`, `/`, `default_zero()` and parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
 sum:hits{*}.as_count() * 100 > 5`, and `change()` or `pct_change()` of either,
 such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. Formulas
-(`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, composite and SLO
-monitors and drafts are listed with why, not replayed. With `notify_by`, a
+(`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, SLO
+monitors and drafts are listed with why, not replayed. A composite, such as
+`123 && !456`, is replayed when the monitors it names are read with it and
+replayed ([which aren't](design/datadog.md#composites)). With `notify_by`, a
 firing is of the groups alike in its keys, as Datadog notifies of them.
 
 A firing is a group at Warn or Alert until OK, as `datadog.sh` counts it, so

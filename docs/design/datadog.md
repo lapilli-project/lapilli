@@ -60,7 +60,7 @@ alone doesn't say which can be replayed: the query decides.
 | `metric alert`, `query alert` whose query is of the plain form below | replayed |
 | `query alert` with `anomalies()`, `outliers()`, `forecast()` | not replayed: Datadog's own models, not documented to the point of being computed again |
 | `query alert` with anything step 1 refuses (next section) | not replayed, with its reason |
-| `composite` | not replayed: built of other monitors' states (a later step could combine replayed ones) |
+| `composite` of monitors that are read with it and replayed | replayed from their states ([Composites](#composites)); of any other, not replayed, with which one |
 | `slo alert` | not replayed: built on an SLO's own budget |
 | `service check`, `process alert`, `event alert`, `event-v2 alert`, `log alert`, `trace-analytics alert`, `rum alert`, `audit alert`, `ci-pipelines alert`, `ci-tests alert`, `error-tracking alert`, `database-monitoring alert`, `network-performance alert`, `network-path alert`, `synthetics alert`, `cost alert`, `data-quality alert`, `data-jobs alert`, `llm-observability alert` | not replayed: other products' query engines, not metric history |
 | a monitor with `draft_status: draft` | not replayed: a draft doesn't notify (Sources, "Create a monitor") |
@@ -968,10 +968,10 @@ labels come to the firing's.
 `.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
 and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
 ("Rollups", below), `change` and `pct_change` ("Changes", below), and `fill` and
-`default_zero` ("Fills and zeros", below). Left: formulas (v2's `formulas`),
-`top`, and percentiles on distributions. Each
-comes with what `--check-replay` on a real account showed. Then
-composites of replayed monitors.
+`default_zero` ("Fills and zeros", below), and composites of replayed monitors
+("Composites", below). Left: formulas (v2's `formulas`), `top`, and percentiles
+on distributions. Each comes with what `--check-replay` on a real account
+showed.
 
 ### Step 4: writes, if the maintainer opens them
 
@@ -1455,6 +1455,62 @@ wasn't tried.
 Not tried, and what a replay does: with `notify_no_data` and no `on_missing_data`
 a firing goes on when its group is gone, as without `default_zero()`; zeros count
 as data for `timeout_h`; and in `X + default_zero(Y)` a full window is one X fills.
+
+### Composites
+
+A composite's query is monitors' IDs with `&&`, `||`, `!` and parentheses. A
+replay works out what each of those monitors went through, group by group, and
+brings the states together; it shares their answers from Datadog, but for
+the finer reads of groups that report seldom, which it makes again. The documentation ("Composite Monitor") gives the operators and
+that groups are matched by their tags' values. The rest was seen on a trial
+account on 2026-12-24: 184 composites of 26 monitors, over 27 minutes and ten,
+their states read every few seconds and their events afterwards. The rules
+below give each state read, and each event but 36 of 2,344, all of the case
+that is refused.
+
+- **States.** Alert is over Warn, over No Data, over OK: `&&` is the lesser of
+  the two, `||` the greater. `!` of Alert or Warn is OK and of OK is Alert. **`!`
+  of No Data is OK**, where the documentation says No Data. A monitor's options
+  for missing data count only through its state.
+- **No Data.** A composite without `notify_no_data` keeps its last state at No
+  Data, and one with it goes to No Data. Neither is a recovery, so a firing goes
+  on until OK, as any monitor's does here.
+- **Groups.** They are brought together two sides at a time, as the query is
+  read (`!`, then `&&`, then `||`). The result has the left side's groups and
+  tags, or the right side's when the left has none. A group of the right side
+  goes with one of the left when all its tags' values are among the left one's,
+  whatever the keys; a group with no match is left out.
+- **Never matched.** With one key on the left and no groups on the right, as in
+  `by_host && overall`, Datadog matches nothing and the composite never alerts.
+  `overall && by_host` does. Such a composite isn't replayed, and the reason says
+  which monitor has to come first.
+- **No data at all.** A monitor that never had data, or had none for a day, has
+  no groups at Datadog, even one not grouped by anything, and a composite of it
+  stays at No Data: `firing || never` didn't alert, nor `firing && !never`, with
+  any option for missing data (seen of one that never had data; one two days
+  without shows the same state, with no groups). So it is here, until its data comes. A firing
+  composite one of whose monitors lets go of the group goes on by the state it
+  had last, which wasn't looked at on an account.
+- **Not known.** Where the right side has more keys than the left, or several of
+  its groups match one of the left, Datadog goes by one of them, mostly the last
+  by name but not always. These aren't replayed.
+- **When.** A composite is evaluated each minute, at a second of its own, on its
+  monitors' states 60 seconds before. The replay has every evaluation on the
+  whole minute, so it takes a state two minutes on, about half a minute late on
+  the average. Replayed from the account's metrics, made to cross their
+  thresholds every few minutes, 1,117 of 1,273 groups had the account's firings
+  over 27 minutes, each beginning and end within two minutes; over the ten
+  minutes, where states changed every minute or two, 239 of 349 did. The others
+  are of states that lasted or overlapped a minute or two: a firing that short
+  may be missed, or split.
+
+Up to 32 monitors are taken (Datadog documents 10, and took 11). Datadog refuses a
+composite of composites, and so does Lapilli. A composite has no threshold, so
+there is no sweep, near miss or room for it: its monitors have theirs. A changed
+monitor makes a changed composite in `--compare`. In Terraform a composite names
+its monitors by ID, which a plan doesn't know before they are created: it is read
+from a state, or the API. Not looked at: monitors of windows of a day or more in a
+composite, and downtimes. One with a `timeout_h` of its own isn't replayed.
 
 ## Sources
 

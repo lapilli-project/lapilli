@@ -16,7 +16,18 @@ const notYetDatadogChange = "Not yet for Datadog's monitors: a change to one is 
 // datadogMonitorReasons are every reason internal/rules gives a monitor. A
 // rule may have several, joined with "; ".
 var datadogMonitorReasons = []string{
-	"a composite monitor is built of other monitors' states, which aren't replayed",
+	"it is built of monitors that aren't among those read",
+	"it is built of monitor %s, which isn't among those read",
+	"it is built of monitor %s, which is read twice and not alike",
+	"it is built of monitor %s, a composite too, which Datadog doesn't take",
+	"it is built of monitor %s, which isn't replayed",
+	"its query isn't of monitors' IDs with &&, ||, ! and parentheses",
+	"it is built of more than %s monitors",
+	"its query is too long",
+	"its query is nested too deep",
+	"a composite's timeout_h isn't replayed",
+	"Datadog matches none of its groups, and it never alerts: monitor %s, which has no groups, has to come before monitor %s in its query",
+	"monitor %s is grouped by more keys than monitor %s, which comes before it in its query, and which of its groups Datadog goes by isn't known",
 	"an SLO alert is built on an SLO's budget, not on metric history",
 	"it queries another of Datadog's products, not metric history",
 	"it is a draft, which doesn't notify",
@@ -78,6 +89,8 @@ const (
 // Datadog's client (internal/datadog) give a monitor. Each is a rule's
 // only one; the more exact comes before one that would take it too.
 var datadogReplayReasons = []string{
+	"more than one group of a monitor it is built of matches one of another's, and which of them Datadog goes by isn't known",
+	"the monitors it is built of change state more often, over their groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples",
 	"it is a Datadog monitor, and there is no Datadog to ask (--datadog)",
 	"it fires at more evaluations, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples",
 	"its metric holds more points, over its groups, than one rule is read with (--max-samples): replay a shorter range (--since), or with a larger --max-samples",

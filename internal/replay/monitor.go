@@ -109,6 +109,13 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 
 // monitorRanges are what a replay of r's evaluations in [from, to] asks.
 func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
+	if c := r.Monitor.Composite; c != nil {
+		var out []askedRange
+		for _, of := range c.Of {
+			out = append(out, monitorRanges(of, from, to)...)
+		}
+		return out
+	}
 	every, pieces := monitorPieces(r, from, to)
 	if q := r.Monitor.Query; len(q.Math) > 0 {
 		var out []askedRange
@@ -158,6 +165,7 @@ const (
 	stateWarn
 	stateAlert
 	stateNoData
+	stateGone // of a trail: Datadog has let go of the group
 )
 
 // monitorGroup is a group as a replay follows it.
@@ -188,7 +196,9 @@ type monitorGroup struct {
 	// resolved says timeout_h resolved it: evaluated afresh at its next
 	// point.
 	resolved bool
-	out      []prom.Sample
+	// judged says an evaluation has given it a state.
+	judged bool
+	out    []prom.Sample
 	// assumed says it starts firing for another's sake (held0), until an
 	// evaluation of its own: one gone before any was never seen to.
 	assumed bool
@@ -484,6 +494,9 @@ type monitorRun struct {
 	heldTill time.Time
 	// math is what is read of arithmetic, in place of points and slow.
 	math *mathRun
+	// trails are, for a composite, the states its groups went through, by
+	// their key; nil for any other replay.
+	trails map[string]*trail
 }
 
 // fillFor is how long after a group's own point Datadog fills in for it, at
@@ -677,6 +690,7 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 		// OK ends a firing.
 		if !g.firing && w.spent && !g.last.IsZero() && end.Sub(g.last) >= newGroupAfter {
 			mr.letGo(key, g)
+			mr.note(key, g, e, stateGone)
 			continue
 		}
 		// A firing one quiet as long is parked, once what else could end it
@@ -722,8 +736,11 @@ func (mr *monitorRun) evaluate(e time.Time, emit bool) error {
 				}
 			} else {
 				s := nextState(m, g.state, v)
-				g.state, g.firing, g.assumed = s, s != stateOK, false
+				g.state, g.firing, g.assumed, g.judged = s, s != stateOK, false, true
 			}
+		}
+		if g.judged || g.state != stateOK {
+			mr.note(key, g, e, g.state)
 		}
 		if emit && !mr.values && g.firing {
 			g.out = append(g.out, prom.Sample{T: e, V: 1})
@@ -1271,6 +1288,22 @@ func timesOf(series []prom.Series, all int) []time.Time {
 // window's aggregate at each. With warm, its state is carried in from the
 // metric read before from; without, it starts afresh at from.
 func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to time.Time, values, warm bool) ([]prom.Series, error) {
+	if r.Monitor.Composite != nil {
+		if values {
+			return nil, nil // it has none
+		}
+		return compositeCondition(ctx, h, r, from, to, warm)
+	}
+	mr, err := replayMonitor(ctx, h, r, from, to, values, warm, false)
+	if err != nil {
+		return nil, err
+	}
+	return notified(r.Monitor, mr.series(), values), nil
+}
+
+// replayMonitor is a monitor's evaluations in [from, to], worked out; with
+// trails, its groups' states are kept too.
+func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.Time, values, warm, trails bool) (*monitorRun, error) {
 	target, err := historyFor(h, r)
 	if err != nil {
 		return nil, err
@@ -1293,6 +1326,9 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	mr := &monitorRun{m: m, every: every, delay: delay, values: values,
 		zero:   m.OnMissing == "default" && (m.Query.Mod != "" || kinds[0] == "count"),
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}
+	if trails {
+		mr.trails = map[string]*trail{}
+	}
 	if mr.maxHeld <= 0 {
 		mr.maxHeld = prom.DefaultMaxSamples
 	}
@@ -1377,7 +1413,7 @@ func monitorCondition(ctx context.Context, h History, r rules.Rule, from, to tim
 	if mr.quiet && !values {
 		noteVanished(ctx)
 	}
-	return notified(m, mr.series(), values), nil
+	return mr, nil
 }
 
 // notified are the series as the monitor notifies (notify_by): those of the

@@ -80,7 +80,7 @@ func Unrecorded(ctx context.Context, h replay.History, versions []replay.Version
 		}
 		u.Alerts, u.Top = all, verdict.TopAlerts(top)
 		if m := monitorOf(versions, rr.Rule); m != nil {
-			u.Monitor, u.Below = true, strings.HasPrefix(m.Query.Op, "<")
+			u.Monitor, u.Below, u.Composite = true, strings.HasPrefix(m.Query.Op, "<"), m.Composite != nil
 		}
 		switch counts := countsEvents(versions, rr.Rule); {
 		case counts:
