@@ -1,0 +1,98 @@
+# Taking a change back when it misses an incident
+
+Status: proposed, not built. The questions at the end are the maintainer's.
+
+## Why
+
+A change to a rule is approved on its backtest: the last twelve weeks. What
+comes after can differ. A longer `for` that lost no incident in twelve weeks
+can lose the next one. Today a person has to notice that, find the change
+and ask to undo it. Lapilli can notice: it has the rule as it was, the rule
+as it is, and the incident.
+
+## What it does
+
+An approver may tick a second box when approving a change, off by default:
+
+> Take it back if, within four weeks, it misses an incident the rule as it
+> was would have caught.
+
+From when the change is applied, each incident written down or changed is
+checked, for four weeks:
+
+1. The rule as it was, kept with the proposal, is replayed over the incident
+   beside the rule as it is, over the same history, as a backtest does.
+2. The change is taken back when all of these hold: the rule as it was
+   catches the incident, the rule as it is doesn't, and no other rule caught
+   it.
+3. Taking it back is the undo there is today, a proposal of its own, by the
+   path the change took. Through an API the rule is written back. By a pull
+   request the recipe opens the revert, and a person merges it.
+
+It happens once for a change. The undo's page says which incident, what each
+rule did over it, and who approved this when. It is told as any undo is.
+
+When another rule caught the incident, nothing is taken back: the change's
+page says so, and a person decides.
+
+## What it doesn't do
+
+- **No change nobody approved.** The box is part of the approval, signed with
+  the form as the approval is. Without it nothing is taken back. An agent
+  can't tick it. With `--approvals 2`, the first approver's choice is shown
+  to the second, who approves it with the change.
+- **Only going back.** It writes the rule as it was, never a new value.
+- **Only a `for`, a threshold and turning a rule off.** A deletion, a new
+  rule and a change of words are undone by a person.
+- **Nothing on a guess.** An impact window nobody has decided isn't an
+  incident. A replay that fails, is cut short, or has no history over the
+  incident decides nothing: it is tried again, and the page says so.
+- **Nothing over someone else's change.** When the rule changed since, the
+  undo is refused, as today.
+
+The pause, a change freeze and the hourly limit hold it as they hold any
+change. It waits, and says so.
+
+## What it needs
+
+- **Incidents written down.** With none, nothing is ever taken back. The box
+  says so when no incident began in the last twelve weeks, so that nobody
+  relies on it.
+- **An undo of a rendered rule.** Today the recipe is given a rendered rule's
+  `for` or threshold but not its undo, so a change written into a chart is
+  undone by hand ([rendered-changes.md](rendered-changes.md)). An undo there
+  is the same change with its two values and hashes the other way round, and
+  is found the same way.
+
+## Building it
+
+1. The undo of a rendered rule, through the recipe. Useful by itself.
+2. The check alone: for four weeks after any change, its page says when the
+   rule as it was would have caught an incident that it missed, and offers
+   the undo. Nothing is written.
+3. The box, and the undo made by it. The schema gains what was ticked, by
+   whom, and what became of it.
+
+Each step is a release's worth, and the second shows how often the third
+would act before it can.
+
+## Alternatives
+
+- **Take a change back when the rule fires more than predicted.** It needs no
+  incident, but a busy week looks the same as a bad change. The Outcomes page
+  says it already. Not a reason to write.
+- **Take it back whenever any rule's incident is missed.** An incident neither
+  version catches says nothing about the change.
+- **Approve changes by a policy, with no person.** Against the first
+  principle in GOVERNANCE.md, and not proposed.
+
+## Questions for review
+
+1. GOVERNANCE.md says Lapilli applies a change only once a person has
+   approved it. Is an undo approved in advance, on a condition, within that?
+   Recommended: yes, and say it there in a sentence.
+2. Should the change be kept when another rule caught the incident?
+   Recommended: yes. Nobody went untold, and the change may be why there is
+   less noise.
+3. Four weeks, or a number an operator sets? Recommended: four weeks, as the
+   Outcomes page measures, with no setting until someone needs one.
