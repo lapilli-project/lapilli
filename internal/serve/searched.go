@@ -293,21 +293,23 @@ func (s *Server) fitSearched(sets [][]rules.Rule, from, to time.Time) (time.Time
 }
 
 // searchedEnd is where a searched backtest of the rule the ledger calls name
-// ends: where the copies of Grafana's history of it end, which its firings
-// are counted beside, when that is a day before to at most; else to.
+// ends: the last evaluation the copies of Grafana's history of it hold, which
+// its firings are counted beside, when that is a day before to at most; else
+// to. The copies hold what is before their end, and a replay evaluates the
+// end of its period too.
 func (s *Server) searchedEnd(ctx context.Context, name string, from, to time.Time) (time.Time, error) {
 	_, b, err := s.l.CoverageOf(ctx, ledger.GrafanaSource, name)
 	if err != nil {
 		return to, err
 	}
-	if end := b.Truncate(s.cfg.Step).UTC(); !b.IsZero() && end.Before(to) && to.Sub(end) <= 24*time.Hour && end.After(from) {
+	if end := b.Add(-time.Second).Truncate(s.cfg.Step).UTC(); !b.IsZero() && end.Before(to) && to.Sub(end) <= 24*time.Hour && end.After(from) {
 		return end, nil
 	}
 	return to, nil
 }
 
 // searchedNote is what is said beside a backtest of the rule the ledger
-// calls name, over [from, to), that searched: how it was shortened, and the
+// calls name, over [from, to], that searched: how it was shortened, and the
 // firings the replay of the rule as it is found beside those Grafana's
 // history recorded (on at any time in the period, one begun before it too, as
 // the replay counts), only when the history was copied in over all of the
@@ -318,7 +320,7 @@ func (s *Server) searchedNote(ctx context.Context, name string, from, to time.Ti
 	if err != nil {
 		return nil, err
 	}
-	if !a.IsZero() && !a.After(from) && !b.Before(to) {
+	if !a.IsZero() && !a.After(from) && b.After(to) {
 		n, err := s.l.RuleFiringsOn(ctx, ledger.GrafanaSource, name, from, to)
 		if err != nil {
 			return nil, err

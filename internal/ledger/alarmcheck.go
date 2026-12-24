@@ -54,12 +54,12 @@ func (l *Ledger) firingsWhere(ctx context.Context, where string, args ...any) ([
 }
 
 // RuleFiringsOn counts the firings source recorded of the rule it sent as name
-// that were on at any time in [from, to): begun before from and not yet ended
-// by then, too.
+// that were on at any time from from to to, to itself included, as
+// RecordedFiringsOn gives them.
 func (l *Ledger) RuleFiringsOn(ctx context.Context, source, name string, from, to time.Time) (int, error) {
 	var n int
 	err := l.r.QueryRowContext(ctx, `SELECT count(*) FROM firings f JOIN rules r ON r.id = f.rule_id
-		WHERE r.source = ? AND r.sent = ? AND f.start_at < ? AND (f.end_at IS NULL OR f.end_at > ?)`,
+		WHERE r.source = ? AND r.sent = ? AND f.start_at <= ? AND (f.end_at IS NULL OR f.end_at > ?)`,
 		source, name, to.Unix(), from.Unix()).Scan(&n)
 	return n, err
 }

@@ -484,9 +484,9 @@ func TestServeSearchesApproved(t *testing.T) {
 	}
 }
 
-// The period ends where the copies of Grafana's history end, when that is a
-// day before at most, and a firing on when it begins is counted on both
-// sides.
+// The period ends at the last evaluation the copies of Grafana's history
+// hold, when that is a day before at most, and a firing on when it begins, or
+// that starts as it ends, is counted on both sides.
 func TestServeSearchesCopiesEnd(t *testing.T) {
 	parallel(t)
 	ctx := context.Background()
@@ -501,12 +501,22 @@ func TestServeSearchesCopiesEnd(t *testing.T) {
 		t.Fatalf("proposing: %d %s", code, body)
 	}
 	bt := proposalEvidence(state(t, s, id)).Backtest
-	if x := bt.Searched; !bt.To.Equal(end.Truncate(s.cfg.Step)) || x.Found == nil || *x.Found != 1 || *x.Real != 1 {
+	if x := bt.Searched; !bt.To.Equal(end.Add(-time.Second).Truncate(s.cfg.Step)) || x.Found == nil || *x.Found != 1 || *x.Real != 1 {
 		t.Errorf("to %s, copies to %s: %+v", bt.To, end, x)
 	}
 	rep, _, err := s.sweepRule(ctx, "Errors logged", true, false)
 	if err != nil || !rep.To.Equal(bt.To) || rep.Searched.Real == nil {
 		t.Errorf("sweep: %v %+v", err, rep)
+	}
+	// Grafana's history has it firing from a minute after errorsAt.
+	for to, want := range map[time.Time]int{errorsAt: 0, errorsAt.Add(time.Minute): 1} {
+		if x, err := s.searchedNote(ctx, "Errors logged", errorsAt.Add(-time.Hour), to, 0, "", want); err != nil || x.Real == nil || *x.Real != want {
+			t.Errorf("ending at %s: %+v %v, want %d", to, x, err, want)
+		}
+	}
+	// What the copies end at isn't in them.
+	if x, err := s.searchedNote(ctx, "Errors logged", errorsAt, end, 0, "", 1); err != nil || x.Real != nil {
+		t.Errorf("ending with the copies: %+v %v", x, err)
 	}
 
 	// A day that begins with the rule firing.
