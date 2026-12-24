@@ -103,11 +103,16 @@ type tallies struct {
 	// classes are what judges each day (classOf), worked out once for the
 	// record in effect.
 	classes map[int64]string
+	// cut says its counts are those inside a kind of marked window, or
+	// outside it (markedOnly): what isn't counted by kind isn't shown
+	// beside them. ub stays the whole weeks', by which --noisy-by useful
+	// finds a rule noisy.
+	cut bool
 }
 
 // shown reports whether what was done about the firings is counted and shown
 // (ledger.ResponseInputs.Shown).
-func (t *tallies) shown() bool { return t.inputs.Shown(t.o) }
+func (t *tallies) shown() bool { return !t.cut && t.inputs.Shown(t.o) }
 
 // episodesCounted reports whether the ledger has counted the episodes of
 // week w (docs/design/judging.md, item 2): not yet, after an upgrade or a
@@ -872,6 +877,9 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 	if err != nil {
 		return nil, nil, err
 	}
+	if t.cut { // of the whole weeks' firings, not of those counted
+		late, hours = ledger.Late{}, nil
+	}
 	for _, w := range recent {
 		for id, x := range hours[w] {
 			if l := sum[id]; l != nil {
@@ -896,7 +904,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		}
 		// By what was done about its firings, a rule with no record may be
 		// noisy too.
-		l.Noisy = verdict.RuleNoisy(t.o, at, judged, l.White, l.Responses)
+		l.Noisy = t.noisyOver(recent, id, judged, l.White)
 		l.NoisyFirings, l.NoisyShare = at.Firings, percentOf(at.Precision)
 		l.NoRecord = l.Firings > 0 && judged == 0
 		l.Unrecorded = !l.Noisy && l.Unjudged >= at.Firings
