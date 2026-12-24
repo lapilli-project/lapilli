@@ -363,14 +363,23 @@ type incidentSearch struct {
 	ran      []rules.Rule
 	fired    []firing.Firing
 	searches *replay.Searches
+	// failed is why a rule whose search failed, or didn't finish in time,
+	// isn't replayed, by its uid.
+	failed map[string]string
 }
 
 // into puts the rules searched, and their firings, in place of the same
-// rules in ran, replayed without searching.
+// rules in ran, replayed without searching, and says of one whose search
+// failed that it did: it isn't left out for what its condition reads.
 func (f incidentSearch) into(ran []rules.Rule, fired *[]firing.Firing) {
 	for _, r := range f.ran {
 		if i := slices.IndexFunc(ran, func(x rules.Rule) bool { return x.UID == r.UID }); i >= 0 {
 			ran[i] = r
+		}
+	}
+	for i, r := range ran {
+		if why := f.failed[r.UID]; why != "" && r.Unsupported != "" {
+			ran[i].Unsupported = why
 		}
 	}
 	if len(f.fired) > 0 {
@@ -382,8 +391,9 @@ func (f incidentSearch) into(ran []rules.Rule, fired *[]firing.Firing) {
 // searchIncident searches, with --grafana-searches, the rules in effect that
 // can be, over [from, to]: all of them share it, taken in the rules' order
 // while they fit both caps, counted before anything is asked. A rule past a
-// cap, or whose search fails or doesn't finish within, and every rule when
-// Grafana can't be read, is left as it is without the flag.
+// cap, and every rule when Grafana can't be read, is left as it is without
+// the flag; one whose search fails or doesn't finish within isn't replayed
+// either, and says that is why.
 func (s *Server) searchIncident(ctx context.Context, current []rules.Rule, from, to time.Time, within time.Duration) (found incidentSearch) {
 	c := s.cfg.Searches
 	if c == nil {
@@ -432,7 +442,12 @@ func (s *Server) searchIncident(ctx context.Context, current []rules.Rule, from,
 			for _, r := range ran[0] {
 				if r.Unsupported == "" {
 					found.ran, ok[r.Name] = append(found.ran, r), true
+					continue
 				}
+				if found.failed == nil {
+					found.failed = map[string]string{}
+				}
+				found.failed[r.UID] = r.Unsupported
 			}
 			for _, f := range fired[0] {
 				if ok[f.Rule] {

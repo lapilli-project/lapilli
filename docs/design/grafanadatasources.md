@@ -746,9 +746,10 @@ Where the build differs from the above, or says more:
   worked out for it.
 - An incident's backtest searches the rules in effect that fit both caps, in
   their order, counted before anything is asked, under a time of its own (half
-  of the backtest's), so that it takes none from the rest. A rule left out or
-  failed is not replayed, as without the flag, as is a rule that shares its name with
-  another: a firing and a report tell rules apart by name alone. A rule
+  of the backtest's), so that it takes none from the rest. A rule left out
+  is not replayed, as without the flag, as is a rule that shares its name with
+  another; one that failed, or that the time ran out for, says so instead of
+  what its condition reads: a firing and a report tell rules apart by name alone. A rule
   judged from Grafana's history has no firings in an incident's backtest (it
   is listed as not replayed), so a searched one's are the replay's alone.
 - What a request costs before anything is limited is bounded by the caps:

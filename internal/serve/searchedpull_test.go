@@ -284,8 +284,24 @@ func TestIncidentBacktestSearches(t *testing.T) {
 		}
 	}
 	g, _, b = run(100_000, 100_000, true)
-	if b.Searched != nil || !slices.Equal(b.Unreplayed, off.Unreplayed) || g.searched() == 0 {
+	// It says the search failed, not that such a rule is never replayed.
+	if b.Searched != nil || len(b.Unreplayed) != 1 || !strings.Contains(b.Unreplayed[0], "index not found") || g.searched() == 0 {
 		t.Errorf("failed: %+v %v", b.Searched, b.Unreplayed)
+	}
+	// Nor of one the time ran out for.
+	found = s.searchIncident(ctx, rs, errorsAt.Add(-time.Hour), errorsAt.Add(time.Hour), time.Nanosecond)
+	if len(found.ran) != 0 || found.said != nil {
+		t.Errorf("out of time: %+v", found)
+	}
+	s.searchRead.m = nil
+	if _, err := s.searchedSources(ctx, rs[0].GrafanaUIDs()); err != nil {
+		t.Fatal(err)
+	}
+	found = s.searchIncident(ctx, rs, errorsAt.Add(-time.Hour), errorsAt.Add(time.Hour), time.Nanosecond)
+	ran, fired = replay.RunEach(ctx, nil, [][]replay.Version{{{Rules: rs}}}, errorsAt.Add(-time.Hour), errorsAt.Add(time.Hour), time.Minute, 1)
+	found.into(ran[0], &fired[0])
+	if ran[0][0].Unsupported != replay.Unfinished {
+		t.Errorf("out of time, its data sources known: %q", ran[0][0].Unsupported)
 	}
 }
 
