@@ -408,6 +408,11 @@ func (l *Ledger) Record(ctx context.Context, f Found, o verdict.Options) error {
 		if err := l.addRun(t, f.Run); err != nil {
 			return err
 		}
+		// The runs that should have recorded an answer's firing have gone
+		// by: after judge, which attaches those it recorded.
+		if err := l.lapseLinkAnswers(t, to); err != nil {
+			return err
+		}
 		return setMeta(t.ctx, t, "cursor", strconv.FormatInt(to, 10))
 	})
 }

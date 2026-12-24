@@ -365,6 +365,7 @@ var savedTexts = map[string]string{
 	"verdict-undone": "Undone for %s.",
 	"real":           "Incident %s written from it.",
 	"real-already":   "%s had caught something, or had an incident, already.",
+	"link-kept":      "Lapilli keeps your answer until it records the firing, then attaches it.",
 }
 
 // savedViews are the pages what was kept can be seen on, by what is said

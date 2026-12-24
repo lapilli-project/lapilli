@@ -480,6 +480,10 @@ var whatPhrases = func() []struct {
 	add(`service account (\S+) removed`, "service account %s removed", false)
 	add(`service account (\S+) token made`, "service account %s token made", false)
 	add(`service account (\S+) token taken back`, "service account %s token taken back", false)
+	// A kept answer let go (docs/design/firinglinks.md).
+	for _, why := range ledger.LinkEnds {
+		add(regexp.QuoteMeta(ledger.LinkEndWhat)+`(.+): `+regexp.QuoteMeta(why), ledger.LinkEndWhat+"%s: "+why, false)
+	}
 	add(`comment on task (\d+)`, "comment on task %d", true)
 	add(`comment on rule (.+)`, "comment on rule %s", false)
 	add(`setting (\S+)`, "setting %s", false)

@@ -976,12 +976,12 @@ span.seg-btns > button:hover { filter: none; background: var(--panel); }
 span.seg-btns > button:focus-visible { outline-offset: -3px; }
 span.seg-btns > button[aria-pressed="true"] { background: var(--accent-wash); font-weight: 600; }
 td.said details form { display: grid; gap: var(--sp-1); margin-top: var(--sp-1); }
-/* A notification's link to its firing: the two answers share the decision
+/* A notification's link to its firing: the two answers share the question's
    card, large enough to press on a phone, their words wrapping in every
    language. */
-.decision span.seg-btns.answer { display: flex; }
-.decision span.seg-btns.answer > button { flex: 1 1 0; min-height: 3rem; white-space: normal; }
-.decision input[name="action_note"] { display: block; width: 100%; }
+.card span.seg-btns.answer { display: flex; }
+.card span.seg-btns.answer > button { flex: 1 1 0; min-height: 3rem; white-space: normal; }
+.card input[name="action_note"] { display: block; width: 100%; }
 .badges { display: inline; }
 .badge { margin: .1rem 0; }
 /* On the rules list a row has one loud badge, how it did; the others,

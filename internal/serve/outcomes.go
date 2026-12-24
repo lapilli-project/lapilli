@@ -165,6 +165,11 @@ type use struct {
 	DoneIn  time.Duration `json:"median_done_in_ns"`
 	Open    int           `json:"tasks_open"`
 	Overdue int           `json:"tasks_overdue"`
+	// FromLinks are the firings people answered from a notification's link
+	// in the last four weeks, and FromLinksPeople how many people, -1 when
+	// none are named.
+	FromLinks       int `json:"answered_from_links_4w"`
+	FromLinksPeople int `json:"people_answering_from_links_4w"`
 	// Suggested are the rules the last four digests suggested a longer
 	// "for" for; ActedOn, those a task was made for or that changed since.
 	Suggested int `json:"suggested_4w"`
@@ -641,6 +646,10 @@ func (s *Server) inUse(ctx context.Context, out *outcomes) error {
 		if i < 0 || i >= weeks || c.By == tokenUser || c.By == ledger.FiringsCopier || c.By == ledger.ResponsesCopier || c.By == ledger.GrafanaCopier || c.By == ledger.TaskTracker || c.By == ledger.ChangesCopier || c.By == ledger.Proposer {
 			continue
 		}
+		// A kept answer attached, or let go, is no write of its own.
+		if ledger.LinkFollowUp(c.What) {
+			continue
+		}
 		u.Weeks[i].Edits++
 		who := c.By != "" && c.By != "anonymous"
 		if who {
@@ -653,6 +662,12 @@ func (s *Server) inUse(ctx context.Context, out *outcomes) error {
 				people[c.By] = true
 			}
 		}
+	}
+	if u.FromLinks, u.FromLinksPeople, err = s.l.LinkAnswered(ctx, recent); err != nil {
+		return err
+	}
+	if !named {
+		u.FromLinksPeople = -1
 	}
 	u.People = len(people)
 	for i := range u.Weeks {

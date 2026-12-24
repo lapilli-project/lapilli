@@ -31,6 +31,7 @@ var (
 	undo031   = ledgertest.Undo031
 	undo032   = ledgertest.Undo032
 	undo037   = ledgertest.Undo037
+	undo038   = ledgertest.Undo038
 	undo036   = ledgertest.Undo036
 	undo035   = ledgertest.Undo035
 	undo034   = ledgertest.Undo034
@@ -114,7 +115,7 @@ func TestMigrate022(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, q := range append(slices.Concat(undo037, undo036, undo035, undo034, undo033, undo032, undo031, undo030, undo029, undo028, undo027, undo026, undo025, undo024, undo023, undo022pg), "UPDATE schema_version SET version = 21") {
+		for _, q := range append(slices.Concat(undo038, undo037, undo036, undo035, undo034, undo033, undo032, undo031, undo030, undo029, undo028, undo027, undo026, undo025, undo024, undo023, undo022pg), "UPDATE schema_version SET version = 21") {
 			if _, err := c.Exec(ctx, q); err != nil {
 				t.Fatal(q, err)
 			}
@@ -125,7 +126,7 @@ func TestMigrate022(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, q := range append(slices.Concat(undo037, undo036, undo035, undo034, undo033, undo032, undo031, undo030, undo029, undo028, undo027, undo026, undo025, undo024, undo023, undo022), "PRAGMA user_version = 21") {
+		for _, q := range append(slices.Concat(undo038, undo037, undo036, undo035, undo034, undo033, undo032, undo031, undo030, undo029, undo028, undo027, undo026, undo025, undo024, undo023, undo022), "PRAGMA user_version = 21") {
 			if _, err := l.w.ExecContext(ctx, q); err != nil {
 				t.Fatal(q, err)
 			}

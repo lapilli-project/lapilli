@@ -207,6 +207,11 @@ lapilli_marked_on{kind="sale"} 0
 # HELP lapilli_serve_incidents_passed_over Incidents in the incidents file whose ids the ledger holds from people, and so not read from it.
 # TYPE lapilli_serve_incidents_passed_over gauge
 lapilli_serve_incidents_passed_over 0
+# HELP lapilli_serve_link_answers_total Answers said from a notification's link before their firing was recorded, since lapilli serve started: kept, attached to the firing, and lapsed with no firing to attach to.
+# TYPE lapilli_serve_link_answers_total counter
+lapilli_serve_link_answers_total{outcome="kept"} 0
+lapilli_serve_link_answers_total{outcome="attached"} 0
+lapilli_serve_link_answers_total{outcome="lapsed"} 0
 # HELP lapilli_serve_notices_total Notices since lapilli serve started, by where to and whether they were sent.
 # TYPE lapilli_serve_notices_total counter
 lapilli_serve_notices_total{to="report",result="failed"} 0

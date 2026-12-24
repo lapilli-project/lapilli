@@ -435,6 +435,18 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Write(b.Bytes())
 	}
+	{
+		var b bytes.Buffer
+		answers := s.l.LinkAnswerCounts()
+		b.WriteString("# HELP lapilli_serve_link_answers_total Answers said from a notification's link before their firing was recorded, since lapilli serve started: kept, attached to the firing, and lapsed with no firing to attach to.\n# TYPE lapilli_serve_link_answers_total counter\n")
+		for _, c := range []struct {
+			outcome string
+			n       int64
+		}{{"kept", answers.Kept}, {"attached", answers.Attached}, {"lapsed", answers.Lapsed}} {
+			fmt.Fprintf(&b, "lapilli_serve_link_answers_total{outcome=%q} %d\n", c.outcome, c.n)
+		}
+		w.Write(b.Bytes())
+	}
 	if len(s.sendsTo()) > 0 {
 		// Sending a notice changes no page, so these aren't kept with them.
 		unsent, err := s.l.Unsent(ctx)

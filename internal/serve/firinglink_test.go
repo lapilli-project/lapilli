@@ -148,13 +148,17 @@ func TestFiringLinkStates(t *testing.T) {
 
 	// Not recorded yet: the link's own labels, marked off, and when to come
 	// back.
-	q = "?l.alertname=Errors&l.service=checkout&start=" + strconv.FormatInt(now.Add(time.Hour).Unix(), 10)
+	q = "?l.alertname=Errors&l.service=checkout&start=" + strconv.FormatInt(now.Add(time.Minute).Unix(), 10)
 	if a := linkAPI(t, h, q, vViewer); a.State != "not_recorded" || a.RecordedUntil == nil {
 		t.Errorf("not recorded: %+v", a)
 	}
 	body := pageSays(t, h, "/firing"+q, vEditor, "Lapilli hasn't recorded this alert's firing yet.", "This link's labels", "service=")
-	if strings.Contains(body, `name="action"`) {
-		t.Error("an answer offered before the firing is recorded")
+	// "Needed action" alone is offered, to be kept.
+	if !strings.Contains(body, `action="/firing/answer"`) || strings.Contains(body, `name="unrelated"`) || strings.Contains(body, "This was real") {
+		t.Error("the page of a firing not recorded yet should offer needed action alone")
+	}
+	if body := pageSays(t, h, "/firing"+q, vViewer, "Your role reads; an editor answers here."); strings.Contains(body, `name="action"`) {
+		t.Error("an answer offered to a viewer")
 	}
 
 	// Far from any firing.

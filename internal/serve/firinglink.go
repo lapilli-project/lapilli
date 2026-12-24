@@ -8,6 +8,7 @@ package serve
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net/http"
 	"net/url"
@@ -278,7 +279,10 @@ type linkView struct {
 	Firings, White int
 	// Labels are the link's own, shown where its firing isn't recorded yet,
 	// and NotifiedAt when a notification told of it, to Receiver.
-	Labels     []labelChip
+	Labels []labelChip
+	// Keep says the reader's answer to "needed action" is kept until the
+	// firing is recorded.
+	Keep       bool
 	NotifiedAt time.Time
 	Receiver   string
 }
@@ -336,6 +340,28 @@ func (s *Server) firingPage(r *http.Request) (any, error) {
 		if !m.Cursor.IsZero() {
 			if next := m.Cursor.Add(s.cfg.Settle + s.cfg.Every); next.After(s.now()) {
 				v.Next = next
+			}
+		}
+		// Kept only from a link that can tie one firing (ledger.LinkKeepable):
+		// for the rest, the page says why, and above when the next run comes.
+		switch cant := ledger.LinkKeepable(q, s.verdictBy(r)); {
+		case cant != nil && s.why(r) == "":
+			v.Why = cant.Error()
+			if errors.Is(cant, ledger.ErrTooOld) {
+				v.Why = "Answered only within 14 days of the firing."
+			}
+		default:
+			if v.Keep, err = s.mayKeep(r, m.Rules, k.Labels); err != nil {
+				return nil, err
+			}
+			switch {
+			case v.Keep:
+			case s.why(r) != "":
+				v.Why = s.why(r)
+			case s.role(r) < editor && len(s.editsTeams(r)) == 0:
+				v.Why = "Your role reads; an editor answers here."
+			default:
+				v.Why = "Another team's rule: an editor of that team, or of every team, answers here."
 			}
 		}
 		if s.notifies() {
@@ -437,6 +463,81 @@ func (s *Server) firingRoutes(mux *http.ServeMux, page func(string, func(*http.R
 	}
 	mux.HandleFunc("GET /firing", checked(page("firing", s.firingPage)))
 	mux.HandleFunc("GET /api/v1/firing", checked(s.cached(s.apiFiringLink)))
+	mux.HandleFunc("POST /firing/answer", s.teamWrite(s.postFiringAnswer))
+}
+
+// postFiringAnswer is the form of a page whose firing wasn't recorded yet:
+// "needed action" is kept until it is (docs/design/firinglinks.md), or,
+// recorded since the page was read, said of it at once. What the link holds
+// is bounded and looked up again, as on the page.
+func (s *Server) postFiringAnswer(w http.ResponseWriter, r *http.Request) {
+	if err := form(r); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	path, raw, _ := strings.Cut(r.PostFormValue("link"), "?")
+	if path != "/firing" {
+		s.oops(w, r, bad("link is the page's own"))
+		return
+	}
+	k, err := linkOfQuery(raw, s.now())
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	answer, note := r.PostFormValue("action"), strings.TrimSpace(r.PostFormValue("action_note"))
+	if answer != verdict.ActionYes && answer != verdict.ActionNo {
+		s.oops(w, r, bad("needed action is yes or no"))
+		return
+	}
+	q, m, err := s.findLink(r.Context(), k)
+	switch {
+	case err != nil:
+	case len(m.Rules) == 0:
+		err = ledger.ErrNoFiring
+	case m.State == ledger.LinkFound && m.Exact:
+		f := m.Firings[0]
+		c := ledger.VerdictChange{Action: &answer, FromLink: true}
+		if note != "" {
+			c.ActionNote = &note
+		}
+		var o verdict.Options
+		if o, err = s.options(r.Context()); err == nil {
+			_, err = s.l.SetVerdict(r.Context(), ledger.FiringKey{Rule: f.Rule, Labels: f.Labels, Start: f.Start}, c, s.verdictBy(r), o)
+		}
+		if err == nil {
+			s.wroteAbout(w, r, k.query(), "verdict", "", f.ID)
+			return
+		}
+	case m.State == ledger.LinkNotRecorded:
+		if _, err = s.l.KeepLinkAnswer(r.Context(), q, answer, note, s.verdictBy(r), s.linkWait()); err == nil {
+			s.wrote(w, r, k.query(), "link-kept", 0)
+			return
+		}
+	default:
+		err = ledger.ErrLinkRecorded
+	}
+	s.oops(w, r, err)
+}
+
+// linkWait is how long past its time and two evaluations a kept answer
+// waits: the run that should record its firing, and the one after it.
+func (s *Server) linkWait() time.Duration { return s.cfg.Settle + s.cfg.Every }
+
+// mayKeep reports whether the reader may have an answer kept about the
+// rules a link names.
+func (s *Server) mayKeep(r *http.Request, rules []string, labels map[string]string) (bool, error) {
+	switch {
+	case s.cfg.ReadOnly:
+		return false, nil
+	case s.role(r) >= editor:
+		return true, nil
+	}
+	teams := s.editsTeams(r)
+	if len(teams) == 0 {
+		return false, nil
+	}
+	return s.l.MayKeepFor(r.Context(), rules, labels, teams)
 }
 
 // apiLinkFiring is the firing a link named, as GET /api/v1/firing gives it.

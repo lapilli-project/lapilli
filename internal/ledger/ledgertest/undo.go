@@ -78,6 +78,12 @@ var Undo037 = []string{
 	"DROP TABLE service_accounts",
 }
 
+// Undo038 takes back what schema 038 made, in SQLite and in Postgres
+// alike, for the tests of the migrations before it.
+var Undo038 = []string{
+	"DROP TABLE link_answers",
+}
+
 // Undo036 takes back what schema 036 made, in SQLite and in Postgres
 // alike, for the tests of the migrations before it.
 var Undo036 = []string{
