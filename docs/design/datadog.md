@@ -167,14 +167,15 @@ own in internal/rules/datadog.go, not a general Datadog query parser:
 Since then `.as_count()` and `.as_rate()` are read ("Counts and rates",
 below), and arithmetic of such metrics and numbers, with `+`, `-`, `*`, `/`
 and parentheses ("Arithmetic", below): 16 metrics and 32 levels at most, their
-`by` keys among one another's, as the API has it.
+`by` keys among one another's, as the API has it. So is one `.rollup()` on each
+metric ("Rollups", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
 | In the query | Why not in step 1 |
 |---|---|
 | `change(...)`, `pct_change(...)` | a second window shifted by a timeshift, and `pct_change` is per bucket on the classic path and per window on the `as_count` path ("as_count() in Monitor Evaluations"); later |
-| `.rollup(...)`, `moving_rollup(...)` | in monitors a rollup's intervals are aligned to UNIX time, not to the window, so a monitor may evaluate an incomplete interval ("Rollup"); which ones depends on the evaluation's second, which isn't documented; later |
+| `moving_rollup(...)`, `rollup(...)` as a function, a second `.rollup()` | a window of its own over the intervals, or a rollup of a rollup; neither was tried; later |
 | `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, `fill`, `default_zero`, ...) | each changes the series or no data in its own way; `default_zero()` locks the no-data behaviour ("Configure Monitors"); later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
 | a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
@@ -963,8 +964,8 @@ labels come to the firing's.
 ### Step 3: more of the query
 
 `.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
-and rates", below), and arithmetic ("Arithmetic", below). Left: `.rollup()`
-(asking the same rollup), formulas (v2's `formulas`), `change` and
+and rates", below), arithmetic ("Arithmetic", below) and `.rollup()`
+("Rollups", below). Left: formulas (v2's `formulas`), `change` and
 `pct_change`, `fill` and `default_zero`, `top`, and percentiles on distributions. Each
 comes with what `--check-replay` on a real account showed. Then
 composites of replayed monitors.
@@ -1240,6 +1241,81 @@ couldn't: which side is missing.
 Not asked: `default` with a gauge among counts, replayed as leaving a firing as it
 was; and numbers past what the account's API was tried with, such as `%` and
 `**`, which are refused.
+
+### Rollups
+
+On 2026-12-24 the account was given metrics that rise by one every 10 seconds,
+each group a minute behind the one before, and 202 monitors on them with
+`.rollup()`, so that a threshold was crossed at each minute by another group,
+whose event says the value it was crossed at. Of 1,028 such values, of monitors
+of one metric, 1,012 are what the first six rules below make of the points sent;
+the other 16 are what the rules for `.as_rate()` and for filling in add.
+
+What Datadog does:
+
+- **The intervals are on the clock**, as its documentation says: one of 300
+  seconds begins at :00, :05 and so on, whatever the window.
+- **The window is of whole minutes.** Its end, after `evaluation_delay`, is
+  brought down to the minute, and an evaluation reads the intervals that begin
+  in it. A second either way made values of the two experiments come out wrong.
+- **One that isn't over is read as it is so far**, of the points up to some 55
+  seconds after the evaluation. So the sum of a `.rollup(sum, 300)` over the
+  last 5 minutes falls at each new interval, and a monitor that fires below a
+  threshold may fire at that. `evaluation_delay` moves the window, but doesn't
+  leave out a point known by then.
+- **The window's aggregator is over the intervals**, each of them one value: an
+  `avg` of `.rollup(avg, 60)` isn't weighed by how many points a minute had.
+- **An interval longer than the window** has a value in as many evaluations as
+  the window is long, and then none until the next begins: no evaluation, or
+  `on_missing_data`.
+- **Each source is rolled up by itself**, and the space aggregator is over what
+  they come to: of two sources with peaks at different times, `max` is the mean
+  of the two maxima.
+- **A gauge is filled in by the interval**, where another group has one, up to
+  300 seconds after its own last began. A count or rate isn't, and an interval
+  with none of its points isn't there: with `resolve` a firing ends then.
+- **`.as_count()` and `.rollup()` are the same either way round.** With
+  `.as_rate()`, a `sum` is divided by as much of the interval as has passed, and
+  an `avg` by all of it, so `.as_rate().rollup(avg, 60)` is a sixth of the rate
+  where points come every 10 seconds.
+- **`.rollup(avg)` picks its interval by the window**: 10 seconds up to 30
+  minutes, 20 at 1 hour, 30 at 2, 60 at 4, 120 at 12, 300 at a day and an hour at
+  a week. `.rollup(60)` is `avg`.
+- **`require_full_window` waits** until the first interval that begins in the
+  window is there, or one in the window's first bucket; one as long as the window
+  is always enough.
+
+What the replay does with it: it asks each metric with its `.rollup()` as it is
+written, each interval once, a filled-in one's own points as a second request,
+and, where an interval may not be over, its points every 10 seconds as a third,
+with a fourth for a gauge whose sources have to be filled in beside one another
+(an `avg`, `max` or `min` under another space aggregator). `timeout_h`,
+`no_data_timeframe` and `new_group_delay` go by the points in the intervals, not
+by when those began.
+A metric without one beside it in arithmetic is of the same window. What it says
+is checked against the two experiments (`TestMonitorRollupAsRecorded`), and
+against working every evaluation out again (`TestMonitorRollupEvaluated`).
+`lapilli verdict`, through the API, had the firings of 829 of the 862 groups
+within a minute of the account's: 17 of the others are of windows of a day or a
+week, evaluated at other minutes, and 16 of an interval that isn't over.
+
+Where it may differ:
+
+- An account evaluates at some second of the minute, and the replay takes the
+  points of the half minute: of an interval that isn't over, a firing may start
+  or end a minute apart, and a value close to the threshold may cross it at one
+  and not the other.
+- Of an interval that isn't over, a group's sources are brought together every
+  10 seconds, before it is rolled up. A `max` or `min` of several isn't quite the
+  account's until it is over; nor is a `sum` or `count` under a space aggregator
+  other than `sum`, or a count's `avg`, where the sources report at different
+  times or in different numbers.
+- `.as_rate()` with `max`, `min` or `count` on an interval that isn't over is
+  divided by all of it, as `avg` is; that wasn't tried.
+
+Refused, each with why: an interval that isn't a whole number of 10 seconds,
+whose window came out otherwise; `.rollup(avg)` on a window that wasn't tried;
+and `daily`, `weekly` and other calendar forms.
 
 ## Sources
 

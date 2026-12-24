@@ -1796,7 +1796,9 @@ replayed and two counts of how often its groups report: three requests
 a run, so about 72 a day at `--every 1h`, and each metric's type once a day; one
 with `.as_count()` or `.as_rate()` needs no counts, a third of that. One of
 arithmetic asks, for each metric in it, one request with those and two without,
-and at most as many again for the day read before the hours.
+and at most as many again for the day read before the hours; so does one with
+`.rollup()`, and one or two requests more where an interval may not be over at
+an evaluation, as one of 5 minutes.
 Monitors of one query share them. The list is read 100 monitors at a
 time; a read that runs out of time goes on from there at the next. So 50 monitors are about 3,700 requests a day and 200 about 14,900,
 or 620 an hour, which is more than the 600 an hour asked for while Datadog's

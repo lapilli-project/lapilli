@@ -27,27 +27,27 @@ func TestMonitorQuery(t *testing.T) {
 		inner string
 	}{
 		{"avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90",
-			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil},
+			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil, nil},
 			"rollup(avg:system.cpu.user{env:prod} by {host}.rollup(avg, 10), 'avg', 60)"},
 		{"max(last_1h):sum:checkout.errors{*} >= 1.5",
-			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil},
+			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil, nil},
 			"rollup(sum:checkout.errors{*}.rollup(avg, 10), 'max', 60)"},
 		{"min(last_1d):min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device} < -2e3",
-			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil},
+			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil, nil},
 			"rollup(min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(avg, 10), 'min', 60)"},
 		{"sum(last_1w):max:queue.depth{team:a,!env:dev} != 0",
-			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil},
+			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil, nil},
 			"rollup(max:queue.depth{team:a,!env:dev}.rollup(avg, 10), 'sum', 60)"},
 		// A tag's value may look like a function: it is the scope's, sent as
 		// it is.
 		{"sum(last_5m):sum:checkout.errors{env:prod} by {service}.as_count() > 20",
-			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil},
+			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil, nil},
 			"rollup(sum:checkout.errors{env:prod} by {service}.as_count().fill(null).rollup(sum, 10), 'sum', 60)"},
 		{"avg(last_5m):sum:checkout.errors{*}.as_rate() > 0.5",
-			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil},
+			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil, nil},
 			"rollup(sum:checkout.errors{*}.as_rate().fill(null).rollup(avg, 10), 'avg', 60)"},
 		{"avg(last_15m):avg:a.b{path:/x.rollup(1)} == 1",
-			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil},
+			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil, nil},
 			"rollup(avg:a.b{path:/x.rollup(1)}.rollup(avg, 10), 'avg', 60)"},
 	} {
 		got, err := parseMonitorQuery(c.query)
@@ -76,8 +76,20 @@ func TestMonitorQuery(t *testing.T) {
 		"percentile(last_5m):p95:a.b{*} > 1":                                                        "percentile",
 		"avg(last_5m):sum:a.b{*}.as_count() > 1":                                                    "as_count with the time aggregation sum",
 		"sum(last_5m):sum:a.b{*}.as_count().as_rate() > 1":                                          "plain form",
-		"avg(last_5m):avg:a.b{*}.rollup(sum, 30) > 1":                                               "rollup",
-		"avg(last_5m):moving_rollup(avg:a.b{*}, 60, 'sum') > 1":                                     "rollup",
+		"avg(last_5m):moving_rollup(avg:a.b{*}, 60, 'sum') > 1":                                     "the function moving_rollup",
+		"avg(last_5m):rollup(avg:a.b{*}, 'avg', 60) > 1":                                            "the function rollup",
+		"avg(last_5m):avg:a.b{*}.rollup() > 1":                                                      "isn't of the form",
+		"avg(last_5m):avg:a.b{*}.rollup(p95, 60) > 1":                                               "isn't of the form",
+		"avg(last_5m):avg:a.b{*}.rollup('avg, 60) > 1":                                              "isn't of the form",
+		"avg(last_5m):avg:a.b{*}.rollup(avg60) > 1":                                                 "isn't of the form",
+		"avg(last_5m):avg:a.b{*}.rollup(, 60) > 1":                                                  "isn't of the form",
+		"avg(last_1d):avg:a.b{*}.rollup(avg, daily, 12am) > 1":                                      "isn't of the form",
+		"avg(last_5m):avg:a.b{*}.rollup(avg, 7) > 1":                                                "10 seconds",
+		"avg(last_5m):avg:a.b{*}.rollup(avg, 0) > 1":                                                "10 seconds",
+		"avg(last_5m):avg:a.b{*}.rollup(avg, 172800) > 1":                                           "up to a day",
+		"avg(last_3h):avg:a.b{*}.rollup(avg) > 1":                                                   "names no interval",
+		"avg(last_5m):avg:a.b{*}.rollup(max, 60).rollup(avg, 300) > 1":                              "plain form",
+		"avg(last_5m):sum:a.b{*}.as_count().rollup(sum, 60) > 1":                                    "as_count with the time aggregation sum",
 		"avg(last_5m):avg:a.b{*} / > 1":                                                             "plain form",
 		"avg(last_5m):(avg:a.b{*} > 1":                                                              "plain form",
 		"avg(last_5m):avg:a.b{*}) > 1":                                                              "plain form",
@@ -109,6 +121,42 @@ func TestMonitorQuery(t *testing.T) {
 	} {
 		if _, err := parseMonitorQuery(query); err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%.80q: %v, want %q", query, err, why)
+		}
+	}
+}
+
+// A .rollup() is asked as it is written, with the interval an account gave one
+// that names none.
+func TestMonitorRollup(t *testing.T) {
+	for _, c := range []struct{ query, inner, own, within, level string }{
+		{"avg(last_5m):avg:a.b{x:1} by {host}.rollup(max, 300) > 1", "avg:a.b{x:1} by {host}.rollup(max, 300)",
+			"avg:a.b{x:1} by {host}.fill(null).rollup(max, 300)", "avg:a.b{x:1} by {host}.fill(null).rollup(max, 10)", "avg:a.b{x:1} by {host}.rollup(max, 10)"},
+		{"avg(last_5m):avg:a.b{*}.rollup('sum',60) > 1", "avg:a.b{*}.rollup(sum, 60)", "avg:a.b{*}.fill(null).rollup(sum, 60)", "avg:a.b{*}.fill(null).rollup(sum, 10)", ""},
+		{"avg(last_5m):avg:a.b{*}.rollup(60) > 1", "avg:a.b{*}.rollup(avg, 60)", "avg:a.b{*}.fill(null).rollup(avg, 60)", "avg:a.b{*}.fill(null).rollup(avg, 10)", ""},
+		{"avg(last_1h):avg:a.b{*}.rollup(count) > 1", "avg:a.b{*}.rollup(count, 20)", "avg:a.b{*}.fill(null).rollup(count, 20)", "avg:a.b{*}.fill(null).rollup(count, 10)", ""},
+		{"avg(last_15m):avg:a.b{*}.rollup(avg) > 1", "avg:a.b{*}.rollup(avg, 10)", "avg:a.b{*}.fill(null).rollup(avg, 10)", "avg:a.b{*}.fill(null).rollup(avg, 10)", ""},
+		// The same either way round, and with nothing to fill in.
+		{"sum(last_5m):sum:a.b{*}.as_count().rollup(sum, 120) > 1", "sum:a.b{*}.as_count().fill(null).rollup(sum, 120)", "", "sum:a.b{*}.as_count().fill(null).rollup(sum, 10)", ""},
+		{"sum(last_5m):sum:a.b{*}.rollup(sum, 120).as_count() > 1", "sum:a.b{*}.as_count().fill(null).rollup(sum, 120)", "", "sum:a.b{*}.as_count().fill(null).rollup(sum, 10)", ""},
+		// One metric, however its interval is written.
+		{"avg(last_5m):avg:a.b{*}.rollup(avg) + avg:a.b{*}.rollup(avg, 10) - avg:a.b{*}.rollup(10) > 1", "avg:a.b{*}.rollup(avg, 10)", "avg:a.b{*}.fill(null).rollup(avg, 10)", "avg:a.b{*}.fill(null).rollup(avg, 10)", ""},
+	} {
+		got, err := parseMonitorQuery(c.query)
+		if err != nil {
+			t.Errorf("%s: %v", c.query, err)
+			continue
+		}
+		if len(got.Metrics()) != 1 {
+			t.Fatalf("%s: %d metrics", c.query, len(got.Metrics()))
+		}
+		q := got.Metrics()[0]
+		inner := q.Inner(time.Minute)
+		within, level := q.Within()
+		if inner != c.inner || within != c.within || level != c.level || c.own != "" && OwnPoints(inner) != c.own {
+			t.Errorf("%s: asked %s, own %s, within %s, level %s", c.query, inner, OwnPoints(inner), within, level)
+		}
+		if v := got.Value([]float64{7}); v != 7 {
+			t.Errorf("%s: of 7 comes to %v", c.query, v)
 		}
 	}
 }
@@ -177,6 +225,7 @@ func FuzzMonitorQuery(f *testing.F) {
 	f.Add("max(last_1d):sum:a.b{x IN (1,2)} <= -1.5e3")
 	f.Add("sum(last_5m):sum:a.b{*} by {host}.as_count() > 1")
 	f.Add("change(sum(last_5m),last_5m):sum:a.b{*} > 1")
+	f.Add("sum(last_5m):sum:a.b{*} by {host}.rollup('sum', 60).as_count() > 1")
 	f.Add("avg(last_5m):100 - (avg:a.b{*} by {host} / -avg:c.d{*}) * 1e2 > 1")
 	f.Fuzz(func(t *testing.T, s string) {
 		q, err := parseMonitorQuery(s)

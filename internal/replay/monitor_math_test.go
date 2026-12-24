@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -41,7 +42,102 @@ func (d *several) QueryRange(ctx context.Context, expr string, start, end time.T
 	if len(groups) == 0 {
 		return nil, nil
 	}
+	if m := rolledUp.FindStringSubmatch(expr); m != nil {
+		if start.Unix()%int64(step/time.Second) != 0 || end.Unix()%int64(step/time.Second) != 0 {
+			return nil, fmt.Errorf("asked for a part of an interval: %s from %s", expr, start)
+		}
+		return d.rolled(expr, m[1], strings.Contains(expr, "as_rate"), strings.Contains(expr, ".fill(null)"), start, end, step), nil
+	}
 	return newFilled(groups).QueryRange(ctx, expr, start, end, step)
+}
+
+var rolledUp = regexp.MustCompile(`\.rollup\(([a-z]+), [0-9]+\)$`)
+
+// began is when the interval of a .rollup() that o is in did, on the clock.
+func began(o, every int) int {
+	clock := int(ddT0.Unix())
+	return (o+clock)/every*every - clock
+}
+
+// rolled answers a query's own .rollup(): a value at each interval's start, of
+// each source by itself (node|source), filled in, unless null, as points are,
+// and then the group's.
+func (d *several) rolled(expr, how string, rate, null bool, start, end time.Time, step time.Duration) []prom.Series {
+	every := int(step / time.Second)
+	_, scope, _ := strings.Cut(expr, "{k:")
+	scope, _, _ = strings.Cut(scope, "}")
+	k, only, one := strings.Cut(scope, ",node:")
+	of := map[string]map[int]float64{} // by source, each interval
+	for source, pts := range d.sent[k] {
+		if node, _, _ := strings.Cut(source, "|"); one && node != only {
+			continue
+		}
+		in := map[int]map[int]float64{}
+		for o, v := range pts {
+			if b := began(o, every); in[b] == nil {
+				in[b] = map[int]float64{o: v}
+			} else {
+				in[b][o] = v
+			}
+		}
+		of[source] = map[int]float64{}
+		for b, vs := range in {
+			of[source][b] = aggregate(how, vs)
+			if rate {
+				of[source][b] /= float64(every)
+			}
+		}
+	}
+	space, _, _ := strings.Cut(expr, ":")
+	sources := newFilled(of)
+	all := map[string]map[int]float64{}
+	for _, b := range sources.times {
+		vs := map[string]map[int]float64{}
+		for i, source := range slices.Sorted(maps.Keys(of)) {
+			node, _, _ := strings.Cut(source, "|")
+			if !strings.Contains(expr, "} by {") {
+				node = ""
+			}
+			v, ok := of[source][b]
+			if !ok && !null {
+				v, ok = sources.value(source, b, math.MaxInt)
+			}
+			if ok {
+				if vs[node] == nil {
+					vs[node] = map[int]float64{}
+				}
+				vs[node][i] = v
+			}
+		}
+		for node, vs := range vs {
+			if all[node] == nil {
+				all[node] = map[int]float64{}
+			}
+			all[node][b] = aggregate(space, vs)
+		}
+	}
+	f := newFilled(all)
+	var out []prom.Series
+	for _, node := range slices.Sorted(maps.Keys(all)) {
+		s := prom.Series{Labels: map[string]string{}}
+		if node != "" {
+			s.Labels["node"] = node
+		}
+		for _, b := range f.times {
+			t := ddT0.Add(time.Duration(b) * time.Second)
+			v, ok := all[node][b]
+			if !ok && !null {
+				v, ok = f.value(node, b, math.MaxInt)
+			}
+			if ok && !t.Before(start) && t.Before(end) {
+				s.Samples = append(s.Samples, prom.Sample{T: t, V: v})
+			}
+		}
+		if len(s.Samples) > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // groups are the points of a query's groups: of all its nodes as one without
@@ -55,6 +151,7 @@ func (d *several) groups(expr string) map[string]map[int]float64 {
 		if one && node != only {
 			continue
 		}
+		node, _, _ = strings.Cut(node, "|")
 		if !strings.Contains(expr, "} by {") {
 			node = ""
 		}
@@ -86,17 +183,33 @@ func (d *several) groups(expr string) map[string]map[int]float64 {
 // events', or, of one, that its values say, some seconds before. Left out is
 // one whose evaluations came a second after a point they didn't have yet.
 func TestMonitorArithmeticAsRecorded(t *testing.T) {
-	b, err := os.ReadFile("testdata/datadog-arithmetic.json")
+	likeTheAccount(t, "testdata/datadog-arithmetic.json", 100)
+}
+
+// And of .rollup() ("Rollups"): the points are on the clock as they were,
+// clock seconds into an hour, and a fifth number of a run is what each of its
+// points is more than the one before. A window is of whole minutes there,
+// whatever the second, but an interval that isn't over is of the points there
+// were by it: left out are monitors with one that were evaluated outside the
+// ten seconds, about the half minute, that have the points a replay takes, and
+// windows of a day or more, evaluated every ten minutes or thirty.
+func TestMonitorRollupAsRecorded(t *testing.T) {
+	likeTheAccount(t, "testdata/datadog-rollup.json", 150)
+}
+
+func likeTheAccount(t *testing.T, file string, least int) {
+	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var recorded []struct {
 		Minutes  int
-		Sent     map[string]map[string][][4]float64
+		Clock    *int
+		Sent     map[string]map[string][][]float64
 		Monitors []struct {
 			Query, Missing string
 			Full           bool
-			Second         int
+			Second, Delay  int
 			Did            map[string]string
 		}
 	}
@@ -108,31 +221,40 @@ func TestMonitorArithmeticAsRecorded(t *testing.T) {
 		for _, c := range rec.Monitors {
 			n++
 			d := &several{sent: map[string]map[string]map[int]float64{}}
+			by, start := -(c.Second+9)/10*10, ddT0
+			if rec.Clock != nil {
+				by = (*rec.Clock - int(ddT0.Unix()%3600) + 3600) % 3600
+				start = start.Add(time.Duration(by) * time.Second)
+			}
 			for k, nodes := range rec.Sent {
 				d.sent[k] = map[string]map[int]float64{}
 				for node, runs := range nodes {
 					pts := map[int]float64{}
 					for _, r := range runs {
+						v := r[3]
 						for o := int(r[0]); o <= int(r[1]); o += int(r[2]) {
-							pts[o-(c.Second+9)/10*10] = r[3]
+							pts[o+by] = v
+							if len(r) > 4 {
+								v += r[4]
+							}
 						}
 					}
 					d.sent[k][node] = pts
 				}
 			}
 			r := monitor(t, c.Query, map[string]any{"thresholds": map[string]any{"critical": c.Query[strings.LastIndex(c.Query, " ")+1:]},
-				"on_missing_data": c.Missing, "require_full_window": c.Full})
+				"on_missing_data": c.Missing, "require_full_window": c.Full, "evaluation_delay": c.Delay})
 			known, fs := Run(context.Background(), WithDatadog(noHistory{}, d), []Version{{Rules: []rules.Rule{r}}},
-				ddT0, ddT0.Add(time.Duration(rec.Minutes)*time.Minute), time.Minute, 1)
+				start, start.Add(time.Duration(rec.Minutes)*time.Minute), time.Minute, 1)
 			if known[0].Unsupported != "" {
 				t.Fatal(known[0].Unsupported)
 			}
 			slices.SortFunc(fs, func(a, b firing.Firing) int { return a.Start.Compare(b.Start) })
 			got := map[string]string{}
 			for _, f := range fs {
-				x := fmt.Sprintf("+%v", f.Start.Sub(ddT0).Minutes())
+				x := fmt.Sprintf("+%v", f.Start.Sub(start).Minutes())
 				if !f.End.IsZero() {
-					x += fmt.Sprintf(" -%v", f.End.Sub(ddT0).Minutes())
+					x += fmt.Sprintf(" -%v", f.End.Sub(start).Minutes())
 				}
 				got[f.Labels["node"]] = strings.TrimSpace(got[f.Labels["node"]] + " " + x)
 			}
@@ -141,8 +263,229 @@ func TestMonitorArithmeticAsRecorded(t *testing.T) {
 			}
 		}
 	}
-	if n < 100 {
+	if n < least {
 		t.Errorf("only %d monitors", n)
+	}
+}
+
+// At every evaluation, what a .rollup() comes to is what working it out again
+// from every point known then says: the intervals that begin in the window, an
+// unfinished one of the points there are, and a gauge's between them filled in.
+func TestMonitorRollupEvaluated(t *testing.T) {
+	// The evaluations are about where one stops, and another pauses.
+	const hours, known, from, to = 4, 85, 6900, 10800
+	quick := func(seed uint64) map[int]float64 { return slowly(seed, 0, 10, hours) }
+	sent := map[string]map[string]map[int]float64{"x": {
+		"a": quick(1), "slow": slowly(2, 20, 240, hours), "slower": slowly(3, 50, 420, hours), "stops": join(quick(4), nil, 2*3600),
+		"pauses": join(join(quick(5), nil, 9000), quick(6), 10500), "two|a": quick(7), "two|b": quick(8),
+	}}
+	nodes := []string{"a", "slow", "slower", "stops", "pauses", "two"}
+	for _, m := range []struct{ query, mod, space string }{
+		{"avg:a.gauge{k:x} by {node}", "", "avg"},
+		{"sum:a.count{k:x} by {node}.as_count()", "as_count", "sum"},
+		{"sum:a.count{k:x} by {node}.as_rate()", "as_rate", "sum"},
+	} {
+		for _, roll := range []struct {
+			how   string
+			every int
+		}{{"avg", 20}, {"max", 60}, {"sum", 90}, {"avg", 300}, {"sum", 300}, {"count", 420}, {"min", 600}, {"avg", 3600}} {
+			t.Run(fmt.Sprintf("%s.rollup(%s, %d)", m.query, roll.how, roll.every), func(t *testing.T) {
+				t.Parallel()
+				// Of an unfinished interval a group's sources are brought together first,
+				// which a maximum of a sum or an average of them isn't the same after.
+				whole := roll.how != "max" && roll.how != "min"
+				// Those that end within what an evaluation knows are read whole: one
+				// that began after the window then counts once it is over.
+				unfinished := roll.every >= 300
+				for _, agg := range []string{"avg", "sum", "max"} {
+					if m.mod == "as_count" && agg != "sum" {
+						continue
+					}
+					for _, window := range []int{1, 5, 45} {
+						for _, delay := range []int{0, 70} {
+							d := &several{sent: sent}
+							r := monitor(t, fmt.Sprintf("%s(last_%dm):%s.rollup(%s, %d) > 50", agg, window, m.query, roll.how, roll.every), map[string]any{"thresholds": th(50), "evaluation_delay": delay})
+							series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, ddT0.Add(from*time.Second), ddT0.Add(to*time.Second), true, true)
+							if err != nil {
+								t.Fatal(err)
+							}
+							got := map[string]map[int]float64{}
+							for _, s := range series {
+								got[s.Labels["node"]] = map[int]float64{}
+								for _, p := range s.Samples {
+									got[s.Labels["node"]][int(p.T.Sub(ddT0)/time.Second)] = p.V
+								}
+							}
+							wrong := 0
+							for e := from; e <= to; e += 60 {
+								end := (e - delay) / 60 * 60
+								// What each group's intervals come to by then.
+								vals, starts := map[string]map[int]float64{}, map[int]bool{}
+								for source, pts := range sent["x"] {
+									node, _, _ := strings.Cut(source, "|")
+									in := map[int]map[int]float64{}
+									for o, v := range pts {
+										if o < e+known && o >= end-window*60-7200 {
+											b := began(o, roll.every)
+											if !unfinished && b+roll.every > e+known {
+												continue
+											}
+											if in[b] == nil {
+												in[b] = map[int]float64{}
+											}
+											in[b][o] = v
+										}
+									}
+									if vals[node] == nil {
+										vals[node] = map[int]float64{}
+									}
+									for b, ps := range in {
+										v := aggregate(roll.how, ps)
+										if m.mod == "as_rate" {
+											over := roll.every
+											if roll.how == "sum" {
+												over = min(over, e+90-b)
+											}
+											v /= float64(over)
+										}
+										if node == "two" && m.space == "avg" {
+											v /= 2
+										}
+										vals[node][b] += v
+										starts[b] = true
+									}
+								}
+								f := newFilled(vals)
+								for _, node := range nodes {
+									if node == "two" && unfinished && !whole {
+										continue
+									}
+									all := map[int]float64{}
+									for b := range starts {
+										if b < end-window*60 || b >= end {
+											continue
+										}
+										v, ok := vals[node][b]
+										if !ok && m.mod == "" {
+											v, ok = f.value(node, b, math.MaxInt)
+										}
+										if ok {
+											all[b] = v
+										}
+									}
+									v, ok := got[node][e]
+									w := aggregate(agg, all)
+									if ok != (len(all) > 0) || ok && math.Abs(v-w) > 1e-6*max(1, math.Abs(w)) {
+										if wrong++; wrong < 3 {
+											t.Errorf("%s(last_%dm):%s.rollup(%s, %d), %ds late, of %s at %d: %v %v, want %v %v", agg, window, m.query, roll.how, roll.every, delay, node, e, v, ok, w, len(all) > 0)
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+// What a .rollup() does where its intervals are long, or not of a day, or its
+// sources report in turn.
+func TestMonitorRollupLong(t *testing.T) {
+	const from = 61
+	every := func(v float64, at, every, hours int) map[int]float64 {
+		m := map[int]float64{}
+		for o := at; o < hours*3600; o += every {
+			m[o] = v
+		}
+		return m
+	}
+	steady := every(100, 0, 10, 30)
+	for _, c := range []struct {
+		what  string
+		sent  map[string]map[int]float64
+		query string
+		opts  map[string]any
+		want  string // minutes from ddT0, of an hour from minute 61
+	}{
+		{"two sources a minute, half a minute apart, are 200 throughout", map[string]map[int]float64{"n|a": every(100, 0, 60, 30), "n|b": every(100, 30, 60, 30)},
+			"avg(last_5m):sum:a.gauge{k:x} by {node}.rollup(avg, 300) < 150", nil, ""},
+		{"an interval with no point yet isn't there", map[string]map[int]float64{"n": every(100, 200, 300, 30)},
+			"sum(last_10m):sum:a.gauge{k:x} by {node}.rollup(sum, 300) < 150", nil, "[61,62)[66,67)[71,72)[76,77)[81,82)[86,87)[91,92)[96,97)[101,102)[106,107)[111,112)[116,117)[121,on)"},
+		{"intervals of seven minutes fill a window", map[string]map[int]float64{"n": steady},
+			"avg(last_15m):avg:a.gauge{k:x} by {node}.rollup(avg, 420) > 50", map[string]any{"require_full_window": true}, "[61,on)"},
+		{"data that goes on isn't resolved in a long interval", map[string]map[int]float64{"n": steady},
+			"avg(last_4h):avg:a.gauge{k:x} by {node}.rollup(avg, 14400) > 50", map[string]any{"timeout_h": 1}, "[61,on)"},
+		{"a new group is new from its first point", map[string]map[int]float64{"n": join(nil, steady, 80*60), "old": steady},
+			"avg(last_1h):avg:a.gauge{k:x} by {node}.rollup(avg, 3600) > 50", map[string]any{"new_group_delay": 600}, "[90,on)"},
+	} {
+		opts := map[string]any{"thresholds": map[string]any{"critical": c.query[strings.LastIndex(c.query, " ")+1:]}}
+		timeout, _ := c.opts["timeout_h"].(int)
+		for k, v := range c.opts {
+			if k != "timeout_h" {
+				opts[k] = v
+			}
+		}
+		r := monitor(t, c.query, opts)
+		r.Monitor.Timeout = time.Duration(timeout) * time.Hour
+		start := ddT0.Add(from * time.Minute)
+		d := &several{sent: map[string]map[string]map[int]float64{"x": c.sent}}
+		series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, start, start.Add(time.Hour), false, false)
+		if err != nil {
+			t.Errorf("%s: %v", c.what, err)
+			continue
+		}
+		got := ""
+		for _, f := range monitorFirings(r, series, start.Add(time.Hour)) {
+			if f.Labels["node"] != "n" {
+				continue
+			}
+			end := "on"
+			if !f.End.IsZero() {
+				end = fmt.Sprint(f.End.Sub(ddT0).Minutes())
+			}
+			got += fmt.Sprintf("[%v,%s)", f.Start.Sub(ddT0).Minutes(), end)
+		}
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", c.what, got, c.want)
+		}
+	}
+}
+
+// What is read of a .rollup() of many groups is cut into parts that
+// --max-samples holds, however it is asked.
+func TestMonitorRollupWithin(t *testing.T) {
+	d := &several{sent: map[string]map[string]map[int]float64{"x": {}}, max: 37_500}
+	for i := range 5 {
+		d.sent["x"][fmt.Sprint(i)] = evens(4, 0, 56*60)
+	}
+	from := ddT0.Add(26 * time.Hour)
+	for _, query := range []string{"sum(last_5m):sum:a.count{k:x} by {node}.as_count().rollup(sum, 300) > 5", "avg(last_5m):sum:a.gauge{k:x} by {node}.rollup(avg, 300) > 1"} {
+		r := monitor(t, query, map[string]any{"thresholds": map[string]any{"critical": query[strings.LastIndex(query, " ")+1:]}})
+		series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, from, from.Add(30*time.Hour), false, true)
+		if err != nil || len(series) != 5 {
+			t.Errorf("%s: %d groups, %v", query, len(series), err)
+		}
+	}
+}
+
+// A group whose rollup is a day's isn't new again each day.
+func TestMonitorRollupOfADay(t *testing.T) {
+	d := &several{sent: map[string]map[string]map[int]float64{"x": {"n": evens(1, 0, 4*24*60)}}}
+	r := monitor(t, "sum(last_1h):sum:a.count{k:x} by {node}.as_count().rollup(sum, 86400) > 5", map[string]any{"thresholds": th(5), "new_group_delay": 7200})
+	from := ddT0.Add(24 * time.Hour)
+	series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, from, from.Add(48*time.Hour), true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The hour's window holds a day's start for an hour of each.
+	if len(series) != 1 || len(series[0].Samples) != 120 {
+		n := 0
+		if len(series) > 0 {
+			n = len(series[0].Samples)
+		}
+		t.Errorf("%d groups, %d evaluations", len(series), n)
 	}
 }
 
