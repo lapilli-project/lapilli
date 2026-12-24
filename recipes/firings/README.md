@@ -299,5 +299,5 @@ Sent again as they are, they change nothing. Every hour over the last day
 keeps the ledger close behind; every week over what the cloud keeps ends
 the alarms that were still on. A period with no firings takes away what the
 ledger had from the source then, so send a file only when the script
-worked, as above. [Firings recorded elsewhere](../../docs/serve.md#firings-recorded-elsewhere)
+worked, as above. [Firings recorded elsewhere](../../docs/serve-connecting.md#firings-recorded-elsewhere)
 has the rest.

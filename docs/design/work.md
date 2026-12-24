@@ -153,7 +153,7 @@ out for each request instead ([ui.md](ui.md), "First use"). `/metrics` gives `la
 from files, never shown, and no redirect is followed. With
 `--notify-webhook-secret-file`, each post to the webhook is signed, each
 try at its own time, with `X-Lapilli-Timestamp` and `X-Lapilli-Signature`
-([Signed posts to the webhook](../serve.md#signed-posts-to-the-webhook)).
+([Signed posts to the webhook](../serve-teams.md#signed-posts-to-the-webhook)).
 
 ## A tracker
 

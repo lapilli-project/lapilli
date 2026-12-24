@@ -73,7 +73,7 @@ GITHUB_REPO=example/monitoring GITHUB_TOKEN_FILE=/run/secrets/github \
 In the chart, `serve.changes.pullRequests` runs the script as a CronJob, with
 the scripts mounted from the chart's own copy. It needs an image with `sh`,
 `git`, `curl` and `jq`
-([an example Dockerfile](../../docs/serve.md#copying-incidents-and-opening-pull-requests-from-the-chart)),
+([an example Dockerfile](../../docs/serve-connecting.md#copying-incidents-and-opening-pull-requests-from-the-chart)),
 `serve.changes.enabled` and `serve.changes.recipeTokenSecret` (the token the job reads
 with), and the host's token in a Secret. `git` pushes with a git-credentials
 file in a Secret, which the chart gives it as its credential helper; the

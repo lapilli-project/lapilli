@@ -805,7 +805,7 @@ serve:
     # key in the same Secret that holds a key of 32 bytes or more, each post
     # is signed with it (--notify-webhook-secret-file): X-Lapilli-Timestamp
     # and X-Lapilli-Signature, sha256= and the HMAC-SHA256 of the timestamp,
-    # a dot and the body (docs/serve.md, "Signed posts to the webhook"). Empty
+    # a dot and the body (docs/serve-teams.md, "Signed posts to the webhook"). Empty
     # signs none.
     webhookSecret:
       name: ""
@@ -874,7 +874,7 @@ serve:
     # ids, so a run again changes nothing. The jobs write with this
     # tokenSecret, and the NetworkPolicy lets them reach this port alone.
     # Off by default. Lapilli's own image has no shell: image is one with sh,
-    # curl and jq (docs/serve.md has a Dockerfile for it), required. What a
+    # curl and jq (docs/serve-connecting.md has a Dockerfile for it), required. What a
     # job reaches outside the cluster, its tool's API, the chart doesn't
     # limit: serve.networkPolicy.egress is serve's own.
     #   jobs:
@@ -1037,7 +1037,7 @@ serve:
     port: 8083
     from: []
   # A port that takes pull request backtests from CI jobs, and nothing else
-  # (docs/design/backtests.md; docs/serve.md, "Pull request backtests"): a
+  # (docs/design/backtests.md; docs/serve-connecting.md, "Pull request backtests"): a
   # job sends the rules before and after a pull request, and serve replays
   # them with its own access to the history, judges them by its record, and
   # gives back the comment lapilli verdict --compare writes, so CI holds no
@@ -1418,7 +1418,7 @@ serve:
     # pull request. Needs enabled and recipeTokenSecret above, the token it reads
     # the approved changes with, and the NetworkPolicy lets it reach the
     # jobs port alone. Off by default. image has sh, git, curl and jq
-    # (docs/serve.md has a Dockerfile), required. What it reaches outside
+    # (docs/serve-connecting.md has a Dockerfile), required. What it reaches outside
     # the cluster, the host and the repository, the chart doesn't limit.
     #   pullRequests:
     #     enabled: true

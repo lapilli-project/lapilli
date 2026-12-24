@@ -74,7 +74,8 @@ payments-db)`. It is a catch as any other. See
 The report `lapilli serve` posts to Slack once a week, by default on
 Mondays at 09:00 (`--digest`): the week before, judged, with longer `for`s
 for the noisy rules and the rules that nearly caught what nothing caught.
-`--team-digest` posts a team its own. See [Keep judging](serve.md).
+`--team-digest` posts a team its own. See
+[Teams and reports](serve-teams.md#where-the-weekly-digest-goes).
 
 ### Disposition
 
@@ -139,7 +140,8 @@ how long before an incident a firing can start and still catch it. See
 What `lapilli serve` keeps: each firing and its stones, each rule's by day
 and by week, the versions of the rules, and what people write (incidents,
 tasks, notes, comments, proposals). One SQLite file in `--ledger DIR`, or
-a Postgres database. See [Keep judging](serve.md).
+a Postgres database. See
+[Running lapilli serve](serve-running.md#what-the-ledger-keeps).
 
 ### Linked
 
@@ -212,7 +214,7 @@ that caught nothing. See [Notifications as they were sent](notifications.md).
 Whether Lapilli earns its keep, on the Outcomes page (`/outcomes`): each
 change to the rules it reviewed, its replay of the week before set beside
 the four weeks either side; whether the record is kept up; and whether it
-is used. See [Keep judging](serve.md).
+is used. See [Teams and reports](serve-teams.md#whether-lapilli-earns-its-keep).
 
 ### Period
 
@@ -244,7 +246,7 @@ A deploy, maintenance, a load test: a window whose firings that catch
 nothing are excused, so expected noise doesn't weigh on a rule's
 precision. It can repeat, by the day, week or month or a cron expression,
 and be a team's, excusing only its rules' firings. See
-[Keep judging](serve.md).
+[Teams and reports](serve-teams.md#teams-quiet-windows-and-tasks).
 
 ### Re-fired
 
@@ -315,15 +317,17 @@ pebbles. See [The name](../README.md#the-name).
 
 Who does what by when: a team, an assignee, a due date, a status, and a
 link to an issue in a tracker. A suggestion on the dashboard becomes one
-with a press. See [Keep judging](serve.md) and
-[Tasks kept in step with a tracker](serve.md#tasks-kept-in-step-with-a-tracker).
+with a press. See
+[Teams and reports](serve-teams.md#teams-quiet-windows-and-tasks) and
+[Tasks kept in step with a tracker](serve-connecting.md#tasks-kept-in-step-with-a-tracker).
 
 ### Team
 
 Owns rules, by a note, a name pattern or labels, in that order, and
 incidents, so the dashboard, the rules and the tasks can be shown for one
 team. A team can keep its own hours, time zone and shifts, and its own
-editors. See [Keep judging](serve.md) and [design/work.md](design/work.md).
+editors. See [Teams and reports](serve-teams.md#teams-quiet-windows-and-tasks) and
+[design/work.md](design/work.md).
 
 ### Useful firing
 

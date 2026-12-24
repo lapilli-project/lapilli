@@ -23,7 +23,7 @@ nothing else, each source on a path of its own:
 | Google Cloud Monitoring policies with a PromQL condition | `/v1/google`, a webhook channel with basic auth | the token as the password, sent once asked with a 401. Its webhooks reach public endpoints only |
 
 A cloud's own alarms, those not written in PromQL whose firings are copied
-in ([Firings recorded elsewhere](serve.md#firings-recorded-elsewhere)), are told of
+in ([Firings recorded elsewhere](serve-connecting.md#firings-recorded-elsewhere)), are told of
 on the same paths, every cloud alike:
 
 | A cloud's alarm | Send to | Proved by |
@@ -158,7 +158,7 @@ UI's port does: every request carries its own proof.
 Lapilli signs what it posts to its own webhook in the same shape, an
 HMAC-SHA256 of a timestamp and the body, with `--notify-webhook-secret-file`,
 for the receiver to check: [Signed posts to the
-webhook](serve.md#signed-posts-to-the-webhook).
+webhook](serve-teams.md#signed-posts-to-the-webhook).
 
 ## Why a firing paged no one
 

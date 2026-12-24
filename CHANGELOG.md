@@ -112,7 +112,7 @@
   says which to give. Checked against the vendors' documentation and test
   servers, not yet against a real Teams or Google Chat space; `*`, `_` and
   `~` in a name may still show as formatting in Google Chat
-  ([docs/serve.md](docs/serve.md#teams-and-google-chat)).
+  ([docs/serve-teams.md](docs/serve-teams.md#teams-and-google-chat)).
 - Names of your own for severity and alert text. `--severity-labels LIST`
   (`verdict`, `serve`, `preflight`; the chart's `severityLabels`) names the
   labels a severity is read from, such as `severity,priority`: the first with
@@ -292,6 +292,11 @@
 - **`SERVE_RETRY_MIN`, a test's knob of the backtest recipe, is no longer
   listed in its header**, so 1.x doesn't keep it: it is said in the
   header's prose, "For tests alone", and still read, so no job breaks.
+- The guide to `lapilli serve`, one page of 22,000 words, is four: [Keep
+  judging](docs/serve.md), [Teams and reports](docs/serve-teams.md),
+  [Running lapilli serve](docs/serve-running.md) and [Connecting lapilli
+  serve](docs/serve-connecting.md). A link to a section that moved finds it
+  in a list at the end of the first.
 
 ### Fixed
 

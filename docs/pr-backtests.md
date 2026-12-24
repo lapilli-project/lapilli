@@ -163,7 +163,7 @@ A comment from lapilli serve ends with one line once any change to a rule has be
 "Track record of this deployment's backtests: 12 changes measured after they
 were carried out, 9 fired as predicted, 2 more than predicted, 1 fewer." The
 counts are those of the Outcomes page ([Whether Lapilli earns its
-keep](serve.md#whether-lapilli-earns-its-keep)), of every rule: no name, no
+keep](serve-teams.md#whether-lapilli-earns-its-keep)), of every rule: no name, no
 incident. Its JSON has them as `track_record` (`measured`, `as_predicted`,
 `fired_more`, `fired_fewer`). The line is written whole or not at all, so a
 comment cut short to keep under the limit stays valid. `lapilli verdict
@@ -674,7 +674,7 @@ A CI job can send a pull request's rules to `lapilli serve` instead of
 running Lapilli itself: serve replays them with its own access to the
 history, at its share of the rate, judges them by its record, and gives
 back the same report, summary line and all, which the job posts as it
-would its own, the lines Lapilli writes and no other ([serve.md](serve.md#pull-request-backtests); the design,
+would its own, the lines Lapilli writes and no other ([serve-connecting.md](serve-connecting.md#pull-request-backtests); the design,
 [design/backtests.md](design/backtests.md)). The job holds no credential
 for the metrics, only a token that says which repository it runs for: the
 CI's own ID token where it has one (GitHub Actions, GitLab CI, Forgejo
@@ -707,7 +707,7 @@ The `if:` saves a fork's run the job; it keeps no one out, as the pull
 request can change it. What keeps a fork out is GitHub giving a fork's
 `pull_request` run no ID token, unless, on a private repository, "Send
 write tokens to workflows from pull requests" is on: keep that setting off
-([serve.md](serve.md#pull-request-backtests)). The trust entry's pins
+([serve-connecting.md](serve-connecting.md#pull-request-backtests)). The trust entry's pins
 don't: a fork's run in the repository carries the repository's own
 `repository_id`.
 

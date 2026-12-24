@@ -28,7 +28,7 @@ import (
 
 // What a ledger takes on disk and what serve takes in memory, by how many
 // rules, how many firings a week and how many weeks are kept: the numbers
-// docs/serve.md ("Sizing") gives. Opt in with LAPILLI_SIZING=1; it logs
+// docs/serve-running.md ("Sizing") gives. Opt in with LAPILLI_SIZING=1; it logs
 // the table, and writes it to LAPILLI_SIZING_OUT when that is set.
 // LAPILLI_SIZING_BIG=1 adds a million firings a week, up to four weeks.
 // Scratch files go where TMPDIR says; each ledger is deleted when its rows

@@ -34,7 +34,7 @@ wrote down ([How it judges](how-it-judges.md)).
   `--slack-webhook-file`.
 - `lapilli preflight` writes nothing: every request it sends goes through
   an allowlist that refuses any other before it is sent, and the ledger is
-  opened read-only ([Before it is deployed](serve.md#before-it-is-deployed)).
+  opened read-only ([Before it is deployed](serve-running.md#before-it-is-deployed)).
 - `lapilli serve` writes its own ledger, a SQLite file in `--ledger` or a
   Postgres database (`--ledger-url-file`). It proposes changes to rules;
   it carries one out only with `--changes`, which needs a sign-in and
@@ -49,7 +49,7 @@ wrote down ([How it judges](how-it-judges.md)).
 - The scripts in [recipes](../recipes) run apart, with tokens of their
   own: those that keep tasks in step with a tracker make an issue there
   for each open task
-  ([Keep judging](serve.md#tasks-kept-in-step-with-a-tracker)).
+  ([Connecting lapilli serve](serve-connecting.md#tasks-kept-in-step-with-a-tracker)).
 
 ### Does it send data anywhere?
 
@@ -197,9 +197,10 @@ JWT a sign-in in front signs (`--proxy-jwt`), or the header a proxy sets
 can give editors' roles, of every team or of one, on the Roles page. With
 no roles and no sign-in of its own, everyone is an admin only when it
 listens on this machine alone, and may only look beyond it. On Postgres
-it runs as several replicas ([Keep judging](serve.md),
+it runs as several replicas
+([Running lapilli serve](serve-running.md#several-replicas),
 [design/signin.md](design/signin.md),
-[Several replicas](serve.md#several-replicas)).
+[Several replicas](serve-running.md#several-replicas)).
 
 ### What is the license?
 

@@ -20,7 +20,7 @@
 </table></div>
 {{if not $ro}}
 {{if not .Dests}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{tbdi "Nowhere to send a report yet: --report-dest names one"}}</p>
-<p class="row"><a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve.md#reports-on-a-schedule" rel="noopener noreferrer">{{t "Reports on a schedule, in the docs"}}</a></p>
+<p class="row"><a href="https://github.com/lapilli-project/lapilli/blob/main/docs/serve-teams.md#reports-on-a-schedule" rel="noopener noreferrer">{{t "Reports on a schedule, in the docs"}}</a></p>
 {{else}}
 {{if or $.Form.On $.Add (not .Lines)}}<details id="add" class="add" open><summary>{{t "Add a report"}}</summary>
 {{template "reportform" .Form}}

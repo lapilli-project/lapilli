@@ -161,7 +161,7 @@ lapilli verdict --rules proposed/ --compare alert-rules.yaml --prometheus http:/
 
 Helm チャートは、毎週月曜 09:00 に、その前の 1 週間を対象に `lapilli verdict` を実行し、レポートを Slack に、メトリクスを Pushgateway に送ります（[毎週（英語）](../every-week.md)）。
 
-`lapilli serve` は、毎時の判定を、Web UI のある台帳に記録し続けます（[判定を続ける（英語）](../serve.md)）。`lapilli preflight` は同じフラグを受け取り、何に直面するかを示します。ルール、履歴、そして実行にかかるリクエスト数とメモリです。何も書き込まず、バックテストもせず、問題がなければ終了コード 0 で終わります（[デプロイ前に（英語）](../serve.md#before-it-is-deployed)）。
+`lapilli serve` は、毎時の判定を、Web UI のある台帳に記録し続けます（[判定を続ける（英語）](../serve.md)）。`lapilli preflight` は同じフラグを受け取り、何に直面するかを示します。ルール、履歴、そして実行にかかるリクエスト数とメモリです。何も書き込まず、バックテストもせず、問題がなければ終了コード 0 で終わります（[デプロイ前に（英語）](../serve-running.md#before-it-is-deployed)）。
 
 ```sh
 lapilli preflight --rules alert-rules/ --prometheus http://prometheus:9090 \

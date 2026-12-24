@@ -262,7 +262,7 @@ before, and sends the report to Slack and the metrics to a Pushgateway
 ([Keep judging](serve.md)). `lapilli preflight` takes its flags and says
 what it will meet: the rules, the history, and the requests and memory its
 runs will take. It writes and replays nothing, and exits 0 with no problem
-([Before it is deployed](serve.md#before-it-is-deployed)):
+([Before it is deployed](serve-running.md#before-it-is-deployed)):
 
 ```sh
 lapilli preflight --rules alert-rules/ --prometheus http://prometheus:9090 \

@@ -49,13 +49,13 @@ rolled onto older replicas migrates as its first pod starts; each older
 replica finds the newer schema at its next read or write, writes nothing,
 and stops (`the ledger was written by a newer lapilli (schema 22; this one
 knows 21): stopping`), and the rollout replaces it
-([Several replicas](serve.md#several-replicas)).
+([Several replicas](serve-running.md#several-replicas)).
 
 `lapilli ledger copy` brings the ledger it copies from to its own schema
 first, as serve would, keeping a copy of a SQLite ledger it upgrades as
 serve does (`--ledger-copies`). `lapilli preflight`, given serve's flags
 where serve runs, opens the ledger read-only and says, from 0.53 on, which
-of these it is ([Before it is deployed](serve.md#before-it-is-deployed)):
+of these it is ([Before it is deployed](serve-running.md#before-it-is-deployed)):
 
 ```
 ok       ledger.sqlite       schema 022, this release's

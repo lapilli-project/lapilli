@@ -252,7 +252,7 @@ Helm 차트는 매주 월요일 09:00에 `lapilli verdict`를 돌려 직전 한 
 ([매시간 정탐·오탐 가리기 (영어)](../serve.md)). `lapilli preflight`는 같은 플래그를
 받아 앞으로 만날 것을 알려 줍니다. 규칙, 이력, 그리고 백테스트가 쓸 요청량과
 메모리입니다. 아무것도 쓰거나 백테스트하지 않고, 문제가 없으면 0으로 끝납니다
-([배포하기 전에 (영어)](../serve.md#before-it-is-deployed)).
+([배포하기 전에 (영어)](../serve-running.md#before-it-is-deployed)).
 
 ```sh
 lapilli preflight --rules alert-rules/ --prometheus http://prometheus:9090 \

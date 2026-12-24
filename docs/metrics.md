@@ -21,7 +21,7 @@ Two kinds of series are in it:
 - **What the process counts**: its runs, its requests to the history, the
   notices it sent. Counters (`_total`) start at 0 when the process starts.
   On several replicas, what the leader does is counted in the leader's pod
-  alone ([Several replicas](serve.md#several-replicas)).
+  alone ([Several replicas](serve-running.md#several-replicas)).
 
 A series is there only once there is something for it, as each table says:
 a rule that didn't fire in the seven days has no `lapilli_rule_firings`.
@@ -45,7 +45,7 @@ changelog: the `lapilli_serve_history_*` counters,
 
 Each rule's series are labelled `rule`, its name; `severity`, when the rule
 has one; and `team`, when a team owns it (by a note, a name pattern or
-labels: [Keep judging](serve.md)). What a white and a black stone are, and
+labels: [Teams and reports](serve-teams.md#teams-quiet-windows-and-tasks)). What a white and a black stone are, and
 the rest of the words, is in [The numbers](numbers.md#a-white-or-a-black-stone).
 
 | Metric | Labels | What it counts |
@@ -174,7 +174,8 @@ checked them, from the ledger: no series with none held.
 
 ## What Lapilli came to
 
-The Outcomes page's numbers ([Keep judging](serve.md)), from the ledger.
+The Outcomes page's numbers
+([Teams and reports](serve-teams.md#whether-lapilli-earns-its-keep)), from the ledger.
 
 | Metric | Labels | What it counts |
 |---|---|---|
@@ -250,7 +251,7 @@ in the `lapilli_serve_history_*` counters too.
 ## Firings copied in
 
 With `--firings-token-file`, or once firings have been copied in from a
-source ([Firings recorded elsewhere](serve.md#firings-recorded-elsewhere)):
+source ([Firings recorded elsewhere](serve-connecting.md#firings-recorded-elsewhere)):
 
 | Metric | Labels | What it counts |
 |---|---|---|
@@ -297,7 +298,7 @@ With a sign-in of lapilli's own (`--oidc-issuer`) or a proxy's signed header
 ## Replicas
 
 On a Postgres ledger, which replicas share
-([Several replicas](serve.md#several-replicas),
+([Several replicas](serve-running.md#several-replicas),
 [design/replicas.md](design/replicas.md)):
 
 | Metric | Labels | What it counts |

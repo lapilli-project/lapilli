@@ -168,7 +168,7 @@ counts toward that person's 20 proposals an hour.
   and `--mcp-propose` name it as an editor); what it proposes is kept under
   `sa:NAME`, counts against the account's own 20 proposals an hour, and can't
   be approved by the person who made its token; it never approves
-  ([serve.md](serve.md#service-accounts)). `compare` runs PromQL the agent wrote
+  ([serve-running.md](serve-running.md#service-accounts)). `compare` runs PromQL the agent wrote
   with Lapilli's access to Prometheus, and, for a rule kept in Loki, LogQL
   the agent wrote, sent to the Loki (or through Grafana's data source
   proxy) with Lapilli's token, so only those `--mcp-compare` names get it,

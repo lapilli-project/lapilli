@@ -20,12 +20,12 @@ Prometheus。CI の `e2e-compat` は、Thanos 0.42.5 と VictoriaMetrics 1.156.0
 
 - `lapilli verdict` は履歴とファイルを読み取り、レポートを stdout に書き出します。レポートの送信先は
   `--push`（Pushgateway）と `--slack-webhook-file` だけです。
-- `lapilli preflight` は何も書き込みません。送信するリクエストはすべて許可リストを通り、リストにないリクエストは送信前に拒否されます。台帳は読み取り専用で開きます（[デプロイ前に（英語）](../serve.md#before-it-is-deployed)）。
+- `lapilli preflight` は何も書き込みません。送信するリクエストはすべて許可リストを通り、リストにないリクエストは送信前に拒否されます。台帳は読み取り専用で開きます（[デプロイ前に（英語）](../serve-running.md#before-it-is-deployed)）。
 - `lapilli serve` は自分の台帳、つまり `--ledger` の SQLite ファイルか Postgres
   データベース（`--ledger-url-file`）に書き込みます。ルールの変更を提案し、`--changes` を指定したときだけ実行します。`--changes` にはサインインとロールが必要で、人がブラウザーで承認した後にだけ実行されます。実行は、リポジトリの認証情報がある場所で動くレシピが作成するプルリクエストか、書き込み用に渡した認証情報での Grafana、ルーラー、クラウドの API 経由の書き込みです（[ルールの変更（英語）](../changing-rules.md)）。
 - `lapilli ledger copy` は、台帳を別の空の台帳に書き込みます。`--to-url-file` を指定すると、そのファイルが示す Postgres
   データベースに書き込み、コピー元の台帳を先に自身のスキーマに更新します（[コマンド（英語）](../commands.md#lapilli-ledger)）。
-- [recipes](../../recipes) のスクリプトは別に動き、それぞれ専用のトークンを使います。タスクをトラッカーと同期させるスクリプトは、未完了のタスクごとにトラッカーに issue を作成します（[判定を続ける（英語）](../serve.md#tasks-kept-in-step-with-a-tracker)）。
+- [recipes](../../recipes) のスクリプトは別に動き、それぞれ専用のトークンを使います。タスクをトラッカーと同期させるスクリプトは、未完了のタスクごとにトラッカーに issue を作成します（[lapilli serve の連携（英語）](../serve-connecting.md#tasks-kept-in-step-with-a-tracker)）。
 
 ### データをどこかに送りますか？
 
@@ -84,7 +84,7 @@ CronJob として、または `mode: serve` で `lapilli serve` を実行しま�
 
 ### 複数人で `lapilli serve` を使えますか？
 
-はい。サインインの後ろで使えます。OpenID Connect プロバイダー（`--oidc-issuer`）、前段のサインインが署名した JWT（`--proxy-jwt`）、プロキシが設定するヘッダー（`--user-header`）のいずれかです。ロールで、誰が見られるか（`--viewers`）、変更できるか（`--editors`、`--admins`）、変更を承認できるか（`--approvers`）を決めます。admin は、ロールのページで、すべてのチームの、または 1 つのチームの編集ロールを与えられます。ロールもサインインもない場合は、このマシンだけで待ち受けているときにのみ全員が admin になり、それ以外では閲覧しかできません。Postgres なら、複数のレプリカとして動かせます（[判定を続ける（英語）](../serve.md)、[design/signin.md（英語）](../design/signin.md)、[複数のレプリカ（英語）](../serve.md#several-replicas)）。
+はい。サインインの後ろで使えます。OpenID Connect プロバイダー（`--oidc-issuer`）、前段のサインインが署名した JWT（`--proxy-jwt`）、プロキシが設定するヘッダー（`--user-header`）のいずれかです。ロールで、誰が見られるか（`--viewers`）、変更できるか（`--editors`、`--admins`）、変更を承認できるか（`--approvers`）を決めます。admin は、ロールのページで、すべてのチームの、または 1 つのチームの編集ロールを与えられます。ロールもサインインもない場合は、このマシンだけで待ち受けているときにのみ全員が admin になり、それ以外では閲覧しかできません。Postgres なら、複数のレプリカとして動かせます（[判定を続ける（英語）](../serve.md)、[design/signin.md（英語）](../design/signin.md)、[複数のレプリカ（英語）](../serve-running.md#several-replicas)）。
 
 ### ライセンスは何ですか？
 

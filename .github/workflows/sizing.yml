@@ -1,7 +1,7 @@
 name: sizing
 
 # What a ledger takes on disk and what serve takes in memory, on SQLite and
-# on Postgres (internal/serve/sizing_test.go, docs/serve.md "Sizing"), by
+# on Postgres (internal/serve/sizing_test.go, docs/serve-running.md "Sizing"), by
 # hand: it takes a good while, and the million firings a week more. The
 # tables are the run's artifact and its summary.
 on:

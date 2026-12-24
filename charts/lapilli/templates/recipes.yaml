@@ -8,7 +8,7 @@ The recipes are files/recipes, which a test keeps the same as recipes/. */ -}}
 {{- $cp := $s.jobsAPI.copy }}
 {{- if and (eq .Values.mode "serve") $cp.enabled }}
 {{- if not $cp.image }}
-{{- fail "serve.jobsAPI.copy.image is required: an image with sh, curl and jq (docs/serve.md, Copying incidents and opening pull requests from the chart); Lapilli's own has no shell" }}
+{{- fail "serve.jobsAPI.copy.image is required: an image with sh, curl and jq (docs/serve-connecting.md, Copying incidents and opening pull requests from the chart); Lapilli's own has no shell" }}
 {{- end }}
 {{- $rts := (($s.responses).tokenSecrets | default dict) }}
 {{- $anyResponses := false }}
@@ -234,7 +234,7 @@ spec:
 {{- $pr := $s.changes.pullRequests }}
 {{- if and (eq .Values.mode "serve") $pr.enabled }}
 {{- if not $pr.image }}
-{{- fail "serve.changes.pullRequests.image is required: an image with sh, git, curl and jq (docs/serve.md, Copying incidents and opening pull requests from the chart); Lapilli's own has no shell" }}
+{{- fail "serve.changes.pullRequests.image is required: an image with sh, git, curl and jq (docs/serve-connecting.md, Copying incidents and opening pull requests from the chart); Lapilli's own has no shell" }}
 {{- end }}
 {{- if not (and $s.changes.enabled $s.changes.recipeTokenSecret.name) }}
 {{- fail "serve.changes.pullRequests needs serve.changes.enabled and serve.changes.recipeTokenSecret, the token the job reads approved changes with" }}
