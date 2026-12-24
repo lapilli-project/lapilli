@@ -1038,6 +1038,9 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 	// With no record, what isn't known says so, in short: the notice
 	// above the tiles says why, once.
 	caught, unjudged := tr(l, "of firings caught something"), ""
+	if last.Unjudged > 0 {
+		caught = tr(l, "of the firings judged caught something")
+	}
 	if last.NoRecord {
 		caught = tr(l, "not known: no record")
 		unjudged = caught

@@ -310,7 +310,7 @@ func TestPartKeptWeekNotices(t *testing.T) {
 	_, body, _ = get(t, h, "/rules?weeks=4")
 	text = tagsOut(body)
 	if strings.Contains(text, "No incident written down for these weeks") || strings.Contains(text, "weeks shown had no incident written down") ||
-		!strings.Contains(text, "3 of the 3 firings of the weeks shown came with no incident written down on their day") {
+		!strings.Contains(text, "3 firings of the weeks shown came with no incident written down on their day") {
 		t.Errorf("the rules list: %.500s", text)
 	}
 	// The report and the summary agree: the week has a record.
@@ -441,5 +441,30 @@ func TestWokenByTheFiringsDay(t *testing.T) {
 	// record; Friday's is counted.
 	if got := byWeek[w].Asleep; got != 1 {
 		t.Errorf("woken for nothing, with notifications: %d, want Friday's 1", got)
+	}
+}
+
+// TestPartKeptAndUnkeptWeekNotices: with a week of no incident at all beside
+// one with some, each is said apart: the one's weeks, the other's firings.
+func TestPartKeptAndUnkeptWeekNotices(t *testing.T) {
+	parallel(t)
+	s, _ := server(t, func(c *Config) { c.Impact, c.Incidents = "", "" })
+	s.now = func() time.Time { return time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC) }
+	mon := time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)
+	var fs []firing.Firing
+	for _, d := range []int{-12, 0, 1} {
+		at := mon.AddDate(0, 0, d).Add(6 * time.Hour)
+		fs = append(fs, firing.Firing{Rule: "Errors", Labels: map[string]string{"service": "a"}, Start: at, End: at.Add(time.Minute)})
+	}
+	keep(t, s, mon.AddDate(0, 0, -14), mon.AddDate(0, 0, 9), fs)
+	thu := mon.AddDate(0, 0, 3).Add(12 * time.Hour)
+	if _, err := s.l.Put(context.Background(), incident.Incident{ID: "I-1", Start: thu, End: thu.Add(time.Hour), Labels: incident.Labels{"service": {"b"}}}, "ana", s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := get(t, s.Handler(), "/rules?weeks=4")
+	want := "1 of the 4 weeks shown had no incident written down for them or the two weeks before: their firings are counted, not judged. " +
+		"2 firings of the other weeks came with no incident written down on their day or in the two weeks before it: they are counted, not judged."
+	if text := tagsOut(body); !strings.Contains(text, want) {
+		t.Errorf("no %q in %.900s", want, text)
 	}
 }

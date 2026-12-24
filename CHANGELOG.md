@@ -392,6 +392,15 @@
   a rule wasn't finished in time. A card that begins with a paragraph has no
   double space above it, and the tabs and quick filters that scroll sideways
   on a phone keep their contrast under the edge's shadow.
+- `lapilli serve`'s pages: the rules list's footer is under the list, where
+  a stray tag put it in the sidebar; a flag's name, such as `--read-only`,
+  is never split over two lines; and the activity log keeps a short name
+  whole on a phone.
+- `lapilli serve`'s numbers say what they are of. A rule's precision is
+  beside the firings judged ("2 of the 26 judged caught something"), where it
+  was beside all of them; the rules list no longer gives a total of some
+  weeks' firings as that of the weeks shown; and with none missed last week,
+  the red card says "1 in the last 7 days", not "0, Missed".
 
 ## [0.76.7] - 2026-12-22
 

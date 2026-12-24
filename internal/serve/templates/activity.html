@@ -16,7 +16,7 @@ every change kept, filtered, a page at a time, and exported. */}}
 <p class="row">{{t "Export these changes:"}} <a href="{{.CSV}}" download>CSV</a> <a href="{{.JSON}}">JSON</a></p>
 <div class="scroll"><table><caption class="vh">{{t "Activity log"}}</caption>
 <thead><tr><th scope="col">{{t "When"}}</th><th scope="col">{{t "Who"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "What changed"}}</th></tr></thead>
-<tbody>{{range .Rows}}<tr><td class="t">{{at $loc .At}}</td><td><bdi>{{.By}}</bdi></td><td>{{tin "activity kind" .KindText}}</td>
+<tbody>{{range .Rows}}<tr><td class="t">{{at $loc .At}}</td><td class="by"><bdi>{{.By}}</bdi></td><td>{{tin "activity kind" .KindText}}</td>
 <td>{{template "activityabout" (on $ .)}}{{if or .Before .After}}<details><summary>{{t "Before and after"}}</summary>{{with .Before}}<p class="quiet">{{t "Before"}}</p><pre>{{.}}</pre>{{end}}{{if .BeforeCut}}<p class="quiet">{{t "Cut here: the export has all of it."}}</p>{{end}}{{with .After}}<p class="quiet">{{t "After"}}</p><pre>{{.}}</pre>{{end}}{{if .AfterC}}<p class="quiet">{{t "Cut here: the export has all of it."}}</p>{{end}}</details>{{end}}</td></tr>
 {{else}}<tr><td colspan="4" class="quiet">{{t "No change matches these filters."}}</td></tr>{{end}}</tbody>
 </table></div>

@@ -110,4 +110,14 @@ func TestMissedLines(t *testing.T) {
 	if ids(st.Missed) != "NEW B A" || !strings.HasPrefix(st.Say, "3 incidents missed") {
 		t.Errorf("%q over %s", st.Say, ids(st.Missed))
 	}
+	if c := st.Cards[0]; c.Word != "Missed" || c.Line != "1 in the last 7 days" {
+		t.Errorf("one of the week and one since: the card says %q, %q", c.Word, c.Line)
+	}
+	// None that week: the card is bad for the one since, and says that in
+	// place of "Missed" under a 0.
+	last.Missed = 0
+	v.Board.MissedAt = []time.Time{at(8)}
+	if c := s.statusOf("en", &v, &last, nil, verdict.Options{}, false).Cards[0]; c.State != stateBad || c.Word != "1 in the last 7 days" || c.Line != "" {
+		t.Errorf("none that week: %q, the card says %q, %q", c.State, c.Word, c.Line)
+	}
 }

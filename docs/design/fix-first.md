@@ -52,7 +52,8 @@ of the last whole week, and say so once, over them.
 
 - A missed incident of the board's 7 days that isn't in the last whole week
   is said on the card in a line ("1 in the last 7 days"). Green cards with
-  an incident missed yesterday would be a lie.
+  an incident missed yesterday would be a lie. With none missed in the week
+  itself, that line is the card's state: "0, ✕ Missed" contradicts itself.
 - **What Lapilli can't judge is never green.** As everywhere.
 - The card's wash and edge are its kind's, its number the kind's text
   colour, and its state is said in a word with the kind's sign: ✓ fine,

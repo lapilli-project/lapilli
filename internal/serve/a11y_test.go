@@ -432,6 +432,62 @@ func TestPagesAccessible(t *testing.T) {
 	}
 }
 
+// TestPagesBalanced: every tag a page opens it closes, in order, and it
+// closes none it didn't open. A browser mends a stray </div> by closing
+// what is around it: the rules list's closed the page's own, and its footer
+// stood in the sidebar. html.Parse mends it too, so the tags are read.
+func TestPagesBalanced(t *testing.T) {
+	parallel(t)
+	_, mux, paths := a11yServed(t)
+	for _, p := range paths {
+		r := httptest.NewRequest(http.MethodGet, p, nil)
+		r.Header.Set("Sec-Fetch-Site", "none")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if got := unbalanced(w.Body.String()); got != "" {
+			t.Errorf("%s: %s", p, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"<div><p>a<br></p></div>":  "",
+		"<div></div></div>":        "</div> closes nothing",
+		"<div><p>a</div>":          "</div> comes while <p> is open",
+		"<main><svg><path/></svg>": "<main> is never closed",
+	} {
+		if got := unbalanced(in); got != want {
+			t.Errorf("%s: %q, not %q", in, got, want)
+		}
+	}
+}
+
+// unbalanced is the first tag of a page that is out of order, or "".
+func unbalanced(page string) string {
+	void := map[string]bool{"area": true, "base": true, "br": true, "col": true, "hr": true, "img": true, "input": true, "link": true, "meta": true, "wbr": true}
+	var open []string
+	for z := html.NewTokenizer(strings.NewReader(page)); ; {
+		switch z.Next() {
+		case html.ErrorToken:
+			if len(open) > 0 {
+				return "<" + open[len(open)-1] + "> is never closed"
+			}
+			return ""
+		case html.StartTagToken:
+			if n, _ := z.TagName(); !void[string(n)] {
+				open = append(open, string(n))
+			}
+		case html.EndTagToken:
+			n, _ := z.TagName()
+			if len(open) == 0 {
+				return "</" + string(n) + "> closes nothing"
+			}
+			if last := open[len(open)-1]; last != string(n) {
+				return "</" + string(n) + "> comes while <" + last + "> is open"
+			}
+			open = open[:len(open)-1]
+		}
+	}
+}
+
 // The charts say their numbers are in the table below: the table there has
 // a column for each measure they draw, and a row for each week they draw
 // something for.
