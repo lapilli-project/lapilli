@@ -35,11 +35,13 @@ type mathRun struct {
 	has   []bool
 }
 
-// measuredRun is one of the metrics.
+// measuredRun is one of the metrics. One read as it was before the window (Ago)
+// has its points that much later, at the times they are compared with.
 type measuredRun struct {
 	rules.MonitorQuery
 	// whole says it is grouped by the query's every key: a group is there
-	// while one of these has a value.
+	// while one of these has a value. What it was before says so of counts and
+	// rates alone, which are 0 where they have none.
 	whole  bool
 	groups map[string]*measuredGroup
 	to     time.Time // read up to
@@ -101,16 +103,31 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 		x.of = append(x.of, &measuredRun{MonitorQuery: q, whole: len(q.By) == len(mr.m.Query.By), groups: map[string]*measuredGroup{}})
 		x.zero = x.zero && (q.Mod != "" || kinds[i] == "count")
 	}
+	for _, q := range x.of {
+		q.whole = q.whole && (q.Ago == 0 || x.zero)
+	}
 	x.counts = x.zero
 	// A metric alone is as one with no .rollup(): there, or not.
-	x.zero = x.zero && len(mr.m.Query.Math) > 1
+	x.zero = x.zero && len(x.of) > 1
 	x.vals, x.has = make([]float64, len(x.of)), make([]bool, len(x.of))
 	return x
 }
 
+// knowsBefore is how much further on what a metric was before is read, for the
+// point after a group's last: between points further apart its last value is
+// held at the end of what is read, not on the line to the next.
+const knowsBefore = time.Hour
+
 // mathRange is what a replay reads of a metric for the evaluations of p: of
-// one filled in, as far on as they know.
+// one filled in, as far on as they know. What it was before is known further on,
+// to the next point of a group, and to one that soon after the window (gone).
 func mathRange(q rules.MonitorQuery, p [2]time.Time, delay time.Duration) [2]time.Time {
+	p[0], p[1] = p[0].Add(-q.Ago), p[1].Add(-q.Ago)
+	if !q.Unfilled() || q.Roll != nil {
+		p[1] = p[1].Add(min(q.Ago, knowsBefore))
+	} else {
+		p[1] = p[1].Add(min(q.Ago, knows))
+	}
 	switch {
 	case q.Roll != nil:
 		p[1] = p[1].Add(delay + knowsRolled)
@@ -182,7 +199,10 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 		}
 		q.to = r[1]
 		values, own, within, level := mathAsks(q.MonitorQuery, r, mr.every)
-		ask := func(a askedRange) ([]prom.Series, error) { return h.QueryRange(ctx, a.expr, a.start, a.end, a.step) }
+		ask := func(a askedRange) ([]prom.Series, error) {
+			got, err := h.QueryRange(ctx, a.expr, a.start, a.end, a.step)
+			return later(got, q.Ago), err
+		}
 		got, err := ask(values)
 		if err != nil {
 			return err
@@ -229,6 +249,21 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 	slices.SortFunc(x.times, time.Time.Compare)
 	x.times = slices.CompactFunc(x.times, time.Time.Equal)
 	return nil
+}
+
+// later is series with their points so long after they were.
+func later(series []prom.Series, by time.Duration) []prom.Series {
+	if by == 0 {
+		return series
+	}
+	out := make([]prom.Series, len(series))
+	for i, s := range series {
+		out[i] = prom.Series{Labels: s.Labels, Samples: make([]prom.Sample, len(s.Samples))}
+		for j, p := range s.Samples {
+			out[i].Samples[j] = prom.Sample{T: p.T.Add(by), V: p.V}
+		}
+	}
+	return out
 }
 
 // levelled gives own's points all's values, where it has them.
@@ -319,7 +354,7 @@ func (x *mathRun) seen(g *monitorGroup, start time.Time) {
 	var ts []time.Time
 	for i, q := range x.of {
 		p := q.groups[g.of[i]]
-		if !q.whole || p == nil {
+		if !q.whole || p == nil || q.Ago > 0 {
 			continue
 		}
 		if partial(q.MonitorQuery) {
@@ -398,6 +433,7 @@ func (x *mathRun) size() int {
 
 // bring has g know what the evaluation at e does.
 func (g *measuredGroup) bring(q *measuredRun, e time.Time) {
+	e = e.Add(q.Ago) // as its points are
 	if g.at.Equal(e) {
 		return
 	}
@@ -448,7 +484,9 @@ func (q *measuredRun) there(t, e time.Time) bool {
 }
 
 // newest has g know p's points in the interval, or at the time, t: from the
-// first of them known, to the last.
+// first of them known, to the last. What it was before counts as one of now, as
+// it has a value of it: an account didn't end a firing of a group with nothing
+// else for longer than its timeout_h.
 func (p *measuredGroup) newest(q *measuredRun, g *monitorGroup, t time.Time) {
 	if q.Roll == nil {
 		g.newest(t)
@@ -684,6 +722,8 @@ func (x *mathRun) gone(q *measuredRun, e, start, end time.Time) bool {
 	if q.Roll != nil {
 		// One that begins after the window is there to be read, though not in it.
 		end = e.Add(knowsRolled)
+	} else if q.Ago > 0 {
+		end = end.Add(knows) // as is a point that soon after it, of what was before
 	}
 	for _, g := range q.groups {
 		g.bring(q, e)
@@ -798,7 +838,7 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 				till = t.Add(1)
 			}
 		} else if q.Roll != nil {
-			if t := e.Add(knowsRolled - q.Roll.Every); t.Before(till) {
+			if t := e.Add(q.Ago + knowsRolled - q.Roll.Every); t.Before(till) {
 				till = t.Add(1)
 			}
 		}
@@ -861,7 +901,7 @@ func (x *mathRun) full(win window, start, end time.Time) bool {
 	first := start.Add(win.bucket - 1)
 	long := false
 	for _, q := range x.of {
-		if q.Roll == nil {
+		if q.Roll == nil || q.Ago > 0 {
 			continue
 		}
 		long = true
@@ -883,7 +923,7 @@ func (x *mathRun) full(win window, start, end time.Time) bool {
 // e: with nothing but .rollup()s, whose interval none has a point in yet, not.
 func (x *mathRun) begun(t, e time.Time) bool {
 	for _, q := range x.of {
-		if q.Roll == nil || q.there(t, e) {
+		if q.Roll == nil || q.there(t, e.Add(q.Ago)) {
 			return true
 		}
 	}

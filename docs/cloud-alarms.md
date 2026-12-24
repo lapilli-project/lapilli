@@ -140,8 +140,9 @@ What is replayed is the plain form
 `avg`, `sum`, `min` or `max`, and `.as_count()` or `.as_rate()` and
 `.rollup(avg, 60)` after the metric, or arithmetic of such metrics and numbers with `+`, `-`, `*`, `/` and
 parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
-sum:hits{*}.as_count() * 100 > 5`. Formulas (`variables`), `change`, anomaly,
-outlier and forecast monitors, percentiles, `moving_rollup()`, composite and SLO
+sum:hits{*}.as_count() * 100 > 5`, and `change()` or `pct_change()` of either,
+such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. Formulas
+(`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, composite and SLO
 monitors and drafts are listed with why, not replayed. With `notify_by`, a
 firing is of the groups alike in its keys, as Datadog notifies of them.
 

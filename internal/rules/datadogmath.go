@@ -262,7 +262,7 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 		}
 	}
 	q.SpaceAgg, q.Metric, q.Scope, q.Mod, q.By = of[0].SpaceAgg, of[0].Metric, of[0].Scope, of[0].Mod, most.By
-	if len(steps) == 1 && of[0].Roll == nil {
+	if len(steps) == 1 && of[0].Roll == nil && q.Change == nil {
 		return nil
 	}
 	for _, m := range of {
@@ -277,25 +277,43 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 }
 
 // Metrics are the metrics the query is of, each a query of its own with the
-// same window: itself alone for one with no arithmetic.
+// same window: itself alone for one with no arithmetic. A change's are there
+// twice, as they are and then as they were (Ago).
 func (q MonitorQuery) Metrics() []MonitorQuery {
 	if len(q.Math) == 0 {
 		return []MonitorQuery{q}
 	}
-	out := make([]MonitorQuery, len(q.Of))
+	out := make([]MonitorQuery, len(q.Of), 2*len(q.Of))
 	for i, m := range q.Of {
 		x := q
-		x.Math, x.Of = nil, nil
+		x.Math, x.Of, x.Change = nil, nil, nil
 		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll
 		out[i] = x
+	}
+	if q.Change != nil {
+		for _, x := range out[:len(q.Of):len(q.Of)] {
+			x.Ago = q.Change.Ago
+			out = append(out, x)
+		}
 	}
 	return out
 }
 
-// Value is what the arithmetic comes to of its metrics' values, in Of's
-// order. NaN or infinite, it is none: Datadog has none where it divides by
-// zero.
+// Value is what the query comes to of its metrics' values, in Metrics' order.
+// NaN or infinite, it is none: Datadog has none where it divides by zero.
 func (q MonitorQuery) Value(of []float64) float64 {
+	if q.Change == nil {
+		return q.math(of)
+	}
+	is, was := q.math(of[:len(q.Of)]), q.math(of[len(q.Of):])
+	if q.Change.Percent {
+		return (is - was) / was * 100
+	}
+	return is - was
+}
+
+// math is what the arithmetic comes to.
+func (q MonitorQuery) math(of []float64) float64 {
 	var at [maxMathDepth]float64
 	st := at[:0]
 	for _, s := range q.Math {

@@ -152,7 +152,7 @@ func TestDatadogReasonsMatched(t *testing.T) {
 		return func(n string) bool { return slices.Contains(names, n) }
 	}
 	got := sourceReasons(t, "../rules/datadog.go", named("monitorTypes", "otherEngine", "monitorRule", "monitorOptions",
-		"parseMonitorQuery", "errNotPlain", "unreplayed", "scopeOK"))
+		"parseMonitorQuery", "changeAgo", "errNotPlain", "unreplayed", "scopeOK"))
 	got = append(got, sourceReasons(t, "../rules/datadogmath.go", func(string) bool { return true })...)
 	got = append(got, sourceReasons(t, "../rules/terraform.go", named("terraformMonitor"))...)
 	got = append(got, sourceReasons(t, "../replay/monitor.go", func(string) bool { return true })...)

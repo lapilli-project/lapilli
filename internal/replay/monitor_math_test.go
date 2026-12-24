@@ -197,6 +197,12 @@ func TestMonitorRollupAsRecorded(t *testing.T) {
 	likeTheAccount(t, "testdata/datadog-rollup.json", 150)
 }
 
+// And of change() and pct_change() ("Changes"), the points from most of an hour
+// before the start on.
+func TestMonitorChangeAsRecorded(t *testing.T) {
+	likeTheAccount(t, "testdata/datadog-change.json", 100)
+}
+
 func likeTheAccount(t *testing.T, file string, least int) {
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -501,6 +507,13 @@ func TestMonitorArithmeticEvaluated(t *testing.T) {
 		"y": {"a": quick(11), "slow": slowly(12, 50, 420, hours), "stops": quick(13), "never": quick(14), "pauses": slowly(15, 0, 60, hours)},
 	}
 	for _, c := range []struct{ x, y, math string }{
+		{"avg:a.gauge{k:x} by {node}", "", "change(%s,last_5m):X"},
+		{"avg:a.gauge{k:x} by {node}", "avg:a.gauge{k:y} by {node}", "pct_change(%s,7m_ago):X - Y"},
+		{"avg:a.gauge{k:x}", "", "pct_change(%s,1m_ago):X"},
+		{"sum:a.count{k:x} by {node}.as_count()", "", "change(%s,30m_ago):X"},
+		{"sum:a.count{k:x} by {node}.as_count()", "sum:a.count{k:y}.as_count()", "pct_change(%s,last_1h):X / Y"},
+		{"sum:a.count{k:x} by {node}.as_rate()", "", "change(%s,last_10m):X"},
+		{"sum:a.count{k:x} by {node}.as_count()", "avg:a.gauge{k:y} by {node}", "change(%s,last_5m):X - Y"},
 		{"avg:a.gauge{k:x} by {node}", "avg:a.gauge{k:y} by {node}", "X / Y"},
 		{"avg:a.gauge{k:x} by {node}", "avg:a.gauge{k:y}", "X - Y * 2"},
 		{"sum:a.count{k:x} by {node}.as_rate()", "sum:a.count{k:y} by {node}.as_rate()", "X + Y"},
@@ -514,9 +527,16 @@ func TestMonitorArithmeticEvaluated(t *testing.T) {
 		for _, agg := range []string{"avg", "sum", "min", "max"} {
 			for _, window := range []int{1, 5, 45} {
 				for _, delay := range []int{0, 70} {
-					query := strings.NewReplacer("X", c.x, "Y", c.y).Replace(c.math)
+					form := c.math
+					if !strings.Contains(form, "change(") {
+						form = "%s:" + form
+					}
+					if strings.HasSuffix(c.x, "as_count()") && c.y == "" && agg != "sum" {
+						continue
+					}
+					query := fmt.Sprintf(strings.NewReplacer("X", c.x, "Y", c.y).Replace(form), fmt.Sprintf("%s(last_%dm)", agg, window))
 					d := &several{sent: sent}
-					r := monitor(t, fmt.Sprintf("%s(last_%dm):%s > 50", agg, window, query), map[string]any{"thresholds": th(50), "evaluation_delay": delay})
+					r := monitor(t, query+" > 50", map[string]any{"thresholds": th(50), "evaluation_delay": delay})
 					from, to := ddT0.Add(time.Hour), ddT0.Add(4*time.Hour)
 					series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, from, to, true, true)
 					if err != nil {
@@ -537,7 +557,7 @@ func TestMonitorArithmeticEvaluated(t *testing.T) {
 							w, some := again.at(node, e, delay)
 							if ok != some || ok && math.Abs(v-w) > 1e-6*max(1, math.Abs(w)) {
 								if wrong++; wrong < 3 {
-									t.Errorf("%s(last_%dm):%s, %ds late, of %s at %d: %v %v, want %v %v", agg, window, query, delay, node, e, v, ok, w, some)
+									t.Errorf("%s, %ds late, of %s at %d: %v %v, want %v %v", query, delay, node, e, v, ok, w, some)
 								}
 							}
 						}
@@ -559,7 +579,15 @@ type worked struct {
 func newWorked(d *several, q rules.MonitorQuery) *worked {
 	x := &worked{q: q, of: q.Metrics()}
 	for _, m := range x.of {
-		f := newFilled(d.groups(m.Inner(rules.Finest)))
+		groups := d.groups(m.Inner(rules.Finest))
+		for node, pts := range groups {
+			// As they are compared, so long after they were.
+			groups[node] = map[int]float64{}
+			for o, v := range pts {
+				groups[node][o+int(m.Ago/time.Second)] = v
+			}
+		}
+		f := newFilled(groups)
 		x.data, x.times = append(x.data, f), append(x.times, f.times...)
 	}
 	slices.Sort(x.times)
@@ -579,15 +607,15 @@ func (x *worked) value(i int, node string, t, e int) (float64, bool) {
 		v, ok := d.groups[node][t]
 		return v, ok
 	}
-	return d.value(node, t, e+60)
+	return d.value(node, t, e+60+int(x.of[i].Ago/time.Second))
 }
 
 func (x *worked) at(node string, e, delay int) (float64, bool) {
 	end := e - delay
 	start := end - int(x.q.Window/time.Second)
-	i, _ := slices.BinarySearch(x.times, start)
-	j, _ := slices.BinarySearch(x.times, end)
-	ts := x.times[i:j]
+	a, _ := slices.BinarySearch(x.times, start)
+	b, _ := slices.BinarySearch(x.times, end)
+	ts := x.times[a:b]
 	vals := make([]float64, len(x.of))
 	there, missing := false, false
 	gauge := slices.ContainsFunc(x.of, func(m rules.MonitorQuery) bool { return m.Mod == "" && strings.HasSuffix(m.Metric, "gauge") })
@@ -599,6 +627,11 @@ func (x *worked) at(node string, e, delay int) (float64, bool) {
 		}
 		gone[i] = true
 		for node := range x.data[i].groups {
+			ts := ts
+			if x.of[i].Ago > 0 {
+				k, _ := slices.BinarySearch(x.times, end+60)
+				ts = x.times[a:k]
+			}
 			gone[i] = gone[i] && !slices.ContainsFunc(ts, func(t int) bool { _, ok := x.value(i, node, t, e); return ok })
 		}
 	}
@@ -610,7 +643,7 @@ func (x *worked) at(node string, e, delay int) (float64, bool) {
 				of[i][t] = v
 			}
 		}
-		there = there || len(of[i]) > 0 && len(m.By) > 0
+		there = there || len(of[i]) > 0 && len(m.By) == len(x.q.By) && (m.Ago == 0 || !gauge)
 		missing = missing || gauge && len(of[i]) == 0 && !gone[i]
 		if len(of[i]) > 0 {
 			vals[i] = aggregate(x.q.TimeAgg, of[i])
@@ -668,6 +701,9 @@ func TestMonitorArithmeticStates(t *testing.T) {
 	}
 	low := sent(nodes(evens(0, 24*60, 24*60+30), evens(5, 0, 30*60)), nodes(evens(10, 0, 30*60), nil))
 	stops := sent(nodes(evens(5, 0, 25*60), evens(5, 0, 30*60)), nodes(evens(1, 0, 24*60+20), evens(1, 0, 30*60)))
+	// One that was there for 20 minutes of the hour before.
+	was := sent(nodes(evens(5, 23*60+20, 23*60+40), evens(5, 0, 30*60)), nil)
+	long := sent(nodes(evens(5, 20-24*60, 40-24*60), evens(5, 0, 30*60)), nil)
 	// Requests are of 0 for ten minutes, and then all of it stops.
 	zero := sent(nodes(evens(50, 0, 24*60+70), nil), nodes(join(evens(10, 0, 24*60+60), evens(0, 24*60+60, 24*60+70), 86400+3600), nil))
 	for _, c := range []struct {
@@ -682,6 +718,12 @@ func TestMonitorArithmeticStates(t *testing.T) {
 		{"a division by zero is all the window holds", zero, "avg(last_5m):" + e + ".as_rate() / " + h + ".as_rate() > 1", map[string]any{"on_missing_data": "resolve"}, "[0,75)"},
 		{"a gauge stops and a rate goes on", stops, "avg(last_5m):" + e + ".as_rate() - avg:a.gauge{k:h} by {node} > -5", map[string]any{"timeout_h": 1}, "[0,85)"},
 		{"and a count, whose window holds what the gauge is filled in with", stops, "sum(last_5m):" + e + ".as_count() - avg:a.gauge{k:h} by {node} > 5", map[string]any{"timeout_h": 1}, "[0,89)"},
+		{"a count stops, and what it was goes on for 30 minutes", stops, "change(sum(last_5m),30m_ago):" + e + ".as_count() < -5", map[string]any{"timeout_h": 1}, "[61,150)"},
+		{"a count that was there an hour ago alone", was, "change(sum(last_5m),1h_ago):" + e + ".as_count() < -5", map[string]any{"on_missing_data": "resolve"}, "[21,45)"},
+		{"and one two days ago, before what is read of now", long, "change(sum(last_5m),2d_ago):" + e + ".as_count() < -5", map[string]any{"on_missing_data": "resolve"}, "[21,45)"},
+		{"which has a value for as long as it was there, and then none for an hour", long, "change(sum(last_5m),2d_ago):" + e + ".as_count() < -5", map[string]any{"timeout_h": 1}, "[21,100)"},
+		{"and a rate", was, "change(avg(last_5m),1h_ago):" + e + ".as_rate() < -0.01", map[string]any{"on_missing_data": "resolve"}, "[21,45)"},
+		{"and a gauge, which has no change", was, "change(avg(last_5m),1h_ago):avg:a.gauge{k:e} by {node} < 100", map[string]any{"on_missing_data": "resolve"}, ""},
 	} {
 		r := monitor(t, c.query, map[string]any{"thresholds": map[string]any{"critical": c.query[strings.LastIndex(c.query, " ")+1:]}})
 		for k, v := range c.opts {
@@ -711,6 +753,84 @@ func TestMonitorArithmeticStates(t *testing.T) {
 			}
 			if got != c.want {
 				t.Errorf("%s (warm %v): %s, want %s", c.what, warm, got, c.want)
+			}
+		}
+	}
+}
+
+// An evaluation of a change is the same at the end of a replay as in a longer
+// one: what it was before is read as far on as it is known.
+func TestMonitorChangeAtTheEnd(t *testing.T) {
+	d := &several{sent: map[string]map[string]map[int]float64{
+		"x": {"a": slowly(1, 0, 480, 6), "b": slowly(2, 100, 1500, 6), "each 10 seconds": slowly(3, 0, 10, 6)},
+		"y": {"a": evens(3, 0, 360)},
+		"z": {"a": evens(2, 120, 360)},
+	}}
+	const x, y, z = "avg:a.gauge{k:x} by {node}", "avg:a.gauge{k:y} by {node}", "sum:a.count{k:z} by {node}.as_rate()"
+	for _, q := range []string{
+		"change(avg(last_5m),1h_ago):" + x,
+		"pct_change(max(last_5m),30m_ago):" + x,
+		"change(avg(last_5m),10m_ago):" + y + " - " + z,
+	} {
+		r := monitor(t, q+" > 0", map[string]any{"thresholds": th(0)})
+		from := ddT0.Add(2 * time.Hour)
+		at := func(to time.Time) map[string]map[time.Time]float64 {
+			series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, from, to, true, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]map[time.Time]float64{}
+			for _, s := range series {
+				got[s.Labels["node"]] = map[time.Time]float64{}
+				for _, p := range s.Samples {
+					got[s.Labels["node"]][p.T] = p.V
+				}
+			}
+			return got
+		}
+		all := at(from.Add(2 * time.Hour))
+		for e := from.Add(time.Minute); e.Before(from.Add(40 * time.Minute)); e = e.Add(time.Minute) {
+			short := at(e)
+			for _, node := range []string{"a", "b"} {
+				v, ok := short[node][e]
+				w, some := all[node][e]
+				if ok != some || math.Abs(v-w) > 1e-9 {
+					t.Errorf("%s, of %s at %v: %v %v at the end, %v %v in a longer replay", q, node, e.Sub(from), v, ok, w, some)
+				}
+			}
+		}
+	}
+}
+
+// A window of a day is read at an interval that how far a change looks back is
+// a whole number of.
+func TestMonitorChangeOverADay(t *testing.T) {
+	rising := map[int]float64{}
+	for o := 0; o < 30*3600; o += 10 {
+		rising[o] = float64(o / 600)
+	}
+	d := &several{sent: map[string]map[string]map[int]float64{"x": {"a": rising}}}
+	sum := func(from, to int) (v float64) {
+		for o := from; o < to; o += 10 {
+			v += rising[o]
+		}
+		return v
+	}
+	for _, ago := range []int{1, 5, 15, 60} {
+		r := monitor(t, fmt.Sprintf("change(sum(last_1d),%dm_ago):sum:a.count{k:x} by {node}.as_count() > 1", ago), map[string]any{"thresholds": th(1)})
+		from, to := ddT0.Add(26*time.Hour), ddT0.Add(27*time.Hour)
+		series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, from, to, true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(series) != 1 || len(series[0].Samples) != 7 { // every ten minutes
+			t.Fatalf("%dm_ago: %d series", ago, len(series))
+		}
+		for _, p := range series[0].Samples {
+			e := int(p.T.Sub(ddT0) / time.Second)
+			if want := sum(e-86400, e) - sum(e-86400-ago*60, e-ago*60); p.V != want {
+				t.Errorf("%dm_ago at %v: %v, want %v", ago, p.T.Sub(from), p.V, want)
+				break
 			}
 		}
 	}
