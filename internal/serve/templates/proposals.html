@@ -1,10 +1,10 @@
-{{define "proposalstate"}}{{template "proposalbadge" (stateBadge .)}}{{end}}
-
 {{define "proposalkind"}}{{t (kindText .)}}{{end}}
 
 {{define "proposalpath"}}{{if eq . "git"}}{{t "a pull request"}}{{else if eq . "grafana"}}{{t "Grafana's API"}}{{else if eq . "ruler"}}{{t "the ruler's API"}}{{else if eq . "loki"}}{{t "Loki's ruler's API"}}{{else if eq . "alarm"}}{{t "the cloud's API"}}{{else}}{{t "for a person to make"}}{{end}}{{end}}
 
 {{define "changesoff"}}{{if not .On}}<p class="hint">{{tbdi "Changes are off: proposals are kept, and nothing is applied or handed to a recipe. lapilli serve was started without --changes."}}</p>{{else if .Paused}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "Changes are paused: nothing is applied or handed to a recipe until they are resumed."}}</p>{{end}}{{end}}
+
+{{define "norecipedoc"}}<a href="https://github.com/lapilli-project/lapilli/blob/main/docs/changing-rules.md#carrying-out-a-change" rel="noopener noreferrer">{{t "Carrying out a change, in the docs"}}</a>{{end}}
 
 {{define "proposalbadge"}}<span class="badge {{.Class}}"><span aria-hidden="true">{{.Sign}}</span> {{t .Word}}</span>{{with .Detail}} <span class="quiet">({{t .}})</span>{{end}}{{end}}
 
@@ -22,6 +22,7 @@
 {{if .Total}}{{$of := ""}}{{if and (not .Pick.Chips) (eq .Shown .Total)}}{{if eq .Total 1}}{{$of = t "1 proposal"}}{{else}}{{$of = t "%d proposals" .Total}}{{end}}{{else if eq .Total 1}}{{$of = t "%d of 1 proposal" .Shown}}{{else}}{{$of = t "%d of %d proposals" .Shown .Total}}{{end}}{{template "filterrow" (frow $ .Pick.Chips $of .Pick.Clear false)}}{{template "instantfacets" .Pick.Facets}}{{template "pickmore" .Pick}}{{end}}
 <details class="how"><summary>{{t "How it works"}}</summary><p>{{t "Changes to the rules Lapilli or a person proposed, each with its backtest. Nothing is changed until a person approves it here: then it is checked again, and opened as a pull request where the rule is kept, or applied through Grafana's, a ruler's or a cloud's API, with what it replaces kept for undo."}}</p></details>
 {{template "changesoff" .}}
+{{if .NoRecipe}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "No recipe is set up to open pull requests: lapilli serve has no --changes-recipe-token-file, so a change by pull request waits once approved. Make it from the diff on its page where the rule is kept, or set a recipe up."}} {{template "norecipedoc"}}</p>{{end}}
 {{if .On}}<p class="quiet">{{t "%d approvals each; at most %d deletions a day and %d changes an hour." .Need .Limits.Deletions .Limits.Changes}}</p>{{end}}
 {{if .CanAdd}}<p><a href="{{$.Link "/proposals/new"}}">{{t "Propose a new rule"}}</a></p>{{end}}
 {{if and .On $.Status.Admin}}<form method="post" action="/settings/changes">{{if .Paused}}<input type="hidden" name="paused" value="0"><button>{{t "Resume changes"}}</button>{{else}}<input type="hidden" name="paused" value="1"><button class="quiet-button">{{t "Pause changes"}}</button>{{end}}</form>
@@ -44,6 +45,7 @@
 {{with .Undoes}}<p>{{t "It puts back the rule as it was before the change it undoes:"}} <a href="{{$.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a>.{{if .Agent}} {{t "An agent proposed #%d, for %s." .ID (who .For)}}{{end}}</p>
 {{if eq $v.Path "grafana"}}<p class="hint">{{t "In Grafana, it puts back the whole rule as it was before #%d, its annotations too: whatever was edited in Grafana since is put back with it." .ID}}</p>{{end}}{{end}}
 {{template "changesoff" .}}
+{{if .NoRecipe}}<p class="notice status-warn" id="no-recipe"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "No recipe is set up to open its pull request: lapilli serve has no --changes-recipe-token-file, so once approved it waits. Make the change from the diff on this page where the rule is kept, or set a recipe up."}} {{template "norecipedoc"}}</p>{{end}}
 {{if .Evidence.Cloud}}{{with .Evidence.Edit}}{{if .Namespace}}<p class="quiet">{{tbdi "A cloud's alarm, read with --alarms %s:" .Namespace}} <code>{{$.View.Source}}</code></p>{{end}}{{end}}
 {{with .Evidence.NoPath}}<p class="hint">{{t "Lapilli doesn't change it in the cloud:"}} {{t .}}</p>{{end}}
 {{if .Evidence.OffOnly}}<p class="hint">{{t "Lapilli doesn't backtest it, so retiring it stops here, at off: delete it in the console once it has been off a while."}}</p>{{end}}

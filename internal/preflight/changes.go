@@ -84,6 +84,8 @@ func (p *run) changes(ctx context.Context) {
 	if !s.Changes {
 		return
 	}
+	p.recipe()
+	p.approvers()
 	if s.Ruler != "" {
 		if k, _ := source.RulerKind(s.Ruler); k == source.RulerConfig && len(s.ChangesIn) > 0 {
 			p.add(Item{ID: "changes.ruler", State: Unknown, What: "whether the ruler takes writes (rules:write) isn't known",
@@ -161,6 +163,44 @@ func (p *run) changes(ctx context.Context) {
 		p.add(Item{ID: w.id, State: Unknown, What: "what " + w.flag + " may write isn't asked: the identity couldn't be taken (changes.cloud)"})
 	}
 	p.cloudWrites(ctx, taken)
+}
+
+// recipe says when a change by pull request has nothing to take it. An ok,
+// as serve starts and runs so: it is told, and fails nothing.
+func (p *run) recipe() {
+	s := p.c.Serve
+	if s.ChangesToken != "" || !s.RulesFromFiles() {
+		return
+	}
+	p.add(Item{ID: "changes.recipe", State: OK, What: "no recipe is set up to open pull requests: an approved change to a rule read from files waits",
+		Why: "without --changes-recipe-token-file, no recipe can read the changes approved; a person can make each from the diff on its page",
+		Fix: "give --changes-recipe-token-file and --jobs-listen, and run a recipe (recipes/changes), for Lapilli's changes to become pull requests"})
+}
+
+// approvers says when one person alone can approve: what that person
+// proposes, or their agent does, no one approves. An ok, as it fails
+// nothing. Who is in a group, or in a domain, isn't known here.
+func (p *run) approvers() {
+	s := p.c.Serve
+	flag, list := "--approvers", s.Approvers
+	if len(list) == 0 {
+		flag, list = "--admins", s.Admins
+	}
+	if len(list) != 1 || list[0] == "*" || strings.HasPrefix(list[0], "group:") || strings.HasPrefix(list[0], "*@") {
+		return
+	}
+	why := "no one approves their own proposal, or one their agent made for them"
+	if s.Approvals >= 2 {
+		why += "; and with --approvals 2, no proposal gets the second approval"
+	}
+	if s.Config != "" {
+		why += "; a team's approvers, where --config names them, can approve their team's rules besides"
+	}
+	if !strings.HasPrefix(list[0], "user:") {
+		why += "; a name without user: is a group's too, where there is one of that name, whose members all count"
+	}
+	p.add(Item{ID: "changes.approvers", State: OK, What: flag + " names one person alone: what that person proposes, no one can approve",
+		Why: why, Fix: "name a second person, or a group, in --approvers"})
 }
 
 // writeCredential is the credential serve writes with, as serve makes it

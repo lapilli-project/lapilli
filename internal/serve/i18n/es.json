@@ -4894,5 +4894,9 @@
  "no change is suggested": "no hay ningún cambio sugerido",
  "Under %s": "Por debajo del %s",
  "1 more missed": "1 más sin detectar",
- "%d more missed": "%d más sin detectar"
+ "%d more missed": "%d más sin detectar",
+ "checked again; no recipe is set up to take it": "comprobada de nuevo; no hay ninguna receta configurada que la recoja",
+ "Carrying out a change, in the docs": "Cómo se aplica un cambio, en la documentación",
+ "No recipe is set up to open pull requests: lapilli serve has no --changes-recipe-token-file, so a change by pull request waits once approved. Make it from the diff on its page where the rule is kept, or set a recipe up.": "No hay ninguna receta configurada para abrir pull requests: lapilli serve no tiene --changes-recipe-token-file, así que un cambio por pull request se queda esperando una vez aprobado. Hazlo a partir del diff de su página donde se guarda la regla, o configura una receta.",
+ "No recipe is set up to open its pull request: lapilli serve has no --changes-recipe-token-file, so once approved it waits. Make the change from the diff on this page where the rule is kept, or set a recipe up.": "No hay ninguna receta configurada para abrir su pull request: lapilli serve no tiene --changes-recipe-token-file, así que una vez aprobado se queda esperando. Haz el cambio a partir del diff de esta página donde se guarda la regla, o configura una receta."
 }

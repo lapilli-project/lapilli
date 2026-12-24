@@ -597,7 +597,7 @@ func TestOffline(t *testing.T) {
 // IDs are every item's id a preflight gives.
 var IDs = []string{"rules.read", "rules.replayable", "rules.sources", "rules.history", "expressions", "history.reach", "history.loki", "history.grafana",
 	"history.alerts", "history.intervals", "queries.history", "queries.loki", "queries.grafana", "grafana.notifications", "grafana.alertmanagers", "content.alertmanager", "notifications.routing", "grafana.write", "changes.cloud", "changes.aws", "changes.azure",
-	"changes.google", "changes.oci", "changes.ruler", "changes.loki", "inputs.files",
+	"changes.google", "changes.oci", "changes.ruler", "changes.loki", "changes.recipe", "changes.approvers", "inputs.files",
 	"secrets.files", "ledger.sqlite", "ledger.postgres", "signin", "backtest.trust", "backtest.issuers", "access", "estimate.hourly",
 	"estimate.backfill", "estimate.nights", "estimate.beside", "estimate.backtests", "estimate.memory"}
 
@@ -1189,5 +1189,49 @@ func TestAskedOnCall(t *testing.T) {
 	}
 	if none := newAllowlist(time.Now).asked(); len(none.By) != 0 {
 		t.Errorf("with no feed: %+v", none)
+	}
+}
+
+// With --changes, rules read from files and no recipe's token, and one
+// person alone to approve, are said, and fail nothing.
+func TestChangesNoRecipeOneApprover(t *testing.T) {
+	for name, x := range map[string]struct {
+		set               func(*serve.Config)
+		recipe, approvers bool
+	}{
+		"neither": {func(s *serve.Config) {
+			s.ChangesToken, s.Approvers = "token", []string{"ana@example.com", "bo@example.com"}
+		}, false, false},
+		"no token, one approver": {func(s *serve.Config) { s.Approvers = []string{"ana@example.com"} }, true, true},
+		"rules from an API":      {func(s *serve.Config) { s.Grafana = "http://grafana.example.com" }, false, false},
+		"one admin, no --approvers": {func(s *serve.Config) {
+			s.ChangesToken, s.Admins = "token", []string{"user:ana"}
+		}, false, true},
+		"approvers over one admin": {func(s *serve.Config) {
+			s.ChangesToken, s.Admins, s.Approvers = "token", []string{"ana"}, []string{"ana", "bo"}
+		}, false, false},
+		"a group":  {func(s *serve.Config) { s.ChangesToken, s.Approvers = "token", []string{"group:sre"} }, false, false},
+		"a domain": {func(s *serve.Config) { s.ChangesToken, s.Approvers = "token", []string{"*@example.com"} }, false, false},
+		"everyone": {func(s *serve.Config) { s.ChangesToken, s.Approvers = "token", []string{"*"} }, false, false},
+	} {
+		c := config()
+		c.Serve.Changes, c.Serve.RulesPath = true, "rules"
+		x.set(&c.Serve)
+		p := newRun(c)
+		p.changes(context.Background())
+		for id, want := range map[string]bool{"changes.recipe": x.recipe, "changes.approvers": x.approvers} {
+			it := itemOf(p, id)
+			if (it != nil) != want {
+				t.Errorf("%s: %s: %+v, want %v", name, id, it, want)
+			}
+		}
+		if p.r.Exit(true) != 0 {
+			t.Errorf("%s: fails: %+v", name, p.r.Items)
+		}
+		c.Serve.Changes = false
+		p = newRun(c)
+		if p.changes(context.Background()); len(p.r.Items) != 0 {
+			t.Errorf("%s: without --changes: %+v", name, p.r.Items)
+		}
 	}
 }

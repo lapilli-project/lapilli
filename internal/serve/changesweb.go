@@ -130,6 +130,9 @@ type proposalLine struct {
 	// approved as its evidence says now (addHeldWhy): an expectation it
 	// breaks, a backtest that didn't replay it; "" when it may be.
 	AddHeld string
+	// NoRecipe says it goes by pull request, waits or will wait for a
+	// recipe, and none is set up to take it (noRecipe).
+	NoRecipe bool
 }
 
 type proposalsView struct {
@@ -139,6 +142,9 @@ type proposalsView struct {
 	Limits   Limits
 	Need     int
 	Approver bool
+	// NoRecipe says one of those listed waits, or will, for a recipe none
+	// is set up to be.
+	NoRecipe bool
 	// CanAdd says the reader may propose a new rule: an editor, or a
 	// team's editor.
 	CanAdd bool
@@ -217,6 +223,7 @@ func (s *Server) linesOf(ctx context.Context, ps []ledger.Proposal) ([]proposalL
 	var out []proposalLine
 	for _, p := range ps {
 		l := proposalLine{Proposal: p, Have: len(p.Approvals), Need: s.approvals(), Loc: s.cfg.Loc}
+		l.NoRecipe = s.noRecipe() && forRecipe(p)
 		// One being applied changed the rule itself.
 		if p.Open() && p.BeforeHash != "" && p.State != ledger.StateApplying {
 			now := e.fires
@@ -446,6 +453,7 @@ func (s *Server) proposalsPage(r *http.Request) (any, error) {
 			v.Lines[k].Have = h.Approved
 		}
 	}
+	v.NoRecipe = slices.ContainsFunc(v.Lines, func(l proposalLine) bool { return l.NoRecipe })
 	if !staleOnly && slices.ContainsFunc(v.Lines, proposalLine.staleNow) {
 		q := maps.Clone(p)
 		q["stale"] = []string{"1"}
@@ -696,6 +704,9 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	v.StepsMost = stepsMost
 	if v.Steps, v.StepsCut, v.StepsOlder, err = s.stepsOf(r, p); err != nil {
 		return nil, err
+	}
+	for i := range v.Steps {
+		v.Steps[i].NoRecipe = v.NoRecipe
 	}
 	v.Policy, v.PolicyAt = policyApproval(v.Steps, len(p.Approvals), v.Need)
 	if err := s.boundsOf(r, p, &v); err != nil {

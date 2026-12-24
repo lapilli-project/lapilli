@@ -863,6 +863,13 @@ func (st *status) set(doing string, args ...any) {
 	st.Unlock()
 }
 
+// RulesFromFiles reports whether some rules are read from files, a change
+// to which goes by pull request: --loki-rules', or --rules', unless the
+// rules in effect are read from an API in their place.
+func (c Config) RulesFromFiles() bool {
+	return c.LokiRules != "" || c.RulesPath != "" && !c.Loaded && c.Grafana == "" && c.Ruler == ""
+}
+
 // New opens the ledger and readies the server; h is where the history is.
 func New(ctx context.Context, cfg Config, h replay.History, log *slog.Logger) (*Server, error) {
 	if err := CheckRoles(cfg); err != nil {
@@ -889,6 +896,9 @@ func New(ctx context.Context, cfg Config, h replay.History, log *slog.Logger) (*
 		// writes a link for each: a few a second, a first run's in a burst.
 		tasksRate: &limiter{rate: 5, burst: 100}, tasksBusy: make(chan struct{}, 1), changes: newChanges(ctx, l),
 		impactTries: tries{limit: impactTriesAnHour}, settingsTries: tries{limit: settingsTriesAnHour}}
+	if s.noRecipe() && cfg.RulesFromFiles() {
+		log.Warn("--changes with rules read from files and no --changes-recipe-token-file: no recipe can open a pull request, so an approved change to them waits")
+	}
 	// Each response source's token has a limit and a turn of its own: one
 	// source writing often, or slowly, doesn't keep another's refused.
 	for src := range cfg.ResponsesTokens {

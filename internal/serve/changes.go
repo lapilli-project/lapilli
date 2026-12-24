@@ -146,6 +146,17 @@ func (s *Server) limits() Limits {
 // approvals is how many people approve a proposal: --approvals.
 func (s *Server) approvals() int { return max(1, min(2, s.cfg.Approvals)) }
 
+// noRecipe reports whether an approved change that goes by pull request
+// waits with nothing to take it: changes are on, and no recipe has a token
+// to read them with (changesTokenRoutes).
+func (s *Server) noRecipe() bool { return s.cfg.Changes && s.cfg.ChangesToken == "" }
+
+// forRecipe reports whether a proposal goes by pull request and is at, or
+// before, the point a recipe takes it.
+func forRecipe(p ledger.Proposal) bool {
+	return p.Path == ledger.PathGit && slices.Contains([]string{ledger.StateProposed, ledger.StateApproved, ledger.StateReady}, p.State)
+}
+
 // approver reports whether the reader may approve a change: one named in
 // --approvers, or, when it isn't given, an admin. Without a list of either,
 // no one may: approving is a person's, and someone must say who.

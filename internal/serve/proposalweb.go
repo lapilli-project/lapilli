@@ -60,6 +60,19 @@ var stateDetails = map[string]string{
 	ledger.StateExpired:  "expired",
 }
 
+// noRecipeDetail is what a change checked again says where no recipe is set
+// up to take it, in place of waiting for one.
+const noRecipeDetail = "checked again; no recipe is set up to take it"
+
+// badgeWith is badgeOf, told whether no recipe is set up to take it.
+func badgeWith(state string, noRecipe bool) stateBadge {
+	b := badgeOf(state)
+	if noRecipe && state == ledger.StateReady {
+		b.Detail = noRecipeDetail
+	}
+	return b
+}
+
 // badgeOf is a state's badge.
 func badgeOf(state string) stateBadge {
 	b := stateBadge{Detail: stateDetails[state]}
@@ -82,7 +95,7 @@ func badgeOf(state string) stateBadge {
 }
 
 // Badge is a proposal's badge, for the lists.
-func (l proposalLine) Badge() stateBadge { return badgeOf(l.State) }
+func (l proposalLine) Badge() stateBadge { return badgeWith(l.State, l.NoRecipe) }
 
 // ReasonClass is the status colour of what the move to its state said:
 // its state's, a failure's bad, but info where its state is ok, as an
@@ -450,6 +463,8 @@ type proposalStep struct {
 	// Tries is, of Lapilli's tries in a row that kept nothing, how many:
 	// one step, at the last.
 	Tries int
+	// NoRecipe is the proposal's (proposalLine.NoRecipe).
+	NoRecipe bool
 }
 
 // stepsMost is how many of a proposal's steps its page reads, the latest.
@@ -591,7 +606,7 @@ func (st proposalStep) Name(lang string) string {
 }
 
 // Badge is the badge of the state a step moved a proposal to.
-func (st proposalStep) Badge() stateBadge { return badgeOf(st.State) }
+func (st proposalStep) Badge() stateBadge { return badgeWith(st.State, st.NoRecipe) }
 
 // fileRows are a file's diff, as a pull request carries it, a line a row:
 // its heads (the file's names, where a run starts) as they are, the rest

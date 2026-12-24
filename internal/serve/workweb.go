@@ -608,7 +608,8 @@ type taskView struct {
 	Danger dangerView
 	// Proposal is the proposal it was made from, with its pull request's
 	// link: the task's own link is its tracker's.
-	Proposal *ledger.Proposal
+	Proposal      *ledger.Proposal
+	ProposalBadge stateBadge
 }
 
 func (s *Server) taskPage(r *http.Request) (any, error) {
@@ -630,7 +631,7 @@ func (s *Server) taskPage(r *http.Request) (any, error) {
 	v.Form.Back = s.backFor(r, "task")
 	v.Next = nextStep(t.Status)
 	if p, err := s.l.ProposalOfTask(ctx, id); err == nil {
-		v.Proposal = &p
+		v.Proposal, v.ProposalBadge = &p, badgeWith(p.State, s.noRecipe() && forRecipe(p))
 	} else if !errors.Is(err, ledger.ErrNotFound) {
 		return nil, err
 	}
