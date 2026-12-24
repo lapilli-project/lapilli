@@ -28,6 +28,9 @@ func TestMain(m *testing.M) {
 	watchLedgers()
 	code := m.Run()
 	done()
+	if lapilliBinDir != "" {
+		os.RemoveAll(lapilliBinDir)
+	}
 	os.Exit(code)
 }
 

@@ -287,7 +287,8 @@ is held to what a values file is: under `RULES_PATHS`, tracked, `*.yml` or
 `*.yaml`, no link, not executable, not what a CI system runs. One setting is
 enough for every environment. The values way is tried first. Only when
 `lapilli rendered plan` refuses is this one tried, and then its reason is the
-one told.
+one told, unless the `for` is traced to a key no values file sets: then what
+adds the key (`RENDER_VALUES_ADD=true`) is.
 
 The template is not read to find the line. It is rendered:
 

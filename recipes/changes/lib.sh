@@ -1165,17 +1165,25 @@ helm_checked() {
   esac
 }
 
+# untold FILE: why no line of a template is written, or, when the for is
+# traced to a values key, what would add it.
+untold() {
+  if grep -q 'RENDER_VALUES_ADD=true' "$tmp/untraced"; then refused "$tmp/untraced"; else refused "$1"; fi
+}
+
 # template_change writes a for written as text in one of RENDER_TEMPLATES:
 # the template is rendered with a duration of its own on each line that
 # writes the rule's, the render says which line the rule reads, and that line
 # alone is written, then held to the render without it. It leaves what
-# helm_change leaves, the template as $vfile.
+# helm_change leaves, the template as $vfile. A key the for is traced to that
+# no values file sets is what is told of when no line is found either.
 template_change() {
+  cp "$tmp/plan" "$tmp/untraced"
   rc=0
   rendering rendered probe --input "$tmp/input" >"$tmp/probe" || rc=$?
   case $rc in
     0) ;;
-    3) refused "$tmp/probe"; return 1 ;;
+    3) untold "$tmp/probe"; return 1 ;;
     *) failed=1; return 1 ;;
   esac
   vfile=$(jq -r '.file' "$tmp/probe")
@@ -1189,7 +1197,7 @@ template_change() {
   rendering rendered line --input "$tmp/input" >"$tmp/plan" || rc=$?
   case $rc in
     0) ;;
-    3) refused "$tmp/plan"; return 1 ;;
+    3) untold "$tmp/plan"; return 1 ;;
     *) failed=1; return 1 ;;
   esac
   [ "$(jq -r '.file' "$tmp/plan")" = "$vfile" ] || { failed=1; return 1; }

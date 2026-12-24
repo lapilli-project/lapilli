@@ -22,12 +22,16 @@ import (
 // recipe writes it into the values file the template reads, renders again,
 // and opens a pull request (docs/design/rendered-changes.md).
 
+// lapilliBinDir is lapilliBin's once made, for TestMain to remove.
+var lapilliBinDir string
+
 // lapilliBin is a directory holding lapilli, as the recipes call it.
 var lapilliBin = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "lapilli-bin")
 	if err != nil {
 		return "", err
 	}
+	lapilliBinDir = dir
 	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "lapilli"), "../../cmd/lapilli")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", &buildFailed{string(out), err}
@@ -269,6 +273,12 @@ func TestRenderedChangeAddsKey(t *testing.T) {
 	if p.State != ledger.StateFailed || !strings.Contains(p.Reason, "no file in RENDER_VALUES sets alerts.shop.for: it would go in values/team-a.yaml") ||
 		len(branches(t, c.env, c.bare)) != 0 {
 		t.Fatalf("without RENDER_VALUES_ADD: %s %q %v", p.State, p.Reason, branches(t, c.env, c.bare))
+	}
+	// Nor does a template allowed hide that: its for isn't written there.
+	id = c.propose(forForm("15m"))
+	c.run(renderTeamA, "RENDER_VALUES=values/team-a.yaml", "RENDER_TEMPLATES=charts/alerts/templates/shop.yaml")
+	if p := state(t, c.s, id); p.State != ledger.StateFailed || !strings.Contains(p.Reason, "RENDER_VALUES_ADD=true adds it") || len(branches(t, c.env, c.bare)) != 0 {
+		t.Fatalf("with RENDER_TEMPLATES: %s %q", p.State, p.Reason)
 	}
 	id = c.propose(forForm("15m"))
 	c.run(renderTeamA, "RENDER_VALUES=values/team-a.yaml", "RENDER_VALUES_ADD=true")
