@@ -15,7 +15,9 @@
 # `lapilli serve --grafana-searches` runs on the same rules: its run searches
 # nothing, and a proposed threshold, a sweep, an incident's backtest and a pull
 # request's do, the replay of a rule as it is firing as often as Grafana's
-# history says it did.
+# history says it did. Last, a longer "for" is proposed for a rule made
+# through Grafana's API, approved by another, backtested again by searching
+# and written to Grafana.
 #
 # Needs Docker, Go, curl and jq. Takes 20 to 32 minutes (MINUTES=6 for
 # fewer). Leaves everything up when KEEP is set.
@@ -176,6 +178,7 @@ began=$(date +%s)
 
 docker run -d --name "$p-grafana" --network "$p" -p 127.0.0.1::3000 -e GF_SECURITY_ADMIN_PASSWORD=e2e-admin-pass \
   -e GF_PLUGINS_PREINSTALL_SYNC="$plugins" -e GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false \
+  -e GF_PLUGINS_LOG_BACKEND_REQUESTS=true \
   -e GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED=true -e GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND=multiple \
   -e GF_UNIFIED_ALERTING_STATE_HISTORY_PRIMARY=annotations -e GF_UNIFIED_ALERTING_STATE_HISTORY_SECONDARIES=prometheus \
   -e GF_UNIFIED_ALERTING_STATE_HISTORY_PROMETHEUS_TARGET_DATASOURCE_UID=prom \
@@ -273,16 +276,20 @@ if [ "$(jq '.asked.refused // 0' <<<"$pre")" = 0 ]; then echo "ok: preflight sen
 check() { # what, got, want (an extended regexp)
   if grep -qE -- "$3" <<<"$2"; then echo "ok: serve: $1"; else echo "FAILED: serve: $1: got $(tail -c 1500 <<<"$2"), want $3"; fail=1; fi
 }
+# A service account is logged by its login, sa-1-NAME.
 searches() { # those lapilli asked of the two data sources, as Grafana logs them
-  docker logs "$p-grafana" 2>&1 | grep -F 'Plugin Request Completed' | grep -E 'pluginId=(elasticsearch|grafana-opensearch-datasource)' | grep -cE 'uname=lapilli( |$)' || true
+  docker logs "$p-grafana" 2>&1 | grep -F 'Plugin Request Completed' | grep -E 'pluginId=(elasticsearch|grafana-opensearch-datasource)' | grep -cE 'uname=(sa-([0-9]+-)?)?lapilli( |$)' || true
 }
 od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$work/pull-token"
 printf 'trust:\n  - name: pulls\n    token_file: %s\n' "$work/pull-token" >"$work/trust.yaml"
+# What serve writes an approved change with, at the end.
+id=$(curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts" -d '{"name":"lapilli-write","role":"Admin"}' | jq -r .id)
+curl -sf "${ga[@]}" -X POST "$gf/api/serviceaccounts/$id/tokens" -d '{"name":"write"}' | jq -j .key >"$work/write"
 sleep 5 # what was asked above is in Grafana's log
 before=$(searches)
 "$work/lapilli" serve --user-header X-Forwarded-Email --editors '*' --admins ana@example.com --tz UTC \
   --backfill 1h --settle 1m --step 10s --prometheus "$pu" "${searching[@]}" --grafana-searches-time 60s --changes \
-  --ledger "$work/ledger" --listen "127.0.0.1:$port" \
+  --changes-grafana-token-file "$work/write" --watch 10s --ledger "$work/ledger" --listen "127.0.0.1:$port" \
   --backtest-listen "127.0.0.1:$((port + 1))" --backtest-trust "$work/trust.yaml" >"$work/serve.log" 2>&1 &
 served=$!
 su=http://127.0.0.1:$port
@@ -370,6 +377,50 @@ got=$(backtest "$work/other.json")
 check "a pull request's query no rule asks is left out" "$(jq -r '.markdown // tojson' <<<"$got")" "query isn(&#39;|')t one a rule in effect asks"
 sleep 5
 check "and isn't searched" "$(($(searches) - before))" '^0$'
+
+# An approved change is backtested again, by searching, before it is written
+# to Grafana. The file's rules can't be written through the API, so one is
+# made through it, EsCountLast's query under its own name, after all that
+# counts the 14 above.
+curl -sf "${ga[@]}" -X POST "$gf/api/folders" -d '{"uid":"written","title":"written"}' >/dev/null
+uid=$(jq '.groups[0].rules[] | select(.uid == "EsCountLast") |
+  {folderUID: "written", ruleGroup: "written", title: "EsWritten", condition, data, noDataState, execErrState, for, labels}' \
+  "$work/prov/alerting/rules.json" |
+  curl -sf "${ga[@]}" -H 'X-Disable-Provenance: true' -X POST "$gf/api/v1/provisioning/alert-rules" -d @- | jq -r .uid)
+# Evaluated every 10s, as the others are.
+group=$gf/api/v1/provisioning/folder/written/rule-groups/written
+curl -sf "${ga[@]}" "$group" | jq '.interval = 10' |
+  curl -sf "${ga[@]}" -H 'X-Disable-Provenance: true' -X PUT "$group" -d @- >/dev/null
+written() { curl -sf "${ga[@]}" "$gf/api/v1/provisioning/alert-rules/$uid"; }
+was=$(written)
+bo=(-H 'X-Forwarded-Email: bo@example.com' -H 'Sec-Fetch-Site: same-origin')
+listed() { curl -sf "${as[@]}" "$su/api/v1/rules" | grep -q EsWritten; }
+id=
+proposed() { # fails while serve is comparing something else
+  id=$(curl -s -o "$work/refused.html" -w '%{redirect_url}' "${bo[@]}" --data-urlencode rule=EsWritten --data-urlencode kind=for \
+    --data-urlencode for=20s "$su/proposals" | sed -nE 's|.*/proposals/([0-9]+)$|\1|p')
+  [ -n "$id" ]
+}
+at() { curl -s "${as[@]}" "$su/api/v1/proposals/$id" | jq -r "(.proposal // .) | .$1 // \"\""; }
+applied() { [ "$(at state)" = applied ]; }
+until_true 60 listed || echo "serve hasn't read EsWritten"
+if until_true 60 proposed; then
+  key=$(curl -s "${as[@]}" "$su/proposals/$id" |
+    sed -nE "s|.*action=\"/proposals/$id/approve\"><input type=\"hidden\" name=\"key\" value=\"([0-9a-f]+)\".*|\1|p" | head -1)
+  sleep 5 # what proposing asked is in Grafana's log
+  before=$(searches)
+  curl -s -o /dev/null "${as[@]}" --data-urlencode "key=$key" --data-urlencode read=1 "$su/proposals/$id/approve"
+  until_true 60 applied || true
+  sleep 5
+  check "a longer for approved is applied" "$(at state) $(at reason)" '^applied'
+  check "backtested again by searching" "$(($(searches) - before))" '^[1-9][0-9]*$'
+  now=$(written)
+  check "written to Grafana" "$(jq -r .for <<<"$now")" '^20s$'
+  check "with nothing else changed" "$(diff <(jq -S 'del(.for, .updated)' <<<"$was") <(jq -S 'del(.for, .updated)' <<<"$now") || true)" '^$'
+else
+  echo "FAILED: serve: EsWritten: no proposal: $(sed -e 's/<[^>]*>//g' "$work/refused.html" 2>/dev/null | grep -v '^ *$' | head -c 1500)"
+  fail=1
+fi
 if [ "$fail" != 0 ]; then tail -40 "$work/serve.log"; fi
 
 missed_say Grafana "$missed_in"

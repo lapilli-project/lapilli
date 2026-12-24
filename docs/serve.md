@@ -1921,7 +1921,7 @@ before, and its page says so.
 - A backtest whose search fails, or whose data source or Grafana's settings
   can't be read, is refused: nothing is proposed on it. An approved change is
   refused when its search fails too; when Grafana couldn't be read it waits
-  for the next round.
+  for the next round, and its page, its history and the API say so.
 - An incident's backtest searches the rules in effect over the incident's
   hours, and all share `N`. It takes first the rules that Grafana's history
   has a firing of that agrees with the incident, from the longest lead before

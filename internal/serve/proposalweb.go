@@ -553,11 +553,15 @@ func (s *Server) stepsOf(r *http.Request, p ledger.Proposal) (steps []proposalSt
 			st.Kind, st.State = "state", *after.State
 			if before.State != nil && *before.State == ledger.StateApproved && *after.State == ledger.StateApproved {
 				// An approved change moved to where it was: waiting, as
-				// its rule fires. Being applied, moved to being applied,
-				// is a step of its own (sent, not read back yet).
+				// its rule fires, a freeze holds it or Grafana can't be
+				// read. Being applied, moved to being applied, is a step of
+				// its own (sent, not read back yet).
 				st.Kind = "waits"
-				if frozeNote(after.Reason) {
+				switch {
+				case frozeNote(after.Reason):
 					st.Kind = "frozen" // a change freeze holds it (bounds.go)
+				case after.Reason == unreadNote:
+					st.Kind = "unread" // Grafana couldn't be read (searched.go)
 				}
 			}
 			if after.Reason != before.Reason {

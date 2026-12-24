@@ -719,7 +719,8 @@ Where the build differs from the above, or says more:
 - An approved change is refused when no day fits, the backtest leaves the
   rule out, Grafana refuses to say what a data source is, or a rule that was
   searched can't be searched any more. When Grafana couldn't be read, it
-  waits for the next round.
+  waits for the next round, and the proposal says so, once; why is in the log
+  alone.
 - A new `for` is written through Grafana's API as any Grafana rule's is; a
   threshold is, as for any Grafana rule, a person's to change.
 - Not built: saying that the data source plugin's version changed since the

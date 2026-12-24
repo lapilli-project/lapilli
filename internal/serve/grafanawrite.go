@@ -369,7 +369,7 @@ func (s *Server) grafanaSettle(ctx context.Context, p ledger.Proposal, uid strin
 			why += "; Grafana answered: " + sent.Error()
 		}
 		s.log.Warn("a change sent to Grafana isn't read back yet", "proposal", p.ID, "err", err)
-		if p.Reason == "" || sent != nil {
+		if p.Reason == "" || saidCarried(p.Reason) || sent != nil {
 			if _, err := s.l.Move(ctx, p.ID, []string{ledger.StateApplying}, ledger.StateApplying, ledger.Proposer, ledger.Step{Reason: clip(why, 500)}); err != nil && !errors.Is(err, ledger.ErrMoved) {
 				return err
 			}
@@ -415,7 +415,7 @@ func (s *Server) grafanaSettle(ctx context.Context, p ledger.Proposal, uid strin
 	switch {
 	case sent != nil:
 		step.Reason = clip("Grafana answered with an error, but the rule reads back changed: "+sent.Error(), 500)
-	case p.Reason != "" && p.Reason != firedNote:
+	case p.Reason != "" && !saidCarried(p.Reason):
 		step.Reason = "read back applied, after it couldn't be at first"
 	}
 	if _, err := s.l.Move(ctx, p.ID, []string{ledger.StateApplying}, ledger.StateApplied, ledger.Proposer, step); err != nil {

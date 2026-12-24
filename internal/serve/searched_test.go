@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +48,8 @@ type errorsGrafana struct {
 	// whose searches alone fail.
 	groups    []any
 	failQuery string
+	// hideWritten fails a read of the rule once it was written.
+	hideWritten bool
 }
 
 const errorsPage = "/rules/Errors%20logged?tab=proposals"
@@ -86,6 +90,10 @@ func (g *errorsGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/provisioning/alert-rules/export":
 		json.NewEncoder(w).Encode(map[string]any{"apiVersion": 1, "groups": append([]any{map[string]any{"orgId": 1, "name": "shop", "folder": "Ops", "interval": "1m", "rules": append([]any{g.rule}, g.more...)}}, g.groups...)})
 	case "/api/v1/provisioning/alert-rules/errlog":
+		if r.Method == http.MethodGet && g.hideWritten && len(g.writes) > 0 {
+			http.Error(w, "no", http.StatusForbidden)
+			return
+		}
 		if r.Method == http.MethodPut {
 			b, _ := io.ReadAll(r.Body)
 			g.writes = append(g.writes, string(b))
@@ -462,11 +470,34 @@ func TestServeSearchesApproved(t *testing.T) {
 		s.jobs(ctx, false)
 		g.set(func() { g.noSettings, g.fail = false, false })
 		if what == "settings" {
-			if p := state(t, s, id); p.State != ledger.StateApproved || g.searched() != searches || len(g.writes) != 0 {
+			// It waits, said once, on its page too.
+			if p := state(t, s, id); p.State != ledger.StateApproved || p.Reason != unreadNote || g.searched() != searches || len(g.writes) != 0 {
 				t.Fatalf("%s: %s %q, %d searches", what, p.State, p.Reason, g.searched()-searches)
 			}
+			steps := historyOf(t, s, id)
+			g.set(func() { g.noSettings = true })
+			s.searchRead.m = nil
 			s.jobs(ctx, false)
-			if p := state(t, s, id); p.State != ledger.StateApplied || len(g.writes) != 1 {
+			g.set(func() { g.noSettings = false })
+			if again := historyOf(t, s, id); !slices.Equal(again, steps) {
+				t.Errorf("said again the next round: %q, then %q", steps, again)
+			}
+			if want := "✓ approved waits: Grafana couldn't be read " + unreadNote; html.UnescapeString(steps[len(steps)-1]) != want {
+				t.Errorf("history: %q, want %q", steps, want)
+			}
+			for lang, want := range map[string]string{"en": "waits: Grafana couldn't be read", "ko": "대기 중: Grafana를 읽지 못했어요"} {
+				r := httptest.NewRequest(http.MethodGet, "/proposals/"+itoa(id), nil)
+				r.Header.Set("Accept-Language", lang)
+				r.Header.Set("X-Forwarded-Email", ana)
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				body := w.Body.String()
+				if text := html.UnescapeString(body); !strings.Contains(text, want) || !strings.Contains(text, stepReason(lang, unreadNote)) {
+					t.Errorf("%s: the page doesn't say it waits for Grafana: %s", lang, zzMsg(body))
+				}
+			}
+			s.jobs(ctx, false)
+			if p := state(t, s, id); p.State != ledger.StateApplied || p.Reason != readNote || len(g.writes) != 1 {
 				t.Errorf("%s answering again: %s %q", what, p.State, p.Reason)
 			}
 			continue
