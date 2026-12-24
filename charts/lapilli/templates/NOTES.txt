@@ -6,6 +6,13 @@ Renamed values, taken under their old keys until the next major release; use the
 {{- end }}
 
 {{ end -}}
+{{- with (include "lapilli.recipeVariablesFound" . | fromJsonArray) }}
+Recipe variables renamed, which the recipes take under their old names until the next major release and say so in the jobs' logs; the values are passed as given, so use the new names:
+{{- range . }}
+  {{ . }}
+{{- end }}
+
+{{ end -}}
 {{- with .Values._ignored }}
 Old values that were serve's alone, ignored in cronjob mode as before:
 {{- range . }}

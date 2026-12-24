@@ -26,10 +26,19 @@ import (
 // line's end. A name is two or more capitals, digits and underscores, the
 // first a capital.
 //
+// An old name is held as the old name of that new one: it can't be pointed
+// at another, or turned back into a name of its own, without the list
+// changing, and the script calls renamed OLD NEW on a line of its own.
+//
 // A name no release has had yet isn't kept yet, so its line may be taken
 // out by hand in the pull request that renames it.
 
 var recipeVariableLine = regexp.MustCompile(`^# {2,4}([A-Z][A-Z0-9_]+(?:, [A-Z][A-Z0-9_]+)*)( |$)`)
+
+// A variable renamed keeps a line of its own in the header, with the old name
+// where a name goes and "old name of " and the new where its words go; the
+// list file's line for it has the new name as a third field.
+var recipeOldNameLine = regexp.MustCompile(`^# {2,4}([A-Z][A-Z0-9_]+) +old name of ([A-Z][A-Z0-9_]+)\b`)
 
 // readNameList reads a list file, and fails when its lines are not sorted
 // or one is there twice.
@@ -109,6 +118,8 @@ func TestRecipeVariablesStable(t *testing.T) {
 			return err
 		}
 		rel := "recipes/" + filepath.ToSlash(strings.TrimPrefix(path, "../../recipes/"))
+		olds := map[string]string{}
+		var names []string
 		for i, line := range strings.Split(string(b), "\n") {
 			if i == 0 {
 				continue
@@ -116,11 +127,44 @@ func TestRecipeVariablesStable(t *testing.T) {
 			if line != "" && !strings.HasPrefix(line, "#") {
 				break
 			}
+			if m := recipeOldNameLine.FindStringSubmatch(line); m != nil {
+				olds[rel+" "+m[1]] = m[2]
+			}
 			if m := recipeVariableLine.FindStringSubmatch(line); m != nil {
 				for _, n := range strings.Split(m[1], ", ") {
-					have = append(have, rel+" "+n)
+					names = append(names, rel+" "+n)
 				}
 			}
+		}
+		for old, now := range olds {
+			if !slices.Contains(names, rel+" "+now) {
+				t.Errorf("%s lists %s as the old name of %s, which its header doesn't list", rel, old, now)
+			}
+			oldName := strings.TrimPrefix(old, rel+" ")
+			call := "\nrenamed " + oldName + " " + now + "\n"
+			// Comment lines aside, the call comes before the first read of
+			// either name.
+			var code strings.Builder
+			for _, l := range strings.Split(string(b), "\n") {
+				if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+					code.WriteString(l + "\n")
+				}
+			}
+			at := strings.Index("\n"+code.String(), call)
+			if at < 0 {
+				t.Errorf("%s lists %s as the old name of %s and doesn't call %q on a line of its own", rel, old, now, strings.TrimSpace(call))
+				continue
+			}
+			read := regexp.MustCompile(`\$\{?(` + oldName + `|` + now + `)\b`).FindStringIndex("\n" + code.String())
+			if read != nil && read[0] < at {
+				t.Errorf("%s reads %s or %s before it calls %q", rel, oldName, now, strings.TrimSpace(call))
+			}
+		}
+		for _, n := range names {
+			if now, ok := olds[n]; ok {
+				n += " " + now
+			}
+			have = append(have, n)
 		}
 		return nil
 	})
@@ -133,5 +177,62 @@ func TestRecipeVariablesStable(t *testing.T) {
 	kept := readNameList(t, list)
 	compareNames(t, "variable", list, kept, have,
 		"A name is kept until the next major release: one renamed stays read under its old name, listed in the header as the old name of the new one, and is added to the table in docs/upgrading.md#renamed-names.",
+		"Add the line to "+list+", from where it is kept.")
+}
+
+// The keys of a repository in the watch's file (recipes/watch/README.md,
+// the chart's serve.backtest.watch.repositories) are the backtest's
+// variables by name, with the few the watch has of its own, and a values
+// file holds them: the keys the watch takes, the host-specific ones, and
+// each old key it still takes under a new name are held in
+// testdata/names/watch-keys.txt, edited by hand. A line is a key, or an old
+// key and the key it is now.
+func TestWatchKeysStable(t *testing.T) {
+	read := func(path string) string {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	assigned := func(src, name string) []string {
+		m := regexp.MustCompile(`(?m)^` + name + `=(?:'([^']*)'|(\S*))$`).FindStringSubmatch(src)
+		if m == nil {
+			t.Fatalf("no %s= line", name)
+		}
+		return strings.Fields(m[1] + m[2])
+	}
+	lib := read("../../recipes/watch/lib.sh")
+	// repository and id are always there; the jq that checks the file names
+	// them.
+	keys := []string{"id", "repository"}
+	keys = append(keys, assigned(lib, "config_flags")...)
+	keys = append(keys, assigned(lib, "config_strings")...)
+	hosts, err := filepath.Glob("../../recipes/watch/*.sh")
+	if err != nil || len(hosts) < 2 {
+		t.Fatalf("the watch's host scripts: %v, %v", hosts, err)
+	}
+	for _, h := range hosts {
+		if strings.HasSuffix(h, "/lib.sh") {
+			continue
+		}
+		keys = append(keys, assigned(read(h), "entry_keys")...)
+	}
+	var have []string
+	have = append(have, keys...)
+	for _, pair := range assigned(lib, "config_renamed") {
+		old, now, ok := strings.Cut(pair, ":")
+		if !ok || !slices.Contains(keys, now) {
+			t.Errorf("config_renamed %q: want OLD:NEW, NEW a key the watch takes", pair)
+			continue
+		}
+		have = append(have, old+" "+now)
+	}
+	slices.Sort(have)
+	have = slices.Compact(have)
+	list := "testdata/names/watch-keys.txt"
+	kept := readNameList(t, list)
+	compareNames(t, "watch key", list, kept, have,
+		"A key is kept until the next major release: one renamed stays taken under its old name, in config_renamed of recipes/watch/lib.sh, and is added to the table in docs/upgrading.md#renamed-names.",
 		"Add the line to "+list+", from where it is kept.")
 }

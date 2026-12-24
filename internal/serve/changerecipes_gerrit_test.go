@@ -410,7 +410,7 @@ func TestChangeRecipeGerritDraft(t *testing.T) {
 	ctx := context.Background()
 	s, d := draftRecipeServer(t)
 	g := newGerritSetup(t, s, map[string]string{"alerts/shop.yaml": ruleFile, "alerts/expectations.yaml": theirExpectations})
-	if out, err := g.run(t, "EXPECT_FILE=alerts/expectations.yaml"); err != nil {
+	if out, err := g.run(t, "EXPECT=alerts/expectations.yaml"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	got, _ := s.l.DraftByID(ctx, d.ID)
@@ -425,7 +425,7 @@ func TestChangeRecipeGerritDraft(t *testing.T) {
 		t.Errorf("the change's file:\n%s", file)
 	}
 	g.host.status = "MERGED"
-	if out, err := g.run(t, "EXPECT_FILE=alerts/expectations.yaml"); err != nil {
+	if out, err := g.run(t, "EXPECT=alerts/expectations.yaml"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if got, _ := s.l.DraftByID(ctx, d.ID); got.PR != ledger.DraftMerged {

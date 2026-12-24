@@ -175,6 +175,17 @@
   `priorityClassName`, `proxy` (`http`, `https`, `no`), `extraEnv`,
   `podSecurityContext` (`runAsUser: null` for a UID the cluster assigns) and
   serve's `topologySpreadConstraints`.
+- **The recipes' `PLAIN_HTTP` and `*_API` addresses are listed in the
+  headers of the scripts that read them**, and so kept through 1.x
+  (`DATADOG_API`, `NEW_RELIC_API`, `GOOGLE_MONITORING_API`, `COMPASS_API`,
+  `FIREHYDRANT_API`, `INCIDENT_IO_API`, `JSM_API`, `PAGERDUTY_API`,
+  `ROOTLY_API` and `STATUSPAGE_API`): 16 scripts read `PLAIN_HTTP`, which
+  only the trackers' header listed. They were read and documented before;
+  nothing changes in what a recipe does, and `incidents-env` still refuses
+  the addresses, as they choose where the token goes.
+- **The keys of a repository in the watch's file are held as the variables
+  are**: `cmd/lapilli/testdata/names/watch-keys.txt`, with a test, and
+  ROADMAP's "What 1.0 keeps" names them.
 
 ### Changed
 
@@ -239,6 +250,27 @@
   chip, count or "Clear all" of its own, "all" says how many there are, and what noisy means is under the
   heading. On every list, such a link to nothing is dim
   ([docs/design/lists.md](docs/design/lists.md)).
+- **Two recipe variables renamed before 1.0, the old names still read**
+  ([docs/upgrading.md](docs/upgrading.md#renamed-names)). The backtest
+  recipe's `EXPECT_REQUIRED` is `FAIL_NO_EXPECTATION`, the name its flag
+  and the action's input took in 0.72.0, and so is the key of a
+  repository in the watch's file (`serve.backtest.watch.repositories`).
+  The changes recipe's `EXPECT_FILE` is `EXPECT`, the name the backtest
+  and the watch give the same file. Each old name is read as the new
+  until the next major release, the job's log saying once a run
+  `github.sh: EXPECT_REQUIRED is FAIL_NO_EXPECTATION now; EXPECT_REQUIRED
+  will go in a major release` (the watch says it once as it starts, with
+  how many repositories give the old key); given under both names with
+  the same value it is taken, and with different values the job fails
+  naming both. The action's inputs keep their names. The chart's
+  `NOTES.txt` names an old variable a values file gives, in the env of a
+  job or as a repository's key; the pods are given the name as written.
+  Nothing to do on upgrading: take the new name when you next touch the
+  job's file or the values. The changes recipe's reason for a draft that
+  failed says `EXPECT` where it said `EXPECT_FILE`.
+- **`SERVE_RETRY_MIN`, a test's knob of the backtest recipe, is no longer
+  listed in its header**, so 1.x doesn't keep it: it is said in the
+  header's prose, "For tests alone", and still read, so no job breaks.
 
 ### Fixed
 

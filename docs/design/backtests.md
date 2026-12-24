@@ -74,7 +74,7 @@ instead of installing and running Lapilli. Everything around it stays:
 - The comment is found, edited or posted by the job, with the host's token
   (`post` in `lib.sh`). Serve holds no git host's token for this, and sends
   nothing to the host.
-- `FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS` and `EXPECT_REQUIRED` decide as
+- `FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS` and `FAIL_NO_EXPECTATION` decide as
   they do, from the report's summary line (below, "How it relates to
   `--expect`").
 
@@ -583,7 +583,7 @@ is installed.
 rules that differ to the expectations (`verdict.ReadExpectations`,
 `Comparison.Expect`), and writes the summary's `expected`,
 `expectations_broken`, `expectations_already_broken` and `unexpected`; the
-recipes' `FAIL_ON_EXPECTATIONS` and `EXPECT_REQUIRED` decide from that
+recipes' `FAIL_ON_EXPECTATIONS` and `FAIL_NO_EXPECTATION` decide from that
 summary line, in `lib.sh` (`judged`, `unmet`), not from Lapilli's exit
 status. This design moves where that comparison runs, and nothing else:
 

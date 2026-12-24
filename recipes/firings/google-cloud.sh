@@ -8,6 +8,12 @@
 #                         months.
 #   GOOGLE_TOKEN_FILE     a file holding an access token; without one, gcloud
 #                         auth print-access-token, signed in however gcloud is
+#   PLAIN_HTTP            true takes an address over plain http, to any host,
+#                         for a self-managed tool reached inside a cluster
+#                         (default false: https, or this machine's)
+#   GOOGLE_MONITORING_API the API's address, such as
+#                         http://tool.monitoring.svc for a tool reached inside
+#                         a cluster (default the tool's own; with PLAIN_HTTP)
 #   MAX_PAGES             of 1000 alerts, at most (default 1000)
 #   MAX_BYTES             read in all, at most (default 268435456,
 #                         256 MiB)

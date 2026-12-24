@@ -16,6 +16,9 @@
 #   JIRA_LABELS       labels from fields (default service=components), such
 #                     as service=components,team=customfield_10004; empty
 #                     for none; 32 labels at most
+#   PLAIN_HTTP        true takes an address over plain http, to any host,
+#                     for a self-managed tool reached inside a cluster
+#                     (default false: https, or this machine's)
 #   MAX_PAGES         of 100 issues, at most (default 1000)
 #   MAX_BYTES         read in all, at most (default 268435456,
 #                     256 MiB)
@@ -26,6 +29,9 @@
 # and its operations API, as the same account.
 #
 #   JSM_CLOUD_ID        the site's cloud id (not the organisation's id)
+#   JSM_API             the API's address, such as http://tool.monitoring.svc
+#                       for a tool reached inside a cluster (default the
+#                       tool's own; with PLAIN_HTTP)
 #   ALERTS              yes (the default, with JSM_CLOUD_ID) to read each
 #                       incident's alerts, or no
 #   ALERT_LABELS        the labels an alert keeps, comma-separated, such as

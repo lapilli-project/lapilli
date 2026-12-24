@@ -197,7 +197,7 @@ job's ID token or `LAPILLI_SERVE_TOKEN_FILE`. Of particular interest:
 - for the recipes: a way for a pull request's files or their names to run
   a command in the CI job, to send the job's ID token or a token anywhere
   but serve, or to get a rule Prometheus would load past the gates
-  (`EXPECT_REQUIRED`, `FAIL_ON_EXPECTATIONS`, `FAIL_ON_ERROR`)
+  (`FAIL_NO_EXPECTATION`, `FAIL_ON_EXPECTATIONS`, `FAIL_ON_ERROR`)
   unbacktested.
 
 With `--grafana`, `lapilli serve` copies in what Grafana's own alert state

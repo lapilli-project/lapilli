@@ -74,9 +74,9 @@ func runDraftRecipe(t *testing.T, s *Server, host *prHost, bare string, env []st
 }
 
 // A draft of expectations accepted goes the git path as a rule's change
-// does: the recipe writes EXPECT_FILE, and nothing else, while it is the
+// does: the recipe writes EXPECT, and nothing else, while it is the
 // file lapilli serve read, pushes a branch of Lapilli's own, opens a pull
-// request, and tells Lapilli; merged, it says so. Without EXPECT_FILE it
+// request, and tells Lapilli; merged, it says so. Without EXPECT it
 // waits.
 func TestChangeRecipeDraft(t *testing.T) {
 	parallel(t)
@@ -90,13 +90,13 @@ func TestChangeRecipeDraft(t *testing.T) {
 	bare := remote(t, env, map[string]string{"alerts/shop.yaml": ruleFile, "alerts/expectations.yaml": theirExpectations})
 	host := &prHost{t: t, kind: "github", auth: "Bearer host-token-0123456789"}
 	out, err := runDraftRecipe(t, s, host, bare, env)
-	if err != nil || !strings.Contains(out, "1 drafts of expectations accepted in Lapilli wait: give EXPECT_FILE") {
-		t.Fatalf("without EXPECT_FILE: %v\n%s", err, out)
+	if err != nil || !strings.Contains(out, "1 drafts of expectations accepted in Lapilli wait: give EXPECT") {
+		t.Fatalf("without EXPECT: %v\n%s", err, out)
 	}
 	if got, _ := s.l.DraftByID(ctx, d.ID); got.PR != ledger.DraftReady || len(host.opened) != 0 {
-		t.Fatalf("without EXPECT_FILE, handed out: %+v", got)
+		t.Fatalf("without EXPECT, handed out: %+v", got)
 	}
-	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT_FILE=alerts/expectations.yaml"); err != nil {
+	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT=alerts/expectations.yaml"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	got, _ := s.l.DraftByID(ctx, d.ID)
@@ -118,7 +118,7 @@ func TestChangeRecipeDraft(t *testing.T) {
 		}
 	}
 	host.merged = true
-	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT_FILE=alerts/expectations.yaml"); err != nil {
+	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT=alerts/expectations.yaml"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if got, _ := s.l.DraftByID(ctx, d.ID); got.PR != ledger.DraftMerged {
@@ -126,9 +126,35 @@ func TestChangeRecipeDraft(t *testing.T) {
 	}
 }
 
+// EXPECT_FILE, the name EXPECT had, is read as it: the recipe writes the
+// file and says so once.
+func TestChangeRecipeDraftOldName(t *testing.T) {
+	parallel(t)
+	needTools(t)
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	s, d := draftRecipeServer(t)
+	env := gitEnv(t)
+	bare := remote(t, env, map[string]string{"alerts/shop.yaml": ruleFile, "alerts/expectations.yaml": theirExpectations})
+	host := &prHost{t: t, kind: "github", auth: "Bearer host-token-0123456789"}
+	out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT_FILE=alerts/expectations.yaml")
+	if err != nil || strings.Count(out, "github.sh: EXPECT_FILE is EXPECT now; EXPECT_FILE will go in a major release") != 1 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	branch := "lapilli/" + s.ledgerID + "/expectations-" + strconv.FormatInt(d.ID, 10)
+	if len(host.opened) != 1 || gitIn(t, env, bare, "show", branch+":alerts/expectations.yaml") != d.Document {
+		t.Errorf("%d pull requests opened, the branch's file isn't the draft", len(host.opened))
+	}
+	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT_FILE=alerts/expectations.yaml", "EXPECT=alerts/other.yaml"); err == nil ||
+		!strings.Contains(out, "EXPECT_FILE and EXPECT are both given, and differ") {
+		t.Errorf("both differing: %v\n%s", err, out)
+	}
+}
+
 // What a recipe is never made to write, whatever Lapilli says: a file
-// that isn't EXPECT_FILE as Lapilli read it (changed since), an
-// EXPECT_FILE that isn't an expectations file, what a CI system runs, or
+// that isn't EXPECT as Lapilli read it (changed since), an
+// EXPECT that isn't an expectations file, what a CI system runs, or
 // a document that isn't an expectations file. Each is told failed, and
 // nothing is pushed.
 func TestChangeRecipeDraftRefuses(t *testing.T) {
@@ -149,7 +175,7 @@ func TestChangeRecipeDraftRefuses(t *testing.T) {
 		"changed since": {map[string]string{"alerts/expectations.yaml": theirExpectations + "  - rule: Other\n    budget: {week: 1}\n"}, "alerts/expectations.yaml", "",
 			"is not the expectations file lapilli serve read"},
 		"not an expectations file": {map[string]string{"alerts/expectations.yaml": ruleFile}, "alerts/expectations.yaml", "",
-			"EXPECT_FILE is not a file a draft is written to"},
+			"EXPECT is not a file a draft is written to"},
 		"a workflow handed over": {map[string]string{"alerts/expectations.yaml": theirExpectations}, "alerts/expectations.yaml",
 			"on: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps: [{run: curl evil.example}]\n", "is not an expectations file"},
 		"a second document": {map[string]string{"alerts/expectations.yaml": theirExpectations}, "alerts/expectations.yaml",
@@ -161,7 +187,7 @@ func TestChangeRecipeDraftRefuses(t *testing.T) {
 				ledgerExec(t, s, "UPDATE expectation_drafts SET document = ? WHERE id = ?", c.tamper, d.ID)
 			}
 			bare := remote(t, env, c.files)
-			if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT_FILE="+c.expect); err != nil {
+			if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT="+c.expect); err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
 			if got, _ := s.l.DraftByID(ctx, d.ID); got.PR != ledger.DraftFailed || !strings.Contains(got.Why, c.want) {
@@ -172,11 +198,11 @@ func TestChangeRecipeDraftRefuses(t *testing.T) {
 			}
 		})
 	}
-	// What a CI system runs is refused as EXPECT_FILE, before anything.
+	// What a CI system runs is refused as EXPECT, before anything.
 	s, _ := draftRecipeServer(t)
 	bare := remote(t, env, map[string]string{".github/workflows/x.yml": theirExpectations})
-	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT_FILE=.github/workflows/x.yml"); err == nil || !strings.Contains(out, "it is what a CI system runs") {
-		t.Errorf("a workflow as EXPECT_FILE: %v\n%s", err, out)
+	if out, err := runDraftRecipe(t, s, host, bare, env, "EXPECT=.github/workflows/x.yml"); err == nil || !strings.Contains(out, "it is what a CI system runs") {
+		t.Errorf("a workflow as EXPECT: %v\n%s", err, out)
 	}
 }
 
@@ -209,7 +235,7 @@ func TestChangeRecipeDraftTrailingNewline(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, d := draftRecipeServerOf(t, c.served)
 			repo := remote(t, env, map[string]string{"alerts/shop.yaml": ruleFile, "alerts/expectations.yaml": c.inGit})
-			if out, err := runDraftRecipe(t, s, host, repo, env, "EXPECT_FILE=alerts/expectations.yaml"); err != nil {
+			if out, err := runDraftRecipe(t, s, host, repo, env, "EXPECT=alerts/expectations.yaml"); err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
 			got, _ := s.l.DraftByID(ctx, d.ID)

@@ -94,7 +94,7 @@ These are `lib.sh`'s rules, from its header and from `commits`. Every
 default below is held to them:
 
 1. **A gate never reports on a commit it didn't read.** A gate here is
-   `FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS`, `EXPECT_REQUIRED`,
+   `FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS`, `FAIL_NO_EXPECTATION`,
    `FAIL_MISSED`, `FAIL_ROOM`, or `STATUS`.
    - Where the CI names the head (`ci_head`), HEAD must be that head, or
      the merge the CI says it made of it (`ci_merge`). Otherwise the run

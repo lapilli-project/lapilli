@@ -99,7 +99,7 @@ And, as wanted:
   `TARGET_BRANCH` the branch the CI says the pull request goes into is
   taken (GitHub's `GITHUB_BASE_REF`, with `fetch-depth: 0`), and, where it
   says none, a gate (`FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS`,
-  `EXPECT_REQUIRED`, `FAIL_MISSED`) or `STATUS` is refused, and the job
+  `FAIL_NO_EXPECTATION`, `FAIL_MISSED`) or `STATUS` is refused, and the job
   fails: give `TARGET` or `TARGET_BRANCH`, or check out the merge. A
   `HEAD` that is neither the head the CI says nor its merge of it, such as
   the pull request's branch checked out by its name (`ref:
@@ -159,8 +159,10 @@ And, as wanted:
   is rebased; a merge (GitHub's, GitLab's merged results pipelines) holds
   it to the target's. A pull request may add the file; one that takes it away is
   read as holding none, what it held shown taken away. `FAIL_ON_EXPECTATIONS=true` fails the job when the change breaks
-  an expectation the rules in place meet, and `EXPECT_REQUIRED=true` when
-  it adds a rule no expectation holds, each once the comment is posted.
+  an expectation the rules in place meet, and `FAIL_NO_EXPECTATION=true` when
+  it adds a rule no expectation holds, each once the comment is posted
+  (`EXPECT_REQUIRED`, the second's name before 0.77.0, is read as it until
+  the next major release, the job's log saying so once).
   Unlike `FAIL_ON_ERROR`, this isn't a failure of the backtest: the
   comment shows the report, and a branch rule can require the job. Held to
   them, a run that can't judge them fails the job too: the file
@@ -1144,7 +1146,7 @@ to serve, and posts the report serve gives back, which is the one
 same summary line. Serve replays the rules that differ with its own access
 to the history, at its share of the rate, and judges them by its record:
 the job needs no credential for the metrics, and no cloud sign-in. The
-comment, `FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS`, `EXPECT_REQUIRED` and
+comment, `FAIL_ON_ERROR`, `FAIL_ON_EXPECTATIONS`, `FAIL_NO_EXPECTATION` and
 `STATUS` are as they are without it. `FAIL_MISSED` holds the change to
 serve's incidents and impact windows, with no `INCIDENTS` or `IMPACT`: the
 rules that differ are judged by the backtest, and the rules left alone by

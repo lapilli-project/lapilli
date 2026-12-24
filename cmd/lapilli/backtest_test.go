@@ -1463,6 +1463,20 @@ func TestBacktestActionRenamedInputs(t *testing.T) {
 			t.Errorf("%v: %v, want it to fail saying %q\n%s", c.inputs, err, c.want, out)
 		}
 	}
+	// Each input sets the recipe's FAIL_NO_EXPECTATION (with no EXPECT, the
+	// recipe says what it holds), and a job's own EXPECT_REQUIRED isn't
+	// read through the action, as it never was.
+	for _, in := range []string{"fail-no-expectation", "expect-required"} {
+		if out, err := runAction(t, rr, map[string]string{"paths": "alerts", in: "true"}); err == nil ||
+			!strings.Contains(out, "FAIL_ON_EXPECTATIONS and FAIL_NO_EXPECTATION hold the rules to EXPECT") || strings.Contains(out, "is FAIL_NO_EXPECTATION now") {
+			t.Errorf("%s: %v\n%s", in, err, out)
+		}
+	}
+	prom := promStandIn(t)
+	if out, err := runAction(t, rr, map[string]string{"paths": "alerts", "prometheus-url": prom.URL, "fail-no-expectation": "false"}, "EXPECT_REQUIRED=true"); err != nil ||
+		strings.Contains(out, "is FAIL_NO_EXPECTATION now") {
+		t.Errorf("a job's EXPECT_REQUIRED: %v\n%s", err, out)
+	}
 }
 
 func must[T any](v T, err error) T {
@@ -2584,7 +2598,7 @@ func TestBacktestRecipeExpectations(t *testing.T) {
 		args     []string
 		said     string
 	}{
-		{[]string{"PATHS=alerts", "FAIL_ON_EXPECTATIONS=true"}, nil, "FAIL_ON_EXPECTATIONS and EXPECT_REQUIRED hold the rules to EXPECT"},
+		{[]string{"PATHS=alerts", "FAIL_ON_EXPECTATIONS=true"}, nil, "FAIL_ON_EXPECTATIONS and FAIL_NO_EXPECTATION hold the rules to EXPECT"},
 		{[]string{"PATHS=alerts", "EXPECT=../expect.yaml"}, nil, "EXPECT ../expect.yaml: want a file in the repository"},
 		{[]string{"PATHS=alerts", "EXPECT=alerts/"}, nil, "EXPECT alerts/: want a file in the repository"},
 		{[]string{"PATHS=alerts", "EXPECT=expect.yaml", "FAIL_ON_EXPECTATIONS=yes"}, nil, "FAIL_ON_EXPECTATIONS yes: want true or false"},

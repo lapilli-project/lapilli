@@ -13,6 +13,12 @@
 #                       2026-11-08T00:00:00Z), both needed: put.sh writes the
 #                       period it was given
 #   JSM_QUERY       optional, Jira Service Management's alert search, such as tag: prometheus
+#   PLAIN_HTTP          true takes an address over plain http, to any host,
+#                       for a self-managed tool reached inside a cluster
+#                       (default false: https, or this machine's)
+#   JSM_API             the API's address, such as http://tool.monitoring.svc
+#                       for a tool reached inside a cluster (default the
+#                       tool's own; with PLAIN_HTTP)
 #   MAX_PAGES           of 100 alerts, at most (default 1000); Jira Service Management gives
 #                       20,000 at most
 #   MAX_BYTES           read in all, at most (default 268435456,

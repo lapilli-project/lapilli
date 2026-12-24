@@ -379,7 +379,7 @@ the branch's rules:
   change often, and a person reads the comment's list of the rules
   replayed against what was recorded instead; the comment says so either
   way.
-- `FAIL_ON_EXPECTATIONS=true` and `EXPECT_REQUIRED=true`, with `EXPECT`:
+- `FAIL_ON_EXPECTATIONS=true` and `FAIL_NO_EXPECTATION=true`, with `EXPECT`:
   the job fails when the change breaks an expectation, or adds a rule none
   holds. Each gate fails the job on its own.
 - `STATUS=true` (the action's `status`): the job also sets a commit status

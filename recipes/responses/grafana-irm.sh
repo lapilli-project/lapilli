@@ -17,6 +17,9 @@
 #   SINCE, UNTIL            the period (RFC 3339 in whole seconds, such as
 #                           2026-11-08T00:00:00Z), both needed: put.sh writes
 #                           the period it was given
+#   PLAIN_HTTP              true takes an address over plain http, to any
+#                           host, for a self-managed tool reached inside a
+#                           cluster (default false: https, or this machine's)
 #   MAX_PAGES               of 50 alert groups, at most (default 1000)
 #   MAX_BYTES               read in all, at most (default 268435456,
 #                           256 MiB)

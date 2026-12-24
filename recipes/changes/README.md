@@ -45,8 +45,9 @@ Each also needs:
   guards hold it: only a rule file under `RULES_PATHS`, never what a CI
   system runs, only its rules changed. A new file is never written: a rule
   is added only to a file Lapilli read.
-- `EXPECT_FILE`, optional: the expectations file in the repository that
-  lapilli serve's `--expect` is made from (`alerts/expectations.yaml`). A
+- `EXPECT`, optional: the expectations file in the repository that
+  lapilli serve's `--expect` is made from (`alerts/expectations.yaml`; `EXPECT_FILE`, its name
+  before 0.77.0, is read as `EXPECT` until the next major release). A
   draft of what a rule is held to that a person accepted in Lapilli
   (docs/design/expectations.md, step 3) gets a pull request to that file
   alone (`lapilli/LEDGER/expectations-ID`), with the file as Lapilli wrote
@@ -57,7 +58,7 @@ Each also needs:
   and only when it
   and what Lapilli wrote are each an expectations file, one document whose
   only key is `expectations`. Otherwise Lapilli is told it failed, and
-  why, and nothing is pushed. Without `EXPECT_FILE`, those accepted wait,
+  why, and nothing is pushed. Without `EXPECT`, those accepted wait,
   and the run says how many.
 
 They need `sh`, `git`, `curl` and `jq`, and run every few minutes:

@@ -952,6 +952,69 @@ func TestWatchSettings(t *testing.T) {
 	}
 }
 
+// A repository's EXPECT_REQUIRED is FAIL_NO_EXPECTATION now: the backtest
+// script is given the new name alone, and the watch says once, as it starts,
+// how many repositories use the old; both keys, differing, refuse the file.
+func TestWatchRenamedKey(t *testing.T) {
+	parallel(t)
+	const old = "WATCH_CONFIG: EXPECT_REQUIRED is FAIL_NO_EXPECTATION now"
+	t.Run("the old key", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","EXPECT":"expect.yaml","EXPECT_REQUIRED":true}]}`)
+		seen := filepath.Join(w.dir, "seen")
+		wrapper := filepath.Join(w.dir, "wrapper")
+		os.WriteFile(wrapper, []byte("#!/bin/sh\nenv >>\""+seen+"\"\nexec \""+watchShell()+"\" \"$@\"\n"), 0o700)
+		out := w.run("WATCH_SH=" + wrapper)
+		b, _ := os.ReadFile(seen)
+		if !strings.Contains("\n"+string(b), "\nFAIL_NO_EXPECTATION=true\n") || strings.Contains(string(b), "EXPECT_REQUIRED") {
+			t.Errorf("the backtest script's environment:\n%s\n%s", b, out)
+		}
+		if strings.Count(out, old+" (1 repository); EXPECT_REQUIRED will go in a major release") != 1 {
+			t.Errorf("the watch's log:\n%s", out)
+		}
+	})
+	t.Run("two repositories", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"a","EXPECT_REQUIRED":false},{"repository":"o/s","id":1235,"EXPECT_REQUIRED":false}]}`)
+		_, wait := w.start("github.sh")
+		out, err := wait()
+		if err == nil || strings.Count(out, old+" (2 repositories); EXPECT_REQUIRED will go in a major release") != 1 {
+			t.Errorf("%v\n%s", err, out)
+		}
+	})
+	t.Run("both alike", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","EXPECT_REQUIRED":false,"FAIL_NO_EXPECTATION":false}]}`)
+		if out := w.run(); strings.Count(out, old+" (1 repository)") != 1 {
+			t.Errorf("the watch's log:\n%s", out)
+		}
+	})
+	t.Run("a value of another type", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","EXPECT_REQUIRED":"true"}]}`)
+		_, wait := w.start("github.sh")
+		out, err := wait()
+		if err == nil || !strings.Contains(out, "WATCH_CONFIG: repository 1: EXPECT_REQUIRED: want true or false") || strings.Contains(out, "FAIL_NO_EXPECTATION") || len(w.requests()) != 0 {
+			t.Errorf("%v\n%s", err, out)
+		}
+	})
+	t.Run("both differing", func(t *testing.T) {
+		parallel(t)
+		w := newWatchSetup(t)
+		w.config(`{"repositories":[{"repository":"o/r","id":1234,"PATHS":"alerts","EXPECT_REQUIRED":true,"FAIL_NO_EXPECTATION":false}]}`)
+		_, wait := w.start("github.sh")
+		out, err := wait()
+		if err == nil || !strings.Contains(out, "WATCH_CONFIG: repository 1: EXPECT_REQUIRED and FAIL_NO_EXPECTATION are both given, and differ: EXPECT_REQUIRED is FAIL_NO_EXPECTATION now; keep FAIL_NO_EXPECTATION") ||
+			len(w.requests()) != 0 {
+			t.Errorf("%v\n%s", err, out)
+		}
+	})
+}
+
 // forks returns n pull requests of a fork's, numbered from 100, each with a
 // description of body bytes.
 func forks(n, body int) []watchPull {

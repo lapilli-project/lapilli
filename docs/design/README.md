@@ -88,6 +88,8 @@ here.
   chat command weighed (proposed)
 - [expectations.md](expectations.md): what a rule was tested to do, kept
   and held to
+- [recipe-names.md](recipe-names.md): the recipes' variables read through
+  before 1.0, two renamed and read under their old names (proposed)
 - [goals.md](goals.md): what an operations team holds its alerting to
 
 ## `lapilli serve`

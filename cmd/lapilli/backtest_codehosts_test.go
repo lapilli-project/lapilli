@@ -527,7 +527,7 @@ func TestBacktestRecipeBitbucketDCFork(t *testing.T) {
 	}
 	for _, from := range []string{"~SOMEONE/alerts", "TEAM/alerts-fork"} {
 		h.set(func(h *dcHost) { h.from = from })
-		for _, gate := range []string{"STATUS=true", "FAIL_ON_ERROR=true", "FAIL_ON_EXPECTATIONS=true", "EXPECT_REQUIRED=true", "FAIL_MISSED=true", "FAIL_ROOM=true"} {
+		for _, gate := range []string{"STATUS=true", "FAIL_ON_ERROR=true", "FAIL_ON_EXPECTATIONS=true", "FAIL_NO_EXPECTATION=true", "FAIL_MISSED=true", "FAIL_ROOM=true"} {
 			out, err := rr.run([]string{"PATHS=alerts", gate}, args...)
 			if err == nil || !strings.Contains(out, "comes from another repository") {
 				t.Errorf("%s, %s: %v\n%s", from, gate, err, out)

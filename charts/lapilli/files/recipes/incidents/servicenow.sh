@@ -28,6 +28,10 @@
 #                             team=assignment_group,priority=priority; the
 #                             label service is business_service, or cmdb_ci
 #                             where that is empty, unless this names service
+#   PLAIN_HTTP                true takes an address over plain http, to any
+#                             host, for a self-managed tool reached inside a
+#                             cluster (default false: https, or this
+#                             machine's)
 #   MAX_PAGES                 of 100 incidents, at most (default 1000)
 #   MAX_BYTES                 of the incidents of all pages, at most (default
 #                             268435456, 256 MiB)

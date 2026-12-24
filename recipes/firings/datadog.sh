@@ -13,6 +13,12 @@
 #   DATADOG_API_KEY_FILE  a file holding an API key, and
 #   DATADOG_APP_KEY_FILE  a file holding an application key; or instead
 #   DATADOG_TOKEN_FILE    a file holding a personal or service access token
+#   PLAIN_HTTP            true takes an address over plain http, to any host,
+#                         for a self-managed tool reached inside a cluster
+#                         (default false: https, or this machine's)
+#   DATADOG_API           the API's address, such as
+#                         http://tool.monitoring.svc for a tool reached inside
+#                         a cluster (default the tool's own; with PLAIN_HTTP)
 #   MAX_PAGES             of 1000 events, at most (default 1000)
 #   MAX_BYTES             read in all, at most (default 268435456,
 #                         256 MiB)
