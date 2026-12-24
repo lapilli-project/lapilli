@@ -109,6 +109,7 @@ func TestMonitorQuery(t *testing.T) {
 		"avg(last_5m):" + strings.Repeat("(", 40) + "avg:a.b{*}" + strings.Repeat(")", 40) + " > 1": "nested too deep",
 		"avg(last_5m):" + strings.Repeat("-", 40) + "avg:a.b{*} > 1":                                "nested too deep",
 		"avg(last_5m):avg:a.b{*}" + manyMetrics(17) + " > 1":                                        "more than 16 metrics",
+		`formula("a / b").rollup("avg").last("5m") > threshold`:                                     "a formula query",
 		"avg(last_5m):abs(avg:a.b{*}) > 1":                                                          "the function abs",
 		"median(last_5m):avg:a.b{*} > 1":                                                            "time aggregation median",
 		"avg(last_0m):avg:a.b{*} > 1":                                                               "past what Datadog documents",
@@ -156,6 +157,80 @@ func TestMonitorChange(t *testing.T) {
 		}
 		if v := q.Value([]float64{6, 4}); v != want.v {
 			t.Errorf("%s: from 4 to 6 is %v, want %v", query, v, want.v)
+		}
+	}
+}
+
+// A timeshift() and such has the metrics in it read as they were, and one in
+// another adds up; a number is what it was.
+func TestMonitorTimeshift(t *testing.T) {
+	const h, d = time.Hour, 24 * time.Hour
+	for _, c := range []struct {
+		query string
+		ago   []time.Duration
+		v     float64 // of 6, 4, 2 and 1
+	}{
+		{"avg(last_5m):avg:a.b{*} / week_before(avg:a.b{*}) > 1", []time.Duration{0, 7 * d}, 1.5},
+		{"avg(last_5m):timeshift(avg:a.b{*}, -600) > 1", []time.Duration{10 * time.Minute}, 6},
+		{"avg(last_5m):hour_before( avg:a.b{*} by {host}.rollup(max, 60) ) > 1", []time.Duration{h}, 6},
+		{"avg(last_5m):day_before(avg:a.b{*}) - month_before(avg:a.b{*}) > 1", []time.Duration{d, 28 * d}, 2},
+		{"avg(last_5m):timeshift(hour_before(avg:a.b{*} - avg:c.d{*}),-60) * avg:c.d{*} > 1", []time.Duration{h + time.Minute, h + time.Minute, 0}, 4},
+		{"avg(last_5m):timeshift(avg:a.b{*}, 0) + avg:a.b{*} > 1", []time.Duration{0}, 12},
+		{"avg(last_5m):hour_before(10 - avg:a.b{*}) > 1", []time.Duration{h}, 4},
+		{`avg(last_5m):calendar_shift(avg:a.b{*}, "-7d", "America/New_York") > 1`, []time.Duration{7 * d}, 6},
+		{"avg(last_5m):calendar_shift(avg:a.b{*}, '-2w', 'UTC') > 1", []time.Duration{14 * d}, 6},
+		{"avg(last_5m):default_zero(hour_before(avg:a.b{*})) > 1", []time.Duration{h}, 6},
+		{"avg(last_5m):timeshift(\n\tavg:a.b{*},\n\t-60\n) > 1", []time.Duration{time.Minute}, 6},
+		{"avg(last_5m):calendar_shift(avg:a.b{*},\n'-1d',\n'UTC'\n) > 1", []time.Duration{d}, 6},
+		{"avg(last_5m):default_zero(timeshift(avg:a.b{*}.rollup(avg, 60), -120)) > 1", []time.Duration{2 * time.Minute}, 6},
+		{"change(avg(last_5m),10m_ago):hour_before(avg:a.b{*}) > 1", []time.Duration{h, h + 10*time.Minute}, 2},
+		{"sum(last_5m):sum:a.b{*}.as_count() / week_before(sum:a.b{*}.as_count()) > 1", []time.Duration{0, 7 * d}, 1.5},
+	} {
+		q, err := parseMonitorQuery(c.query)
+		if err != nil {
+			t.Errorf("%s: %v", c.query, err)
+			continue
+		}
+		var ago []time.Duration
+		for _, m := range q.Metrics() {
+			ago = append(ago, m.Ago)
+			if strings.Contains(m.Inner(Finest), "shift") || strings.Contains(m.Inner(Finest), "before") {
+				t.Errorf("%s: asked %s", c.query, m.Inner(Finest))
+			}
+		}
+		if !slices.Equal(ago, c.ago) {
+			t.Errorf("%s: read %v before, want %v", c.query, ago, c.ago)
+			continue
+		}
+		if v := q.Value([]float64{6, 4, 2, 1}[:len(ago)]); v != c.v {
+			t.Errorf("%s: comes to %v, want %v", c.query, v, c.v)
+		}
+	}
+	if _, err := parseMonitorQuery("change(avg(last_5m),1w_ago):month_before(avg:a.b{*}) > 1"); err == nil || !strings.Contains(err.Error(), "31 days") {
+		t.Errorf("a change() of what is 28 days before with a week more: %v", err)
+	}
+	for in, why := range map[string]string{
+		"timeshift(X, 3600)":     "what comes after",
+		"timeshift(X, -15)":      "10 seconds",
+		"timeshift(X, -1.5)":     "of the form timeshift(",
+		"timeshift(X)":           "of the form timeshift(",
+		"timeshift(X, -2678401)": "10 seconds",
+		"timeshift(X, -2678410)": "31 days",
+		"default_zero(timeshift(X.rollup(avg, 300), -60))": "whole number of its intervals before",
+		"week_before(month_before(X))":                     "31 days",
+		"week_before(X, 2)":                                "plain form",
+		"week_before(X":                                    "plain form",
+		"week_before(X).rollup(avg, 60)":                   "plain form",
+		"week_before(abs(X))":                              "the function abs",
+		"calendar_shift(X, '-1mo', 'UTC')":                 "months",
+		"calendar_shift(X, '-7d')":                         "of the form calendar_shift(",
+		"calendar_shift(X, '7d', 'UTC')":                   "of the form calendar_shift(",
+		"week_before(5)":                                   "numbers alone",
+		strings.Repeat("hour_before(", 40) + "X" + strings.Repeat(")", 40): "nested too deep",
+	} {
+		query := "avg(last_5m):" + strings.ReplaceAll(in, "X", "avg:a.b{*}") + " > 1"
+		if _, err := parseMonitorQuery(query); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%.80s: %v, want %q", query, err, why)
 		}
 	}
 }
@@ -328,6 +403,7 @@ func TestMonitorArithmetic(t *testing.T) {
 func FuzzMonitorQuery(f *testing.F) {
 	f.Add("avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90")
 	f.Add("max(last_1d):sum:a.b{x IN (1,2)} <= -1.5e3")
+	f.Add(`avg(last_5m):timeshift(avg:a.b{*} / hour_before(avg:c{*}), -60) - calendar_shift(avg:a.b{*}, "-7d", "UTC") > 1`)
 	f.Add("sum(last_5m):sum:a.b{*} by {host}.as_count() > 1")
 	f.Add("change(sum(last_5m),last_5m):sum:a.b{*} > 1")
 	f.Add("pct_change(avg(last_1h), 1w_ago):avg:a.b{*}.rollup(avg, 60) / avg:c{*} > 1")

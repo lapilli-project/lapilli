@@ -280,7 +280,9 @@
   request's recipe or MCP, with no proposals of a change and no writes to
   Datadog. Only the plain query form is replayed, with `.as_count()` or
   `.as_rate()` or neither, `.rollup()`, `.fill()`, arithmetic and
-  `default_zero()` of such metrics and numbers, and `change()` and `pct_change()` up to 31 days back; and composites of such
+  `default_zero()` of such metrics and numbers, and `change()`, `pct_change()`
+  and time shifts such as `week_before()` up to 31 days back (a `calendar_shift()` is read as
+  24 hours a day, an hour off for a while after a time zone's clocks change); and composites of such
   monitors, read together, whose firings may be two minutes apart from Datadog's, and which don't fire
   while one of those monitors has had no data for a day, as Datadog's don't. Each
   monitor is evaluated at a second of the minute that Datadog doesn't say, and

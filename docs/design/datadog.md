@@ -170,18 +170,19 @@ and parentheses ("Arithmetic", below): 16 metrics and 32 levels at most, their
 `by` keys among one another's, as the API has it. So is one `.rollup()` on each
 metric ("Rollups", below), and `change()` or `pct_change()` of any of these
 ("Changes", below), and `.fill()` on a metric and `default_zero()` around one or
-around arithmetic ("Fills and zeros", below).
+around arithmetic ("Fills and zeros", below), and `timeshift()`, `week_before()`
+and such around any of these ("Time shifts", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
 | In the query | Why not in step 1 |
 |---|---|
 | `moving_rollup(...)`, `rollup(...)` as a function, a second `.rollup()` | a window of its own over the intervals, or a rollup of a rollup; neither was tried; later |
-| `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, ...) | each changes the series or no data in its own way; later, one at a time |
+| `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `ewma_*`, ...) | each changes the series or no data in its own way; later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
 | a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
 | `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
-| `variables` (formula queries), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
+| `variables` (formula queries: `formula("a / b")...`, documented for a metric monitor with a relative threshold alone, and refused by the account's API), `scheduling_options.custom_schedule`, `scheduling_options.evaluation_window` (cumulative windows) | a different query engine, or evaluations on a calendar; later |
 
 ## How Datadog evaluates a metric monitor, and what step 1 does
 
@@ -968,9 +969,12 @@ labels come to the firing's.
 `.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
 and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
 ("Rollups", below), `change` and `pct_change` ("Changes", below), and `fill` and
-`default_zero` ("Fills and zeros", below), and composites of replayed monitors
-("Composites", below). Left: formulas (v2's `formulas`), `top`, and percentiles
-on distributions. Each comes with what `--check-replay` on a real account
+`default_zero` ("Fills and zeros", below), composites of replayed monitors
+("Composites", below), and time shifts ("Time shifts", below). Left: `top`, and
+percentiles on distributions. Formulas (`variables`) aren't: a metric monitor's
+are documented with a relative threshold alone, the trial account's API refused
+the documentation's own example, and a ratio made in Datadog's editor is stored
+as the plain form in its examples. Each comes with what `--check-replay` on a real account
 showed.
 
 ### Step 4: writes, if the maintainer opens them
@@ -1456,6 +1460,60 @@ Not tried, and what a replay does: with `notify_no_data` and no `on_missing_data
 a firing goes on when its group is gone, as without `default_zero()`; zeros count
 as data for `timeout_h`; and in `X + default_zero(Y)` a full window is one X fills.
 
+### Time shifts
+
+On 2026-12-24 the account had 434 monitors with `timeshift()`, `hour_before()`,
+`day_before()` or `week_before()`: those of "Changes", above, written as `Q -
+timeshift(Q)` and `Q / timeshift(Q)`, and what a `change()` can't say. Its query
+API was asked for the same metrics shifted and as they were.
+
+What Datadog does:
+
+- **`timeshift(Q, -300)` is Q as it was 300 seconds before**, `hour_before()` an
+  hour and `day_before()` 24 hours, and so is a `calendar_shift()` of `"-1d"` in
+  UTC, Seoul and New York on days whose clocks don't change: the same values at
+  times so much later. `week_before()` is documented as 7 days and
+  `month_before()` as 28. Shifts in one another add up.
+- **`Q - timeshift(Q)` is `change()`, and `Q / timeshift(Q)` the ratio
+  `pct_change()` is of**, in all of "Changes": a count that wasn't there is 0, a
+  gauge needs both but where no group at all was there before, and a shift that
+  isn't a whole number of a `.rollup()`'s intervals leaves a gauge nothing.
+- **With a shift around all of it, a group is there when it was**: one that began
+  at 3:00 is new at 8:00 to `timeshift(Q, -300)`, for `new_group_delay` and
+  `no_data_timeframe` too, and one that has stopped goes on for 5 minutes.
+- **`default_zero()` is the same inside a shift and around it**, and has a group at
+  0 up to a minute before its first shifted point, as that is known by then: a
+  monitor that alerts below a number does so for a moment on a group that begins.
+- The API takes a shift of any number of seconds, forward too, and refuses
+  `.rollup()`, `.fill()` and `.as_count()` after one, which go inside.
+
+What the replay does with it: each metric in a shift is read as it was, and
+evaluated as what a `change()` compares with is. Of the monitors, 299 are
+replayed to the minute from what was sent (`TestMonitorTimeshiftAsRecorded`).
+Left out are those that did nothing, those of the whole without groups, those with
+an hour's ramps, whose value came to the threshold or stepped within the minute, of
+a group gone before the monitor was made, or that alerted on a group of a
+`default_zero()` that isn't shifted in the minute before its first point ("Fills
+and zeros", above), and the refused. `TestMonitorArithmeticEvaluated` and
+`TestMonitorZerosEvaluated` work every evaluation out again. `lapilli verdict`,
+through the API, had the firings of 4,035 of 4,277 groups within a minute of the
+account's. The others are for the most part values that step or cross their
+threshold within the minute, alerts where the history sent begins, and groups that
+went to No Data, which ends no firing here ("No data", above). With
+`new_group_delay` the account alerted at the second evaluation after the delay, a
+minute after the replay.
+
+Not tried: `week_before()`, `month_before()` and a `calendar_shift()` of weeks on
+history that old, which are as documented; and a `calendar_shift()` over a change of
+clocks, which a replay reads as 24 hours a day. In a time zone that has one, it
+may be an hour off for as many days after it as the shift is long.
+
+Refused, each with why: a shift forward; one that isn't a whole number of 10
+seconds, the finest a replay reads; more than 31 days in all, a `change()`'s
+among them; a `calendar_shift()` of months; and a `default_zero()` of a
+`.rollup()` shifted by other than a whole number of its intervals, which wasn't
+tried.
+
 ### Composites
 
 A composite's query is monitors' IDs with `&&`, `||`, `!` and parentheses. A
@@ -1540,6 +1598,9 @@ All read on 2026-12-14. None was checked against an account.
 - Monitor status page (Resolve):
   https://docs.datadoghq.com/monitors/status/status_page/ and
   https://docs.datadoghq.com/monitors/manage/status/
+- Time shifts (`timeshift`, `week_before` as 7 days, `month_before` as 28,
+  `calendar_shift`), read on 2026-12-24:
+  https://docs.datadoghq.com/dashboards/functions/timeshift/
 - Rollup (API default intervals, 1,500 points, rollups in monitors):
   https://docs.datadoghq.com/dashboards/functions/rollup/
 - Querying (the Agent's 15-20 seconds):
