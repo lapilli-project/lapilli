@@ -158,6 +158,9 @@
 
 ### Changed
 
+- Lapilli proposes retiring a rule that never fired only when an incident
+  was written down in the twelve weeks, and never a critical one. People
+  still propose it from the rule's page.
 - `--datadog-max-rate`, not given, is half the rate limit Datadog's answers
   say, where it was 600 requests an hour; it is still 600 where they say
   none.
@@ -214,6 +217,11 @@
 
 ### Fixed
 
+- With `--changes` and no `--changes-recipe-token-file`, an approved change
+  by pull request waited for a recipe that couldn't exist, and nothing said
+  so. Its proposal's page, the proposals page and `lapilli serve`'s log say
+  so now, and `lapilli preflight` has `changes.recipe`, and
+  `changes.approvers` when one person alone can approve.
 - JSON files of rules, incidents, deploys and expectations that write an
   emoji as two escapes (`\ud83d\udea8`), as Datadog's API and Python's `json`
   do, are read. They were refused with "invalid Unicode character escape
