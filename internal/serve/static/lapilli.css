@@ -626,6 +626,9 @@ tfoot th, tfoot td { border-bottom: 0; border-top: 1px solid var(--line-strong);
 .cards > .card:last-child:nth-child(odd) svg.chart { max-width: min(100%, 36rem); }
 .card { container-type: inline-size; margin: 0; background: var(--card); border: 1px solid var(--line); min-width: 0; }
 .card.wide { margin-top: var(--sp-4); }
+/* A paragraph at a card's edge adds no space to the card's own. */
+p:where(section.card > :first-child) { margin-top: 0; }
+p:where(section.card > :last-child) { margin-bottom: 0; }
 .card h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-m); line-height: var(--lh-m); letter-spacing: 0; }
 .card figcaption { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); align-items: baseline; justify-content: space-between; }
 .card figcaption p { margin: 0; width: 100%; }
@@ -1233,7 +1236,9 @@ nav.ruletabs a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: 
        a tab that is in view from being moved to the start. */
     nav.ruletabs ul { scroll-snap-type: x proximity; }
     nav.ruletabs a[aria-current] { scroll-initial-target: nearest; scroll-snap-align: center; }
+    /* Dim words under the edge's shadow would be 3.3 to 1. */
     nav.ruletabs a { white-space: nowrap; }
+    nav.ruletabs :is(a, a .count:not(.bad, [class*="status-"])) { color: var(--ink); }
     /* The 2px ring is drawn inside, the row's overflow would cut it. */
     nav.ruletabs a:focus-visible { outline-offset: -2px; }
   }
@@ -1857,6 +1862,8 @@ tr:has(td.pick input:checked) td:first-child { box-shadow: inset 3px 0 var(--acc
         linear-gradient(to right, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 0 0 / .9rem 100% no-repeat scroll,
         linear-gradient(to left, color-mix(in srgb, var(--ink) 22%, transparent), transparent) 100% 0 / .9rem 100% no-repeat scroll; }
     .instant ul.seg li { flex: none; }
+    /* Dim words under the edge's shadow would be 3.3 to 1. */
+    .instant ul.seg :is(a.none, a .quiet) { color: var(--ink); }
     .instant ul.seg a, .instant ul.seg li + li a { border: 0; border-radius: 0; }
     .instant ul.seg li + li a { border-left: 1px solid var(--line-ui); }
     .instant ul.seg a[aria-current] { scroll-initial-target: nearest; scroll-snap-align: center; }

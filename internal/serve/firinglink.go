@@ -280,9 +280,12 @@ type linkView struct {
 	// Labels are the link's own, shown where its firing isn't recorded yet,
 	// and NotifiedAt when a notification told of it, to Receiver.
 	Labels []labelChip
-	// Keep says the reader's answer to "needed action" is kept until the
-	// firing is recorded.
+	// Start is when the link says its alert started, where its firing isn't
+	// recorded yet. Keep says the reader's answer to "needed action" is kept
+	// until it is: Answer and Note are the one they gave, if any.
+	Start      time.Time
 	Keep       bool
+	Note       string
 	NotifiedAt time.Time
 	Receiver   string
 }
@@ -334,6 +337,7 @@ func (s *Server) firingPage(r *http.Request) (any, error) {
 		v.Listed = listed(rows)
 		return v, err
 	case ledger.LinkNotRecorded:
+		v.Start = q.Start
 		for _, name := range slices.Sorted(maps.Keys(k.Labels)) {
 			v.Labels = append(v.Labels, labelChip{Text: name + "=" + k.Labels[name]})
 		}
@@ -356,6 +360,9 @@ func (s *Server) firingPage(r *http.Request) (any, error) {
 			}
 			switch {
 			case v.Keep:
+				if v.Answer, v.Note, err = s.l.KeptLinkAnswer(ctx, q, s.user(r)); err != nil {
+					return nil, err
+				}
 			case s.why(r) != "":
 				v.Why = s.why(r)
 			case s.role(r) < editor && len(s.editsTeams(r)) == 0:

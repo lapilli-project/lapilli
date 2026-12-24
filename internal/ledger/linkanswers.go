@@ -227,6 +227,21 @@ func (l *Ledger) KeepLinkAnswer(ctx context.Context, q LinkQuery, answer, note s
 	return lapse, nil
 }
 
+// KeptLinkAnswer is the answer by keeps about the firing a link names, and
+// its note; "" when none is kept.
+func (l *Ledger) KeptLinkAnswer(ctx context.Context, q LinkQuery, by string) (answer, note string, err error) {
+	labels, err := json.Marshal(orEmptyMap(q.Labels))
+	if err != nil {
+		return "", "", err
+	}
+	err = l.r.QueryRowContext(ctx, "SELECT answer, note FROM link_answers WHERE time_at = ? AND by = ? AND rule = ? AND labels = ?",
+		q.Start.UTC().Unix(), by, q.Alert, string(labels)).Scan(&answer, &note)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	return answer, note, err
+}
+
 // maxKeptLabels is how many labels a kept answer holds, as a link does.
 const maxKeptLabels = 64
 

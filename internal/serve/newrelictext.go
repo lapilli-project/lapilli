@@ -106,10 +106,14 @@ var newRelicMatchers = func() []newRelicReason {
 }()
 
 // unsupportedText is why a rule isn't replayed, in lang: a New Relic
-// condition's reason or a Datadog monitor's said in it, any other as it is.
+// condition's reason, a Datadog monitor's or a replay out of time said in
+// it, any other as it is.
 func unsupportedText(lang, reason string) string {
 	if lang == "en" || reason == "" {
 		return reason
+	}
+	if reason == rules.Unfinished {
+		return tr(lang, reason)
 	}
 	if rest, ok := strings.CutPrefix(reason, rules.QueryFailed); ok {
 		if said := unsupportedText(lang, rest); said != rest {

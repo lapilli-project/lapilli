@@ -4943,5 +4943,6 @@
  "needed action said from a link on %s: not taken, the firing is older than its writer may answer": "リンクからの対応要否の回答、%s: 回答者が回答できる期間を過ぎたアラートのため反映しませんでした",
  "needed action said from a link on %s: not taken, its writer's role was taken away or ended since": "リンクからの対応要否の回答、%s: その後に回答者のロールが取り消されたか期限が切れたため反映しませんでした",
  "Lapilli keeps no answer from this link, which doesn't name one firing by its start: answer after the next run records the firing": "このリンクは開始時刻でアラートを1件に特定できないため、回答は保存しません。次の実行でアラートが記録された後に回答してください",
- "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilliの時計より先の時刻のため、回答は保存しません。アラートが始まってから回答してください"
+ "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilliの時計より先の時刻のため、回答は保存しません。アラートが始まってから回答してください",
+ "not finished before the timeout": "制限時間内に終わらなかった"
 }

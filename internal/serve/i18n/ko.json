@@ -4943,5 +4943,6 @@
  "needed action said from a link on %s: not taken, the firing is older than its writer may answer": "링크에서 답한 대응 필요 여부, %s: 답한 사람이 답할 수 있는 기간을 지난 알림이라 반영하지 않았어요",
  "needed action said from a link on %s: not taken, its writer's role was taken away or ended since": "링크에서 답한 대응 필요 여부, %s: 그 뒤에 답한 사람의 권한이 회수되거나 만료되어 반영하지 않았어요",
  "Lapilli keeps no answer from this link, which doesn't name one firing by its start: answer after the next run records the firing": "이 링크는 시작 시각으로 알림 하나를 가리키지 않아서 답을 보관하지 않아요. 다음 실행에서 알림이 기록된 뒤에 답해 주세요",
- "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilli의 시계보다 앞선 시각이라 답을 보관하지 않아요. 알림이 시작된 뒤에 답해 주세요"
+ "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilli의 시계보다 앞선 시각이라 답을 보관하지 않아요. 알림이 시작된 뒤에 답해 주세요",
+ "not finished before the timeout": "제한 시간 안에 끝나지 않음"
 }

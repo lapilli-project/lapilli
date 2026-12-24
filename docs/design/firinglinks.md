@@ -409,8 +409,12 @@ routes, each carrying the firing's series and start (`firingref`) and
 Not recorded yet (step 2): "Did this need someone to act?" alone, posting
 to `POST /firing/answer` with the link's parameters, and "Lapilli keeps
 your answer until it records the firing, then attaches it; it keeps
-nothing else of this page". From a link that can't tie one firing, one line
-in its place says why nothing is kept.
+nothing else of this page". The page is laid out as the found one's: when
+the alert started under the title, then the question, at the right from
+1200 px. Opened again before the run, it has the reader's own kept answer
+pressed, with its note; another person's isn't shown (with no sign-in, or one
+that names nobody, everyone is one person, and shares the answer kept). From a link that can't
+tie one firing, one line in its place says why nothing is kept.
 
 No script, as every page (GOVERNANCE, "Safe by default"): the order of the
 offers follows the answer after the post, served again.

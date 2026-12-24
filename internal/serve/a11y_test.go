@@ -209,6 +209,9 @@ func a11yServed(t *testing.T) (*Server, *http.ServeMux, []string) {
 	bt.cfg.AllowedHosts = append(bt.cfg.AllowedHosts, "host.docker.internal")
 	mux.Handle(a11yBacktests+"/", http.StripPrefix(a11yBacktests, bt.Handler()))
 	paths = append(paths, a11yBacktests+"/runs")
+	for _, p := range waitingPages(t, mux) {
+		paths = append(paths, p.path)
+	}
 	mux.Handle("/", s.Handler())
 	return s, mux, paths
 }
