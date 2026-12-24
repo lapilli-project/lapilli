@@ -92,7 +92,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     recipes/links/*.tmpl) to e2e-routing e2e-service ;;
     # what the pages alone are drawn with
     internal/serve/templates/firstuse.html | internal/serve/templates/flow.html | internal/serve/templates/layout.html | \
-      internal/serve/templates/proposals.html | internal/serve/templates/rule.html | internal/serve/templates/work.html) to $pages e2e-changes e2e-gerrit e2e-loki ;;
+      internal/serve/templates/proposals.html | internal/serve/templates/rule.html | internal/serve/templates/work.html) to $pages e2e-changes e2e-gerrit e2e-loki e2e-rendered ;;
     internal/serve/templates/*.html | internal/serve/static/* | internal/serve/icons/*.svg | internal/serve/i18n/*.json) to $pages ;;
     cmd/* | internal/*) to $lapilli ;;
     # the chart's alerts on lapilli itself, which replaydiff runs promtool over
@@ -111,7 +111,8 @@ while IFS= read -r f || [ -n "$f" ]; do
     test/e2e/postgres.sh) to e2e-postgres ;;
     test/e2e/signin.sh) to e2e-signin ;;
     recipes/changes/gerrit.sh) to e2e-gerrit ;;
-    recipes/changes/lib.sh) to e2e-changes e2e-gerrit ;;
+    recipes/changes/lib.sh) to e2e-changes e2e-gerrit e2e-rendered ;;
+    recipes/changes/gitea.sh) to e2e-changes e2e-rendered ;;
     test/e2e/changes.sh | recipes/changes/*) to e2e-changes ;;
     test/e2e/backtest.sh | recipes/watch/*) to e2e-backtest ;;
     test/e2e/gerrit.sh | recipes/backtest/gerrit.sh) to e2e-gerrit ;;

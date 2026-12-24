@@ -40,15 +40,21 @@ document, or a key it doesn't set without --add.
 `
 
 const renderedUsage = `lapilli rendered finds where a rendered rule's for or threshold is set in
-the values its template reads, or where Kustomize's files may set it, and
-holds a render with that value written to the one without. The changes recipes call it (docs/changing-rules.md); the
-input is a file they write.
+the values its template reads, or where Kustomize's files may set it, or
+which line of a template writes its for, and holds a render with that value
+written to the one without. The changes recipes call it
+(docs/changing-rules.md); the input is a file they write.
 
 Usage:
   lapilli rendered plan --input FILE    for Helm: which file and key to write
   lapilli rendered places --input FILE  for Kustomize: the files with the
                                         value written in each place that
                                         could set it, to be built and checked
+  lapilli rendered probe --input FILE   for a for written in a template: the
+                                        template with each line that could set
+                                        it given a duration of its own
+  lapilli rendered line --input FILE    which line it is, from the render with
+                                        those durations
   lapilli rendered check --input FILE   that only that value changed
 
 It prints JSON. It exits 3, and says why, when the change is for a person.
@@ -145,10 +151,10 @@ func runRendered(args []string, stdout, stderr io.Writer) int {
 	cmd := args[0]
 	var file string
 	switch {
-	case (cmd == "plan" || cmd == "places" || cmd == "check") && len(args) == 3 && args[1] == "--input":
+	case (cmd == "plan" || cmd == "places" || cmd == "probe" || cmd == "line" || cmd == "check") && len(args) == 3 && args[1] == "--input":
 		file = args[2]
 	default:
-		fmt.Fprintf(stderr, "lapilli rendered: want plan, places or check, and --input FILE\nRun \"lapilli rendered -h\" for the options.\n")
+		fmt.Fprintf(stderr, "lapilli rendered: want plan, places, probe, line or check, and --input FILE\nRun \"lapilli rendered -h\" for the options.\n")
 		return 2
 	}
 	fail := func(err error) int {
@@ -173,6 +179,10 @@ func runRendered(args []string, stdout, stderr io.Writer) int {
 		out, err = renders.MakePlan(in)
 	case "places":
 		out, err = renders.MakeCandidates(in)
+	case "probe":
+		out, err = renders.MakeProbe(in)
+	case "line":
+		out, err = renders.MakeLine(in)
 	default:
 		out, err = renders.Verify(context.Background(), in)
 	}

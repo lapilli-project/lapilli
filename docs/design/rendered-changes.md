@@ -1,6 +1,7 @@
 # Changing rules that are rendered
 
-Status: built (steps 1 and 2), accepted 2026-12-14. The third kind of place a change is written
+Status: built (steps 1 and 2), accepted 2026-12-14; step 3, a `for` written
+in a template, decided and built 2026-12-24. The third kind of place a change is written
 by [changes.md](changes.md)'s git path: where the rule isn't written as it
 is read, but rendered, by Helm (and later Kustomize), from a template and
 values. Under [GOVERNANCE.md](../../GOVERNANCE.md) a change to what a
@@ -34,8 +35,9 @@ when it is set up for it:
   -f values/team-a.yaml`), run in the clone at `BASE`.
 - `RENDER_VALUES`: the values files, space-separated and in the order the
   command gives them, that a change may be written to. Nothing else is
-  written: not a template, not a file `RENDER_VALUES` doesn't name, and not
-  a file outside `RULES_PATHS`.
+  written: not a template (but for [step 3](#step-3-a-for-written-in-a-template)),
+  not a file `RENDER_VALUES` doesn't name, and not a file outside
+  `RULES_PATHS`.
 
 For a proposal whose document no file is, the recipe:
 
@@ -91,8 +93,9 @@ and then the pull request lists each.
   belongs to every team that renders the chart. Changing it is the chart's
   owners' decision, in the chart's own repository and release: the recipe
   fails, and the proposal's page says which template and line, for a
-  person to move it into values or change it. Not built: an edit of a
-  template's text. (A question below.)
+  person to move it into values or change it. A `for` written as text may be
+  changed in the template when the recipe is told it may
+  ([step 3](#step-3-a-for-written-in-a-template)).
 - **Expressions.** A threshold inside `expr` that comes from a value
   (`> {{ .Values.errors.max }}`) is traced like any value; one built by a
   function (`{{ mul .Values.x 100 }}`) is not.
@@ -264,6 +267,68 @@ Refused, with why on the proposal's page:
   this when `lapilli serve` reads it;
 - anything other than a `for` or a threshold, as with a chart.
 
+## Step 3: a for written in a template
+
+Two kinds of rule have no values key to write. A Grafana provisioning rule
+has no `- alert: NAME` line to find. And a `for` may be text in the template
+(`for: 5m`), often inside a `range`, where one line makes several rules whose
+uid and title `printf` builds. The maintainer decided on 2026-12-24 to allow
+editing template text for this, off unless asked for.
+
+```sh
+RENDER_TEMPLATES='charts/alerts/templates/grafana.yaml'
+RENDER_TEMPLATES_SHARED=true   # only for a line several rules read
+RULES_PATHS='values charts/alerts/templates'
+```
+
+Only a `for`, and only Helm (`RENDER_TEMPLATES` with `RENDER_PATCHES` is
+refused). `RENDER_TEMPLATES` names the templates that may be written. Each
+is held to what a values file is: under `RULES_PATHS`, tracked, `*.yml` or
+`*.yaml`, no link, not executable, not what a CI system runs. One setting is
+enough for every environment. The values way is tried first. Only when
+`lapilli rendered plan` refuses is this one tried, and then its reason is the
+one told, unless the `for` is traced to a key no values file sets: then what
+adds the key (`RENDER_VALUES_ADD=true`) is.
+
+The template is not read to find the line. It is rendered:
+
+1. `lapilli rendered probe` finds the rule in each environment's render and
+   its template by Helm's `# Source:`, which must be one of
+   `RENDER_TEMPLATES`. In it, every line that is `for:` and one literal
+   duration (after `- ` or not, quoted or not, a comment after it or not, no
+   `{{`), as long as the rule's `for`, is a candidate: 200 at most. It
+   writes the template with each candidate's duration replaced by a duration
+   of its own that no rule waits, every other byte as it was.
+2. The recipe renders that. `lapilli rendered line` finds the rule at the
+   same place, the same document and the same rule of it: its `for` says
+   which line it reads. A `for` that is none of the probes' isn't set by a
+   literal of that template (a variable, a helper, a value): refused. Every
+   environment must name the same line.
+3. The recipe writes that line alone, renders again, and `lapilli rendered
+   check` holds the render to the one before, as step 4 of
+   [What it does](#what-it-does), with one addition. Other rules may read
+   the line. With `RENDER_TEMPLATES_SHARED=true` they may change too, when
+   nothing but their `for` changes, from the same duration to the same one.
+   Without it the change is refused, and the reason says how many rules and
+   names up to ten.
+4. The pull request and the commit message say the template and line, and
+   list every other rule the line sets.
+
+The check knows a Grafana provisioning rule too, named as `lapilli` reads it,
+and lets only its `for` differ. So the values way writes a Grafana rule's
+`for` as well, where it can be traced. `lapilli serve` gives the recipe a
+Grafana rule's `for`. It doesn't give its threshold, which is a step's and
+not traced.
+
+What is written is only a duration checked as every value is, in place of a
+literal duration, on one line. Nothing Lapilli sends chooses the file: the
+render does, and the recipe's list allows it. What `lapilli serve` keeps of
+it has no new field: the key is `for`, and the template and line are given.
+
+A template is code that Helm runs, so `RULES_PATHS` then holds templates:
+the recipe may write any rule file under it. Keep it to the templates'
+directory.
+
 ## After the review
 
 A review from an attacker's side changed these before the first release:
@@ -295,7 +360,10 @@ its one item, so it takes the git path as a single one does.
 The maintainer, 2026-12-14:
 
 1. **Template text** is never edited in the first step. The proposal's page
-   says which template and line, for a person.
+   says which template and line, for a person. Revised on 2026-12-24: a
+   literal `for` may be written in a template that `RENDER_TEMPLATES` names
+   ([step 3](#step-3-a-for-written-in-a-template)). Off by default. A
+   threshold written in a template still isn't.
 2. **Adding a key** no values file sets: yes, behind
    `RENDER_VALUES_ADD=true`, off by default, written to the last file of
    `RENDER_VALUES`, and the pull request's body says it added a key.

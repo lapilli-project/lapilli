@@ -2104,15 +2104,21 @@ What it's for: [Rules rendered from a template](changing-rules.md#rules-rendered
 
 ```text
 lapilli rendered finds where a rendered rule's for or threshold is set in
-the values its template reads, or where Kustomize's files may set it, and
-holds a render with that value written to the one without. The changes recipes call it (docs/changing-rules.md); the
-input is a file they write.
+the values its template reads, or where Kustomize's files may set it, or
+which line of a template writes its for, and holds a render with that value
+written to the one without. The changes recipes call it
+(docs/changing-rules.md); the input is a file they write.
 
 Usage:
   lapilli rendered plan --input FILE    for Helm: which file and key to write
   lapilli rendered places --input FILE  for Kustomize: the files with the
                                         value written in each place that
                                         could set it, to be built and checked
+  lapilli rendered probe --input FILE   for a for written in a template: the
+                                        template with each line that could set
+                                        it given a duration of its own
+  lapilli rendered line --input FILE    which line it is, from the render with
+                                        those durations
   lapilli rendered check --input FILE   that only that value changed
 
 It prints JSON. It exits 3, and says why, when the change is for a person.

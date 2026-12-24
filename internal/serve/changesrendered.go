@@ -30,8 +30,8 @@ type renderedChange struct {
 }
 
 // renderedOf is p's, nil for a change a recipe can't write into what a rule
-// is rendered from: anything but a for or a threshold of a Prometheus rule
-// on the git path.
+// is rendered from: anything but a for or a threshold of a Prometheus rule,
+// or a for of a Grafana rule, on the git path.
 func renderedOf(p ledger.Proposal) *renderedChange {
 	ev := proposalEvidence(p)
 	if p.Path != ledger.PathGit || !ev.Rendered || ev.Edit == nil || p.BeforeHash == "" || p.AfterHash == "" {

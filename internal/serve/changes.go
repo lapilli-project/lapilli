@@ -579,8 +579,8 @@ type evidence struct {
 	// and what holding it to its expectations found (docs/design/
 	// expectations.md, step 5).
 	Add *addEvidence `json:"add,omitempty"`
-	// Rendered says a for or a threshold here is one of a Prometheus rule
-	// a recipe may find rendered from a template; Written is where it then
+	// Rendered says a for or a threshold here is one of a Prometheus rule,
+	// or a for of a Grafana rule, that a recipe may find rendered from a template; Written is where it then
 	// says it wrote it (changesrendered.go).
 	Rendered bool         `json:"rendered,omitempty"`
 	Written  *writtenInto `json:"written,omitempty"`
@@ -1092,7 +1092,9 @@ func (s *Server) propose(ctx context.Context, q ask, by string, agent bool, wait
 			}
 			if ok {
 				p.Path, p.Document, p.DocHash = ledger.PathGit, string(out), rules.Hash(f.doc.Data)
-				ev.Rendered = (q.Kind == ledger.KindFor || q.Kind == ledger.KindThreshold) && f.doc.Logs == "" && r.Graph == nil && r.Cloud == ""
+				// A Grafana rule's for may be written in a template; its
+				// threshold is a step's, which no recipe traces.
+				ev.Rendered = (q.Kind == ledger.KindFor || q.Kind == ledger.KindThreshold && r.Graph == nil) && f.doc.Logs == "" && r.Cloud == ""
 				p.Diff = rules.Diff(s.docName(f.doc.Source), f.doc.Data, out)
 				if after != nil {
 					p.AfterHash = hash(*after)
