@@ -864,10 +864,11 @@ func (st *status) set(doing string, args ...any) {
 }
 
 // RulesFromFiles reports whether some rules are read from files, a change
-// to which goes by pull request: --loki-rules', or --rules', unless the
-// rules in effect are read from an API in their place.
+// to which goes by pull request: --loki-rules', or --rules' or, without it,
+// --rules-history's newest, unless the rules in effect are read from an API
+// in their place.
 func (c Config) RulesFromFiles() bool {
-	return c.LokiRules != "" || c.RulesPath != "" && !c.Loaded && c.Grafana == "" && c.Ruler == ""
+	return c.LokiRules != "" || (c.RulesPath != "" || c.RulesHistory != "") && !c.Loaded && c.Grafana == "" && c.Ruler == ""
 }
 
 // New opens the ledger and readies the server; h is where the history is.

@@ -1666,6 +1666,8 @@ func TestRulesFromFiles(t *testing.T) {
 	}{
 		{Config{}, false},
 		{Config{RulesPath: "rules"}, true},
+		{Config{RulesHistory: "history"}, true},
+		{Config{RulesHistory: "history", Grafana: "http://grafana.example.com"}, false},
 		{Config{LokiRules: "loki", Grafana: "http://grafana.example.com"}, true},
 		{Config{RulesPath: "rules", Grafana: "http://grafana.example.com"}, false},
 		{Config{RulesPath: "rules", Ruler: "http://mimir.example.com"}, false},
