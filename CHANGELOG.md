@@ -4,6 +4,13 @@
 
 ### Added
 
+- The changes recipes can write a new `for` that a Helm chart's template
+  writes as text, such as a Grafana rule made in a `range`. Off by default:
+  `RENDER_TEMPLATES` names the templates that may be edited, and
+  `RENDER_TEMPLATES_SHARED=true` allows a line that sets several rules'
+  `for`, which the pull request then lists. `lapilli serve` now hands a
+  Grafana rule's `for` to the recipe. New commands: `lapilli rendered probe`
+  and `lapilli rendered line`.
 - `lapilli verdict --compare` backtests a change to Grafana's rules on
   Elasticsearch and OpenSearch with `--grafana-searches`: `--grafana` is then
   only searched, no rule is read of it, a changed number or `for` searches as

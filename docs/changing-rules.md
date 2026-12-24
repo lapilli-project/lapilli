@@ -213,7 +213,8 @@ A rule rendered from a Helm chart is no file of the repository: the file
 Lapilli read is what the chart renders. Give the
 [changes recipe](../recipes/changes/README.md) the command that renders it,
 and it writes a new `for` or a threshold where the template reads it, in a
-values file:
+values file (or, when you allow it, a `for` written
+[in the template itself](#a-for-written-in-the-template)):
 
 ```sh
 RENDER='helm template rules charts/alerts -f values/team-a.yaml'
@@ -234,7 +235,7 @@ repository, where the data of the first needs none.
 
 It applies where `lapilli serve` read the rule as a document (`--rules` on
 rendered output, or a mounted rule file), for a `for` or a threshold of a
-Prometheus rule. The recipe:
+Prometheus rule, and for a `for` of a Grafana rule. The recipe:
 
 1. renders `BASE` and finds the rule, as Lapilli read it;
 2. reads the template Helm names (`# Source:`): under `- alert: NAME`, the
@@ -259,6 +260,30 @@ environment than the proposal's is refused unless `RENDER_SHARED=true`, and
 the pull request then lists them. The recipe needs `lapilli` and `helm` in
 its image. An undo of such a change, a rule turned off, deleted or added,
 and what an alert says are still for a person.
+
+#### A for written in the template
+
+A Grafana rule in a chart, or a rule made in a `range`, often has its `for`
+as text in the template (`for: 5m`). There is no values key to write. Name
+the templates that may be edited:
+
+```sh
+RENDER_TEMPLATES='charts/alerts/templates/grafana.yaml'
+RULES_PATHS='values charts/alerts/templates'
+```
+
+This is off by default, and only for a `for` of a Helm chart. Each template
+must be a `*.yml` or `*.yaml` file under `RULES_PATHS`, tracked, no link, not
+executable and not something a CI system runs. The values way is tried
+first. When it refuses, the recipe gives every line of the template that is
+`for:` and the rule's duration a duration of its own, renders, and sees which
+one the rule reads. It then changes only that line, renders again and checks.
+
+A line in a `range` sets several rules. That is refused, naming them, unless
+`RENDER_TEMPLATES_SHARED=true`. With it, the other rules may change only in
+their `for`, from the same duration to the same new one, and the pull request
+lists them all. A `for` set by a variable, a helper or a value isn't written
+this way. Neither is a threshold.
 
 **Kustomize** says nothing of where a line it builds came from, so give the
 files a change may be written to instead of values files:
