@@ -385,6 +385,13 @@
 - `during=deploy` keeps each rule with firings during deploys in the weeks
   shown as it is. It left out its weeks without any, and so counted a part of
   its firings.
+- The page a notification's link opens before its firing is recorded shows
+  the answer you gave, with its note, and is laid out as the page of a
+  recorded firing: when the alert started, then the question, at the right
+  on a wide screen. An incident's backtest says in the page's language that
+  a rule wasn't finished in time. A card that begins with a paragraph has no
+  double space above it, and the tabs and quick filters that scroll sideways
+  on a phone keep their contrast under the edge's shadow.
 
 ## [0.76.7] - 2026-12-22
 

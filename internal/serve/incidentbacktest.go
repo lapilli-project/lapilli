@@ -42,8 +42,9 @@ type incidentBacktest struct {
 	Change     *verdict.IncidentCompareView
 	Unchanged  *verdict.IncidentUnchangedView
 	Unreplayed []string
-	// unreplayed are the names of those rules, as the ledger names them.
-	unreplayed []string
+	// unreplayed are those rules, named as the ledger names them, and why
+	// each, for the page.
+	unreplayed []unreplayedLine
 	// Searched says, with --grafana-searches, what of the Grafana rules on
 	// Elasticsearch and OpenSearch was searched; nil when nothing to say.
 	Searched *incidentSearched
@@ -282,16 +283,21 @@ func changedRule(current []rules.Rule, c incidentChange) ([]rules.Rule, error) {
 // unreplayedRules are the rules of a report that couldn't be replayed, each
 // with why, as a person reads them, and their names: a rule judged from its
 // history, or one that can't fire, isn't one.
-func unreplayedRules(rep *verdict.Report) (said, names []string) {
-	said, names = []string{}, []string{}
+func unreplayedRules(rep *verdict.Report) (said []string, lines []unreplayedLine) {
+	said = []string{}
 	for _, rr := range rep.Rules {
 		if rr.Unsupported != "" && !rr.ByHistory() && !rules.CantFire(rr.Unsupported) {
 			said = append(said, verdict.Clean(rr.Rule)+" ("+verdict.Clean(clip(rr.Unsupported, 120))+")")
-			names = append(names, rr.Rule)
+			// Longer: a reason cut short isn't known, and not translated.
+			lines = append(lines, unreplayedLine{rr.Rule, verdict.Clean(clip(rr.Unsupported, 500))})
 		}
 	}
-	return said, names
+	return said, lines
 }
+
+// unreplayedLine is a rule that couldn't be replayed, and why, as the page
+// says it in its language.
+type unreplayedLine struct{ Rule, Why string }
 
 // incidentNow is what the incident's page says of a backtest: the rules in
 // effect now beside the rules as they caught it then, from the ledger.
@@ -305,7 +311,7 @@ type incidentNow struct {
 	// notknown, whatever the rules replayed now do.
 	ThenUnknown bool
 	By          string // how much sooner or later, as a duration
-	Unreplayed  []string
+	Unreplayed  []unreplayedLine
 	// Searched is incidentBacktest.Searched.
 	Searched *incidentSearched
 	Near     []nearLine
@@ -337,7 +343,10 @@ const (
 // ledger kept of how it was caught then.
 func incidentNowOf(lg string, in ledger.Incident, b *incidentBacktest) *incidentNow {
 	v := b.View
-	n := &incidentNow{View: v, From: v.From, To: v.To, Unreplayed: b.Unreplayed, Searched: b.Searched}
+	n := &incidentNow{View: v, From: v.From, To: v.To, Searched: b.Searched}
+	for _, x := range b.unreplayed {
+		n.Unreplayed = append(n.Unreplayed, unreplayedLine{verdict.Clean(x.Rule), x.Why})
+	}
 	if len(in.CaughtBy) > 0 {
 		c := in.CaughtBy[0]
 		n.Then = &c
@@ -349,7 +358,7 @@ func incidentNowOf(lg string, in ledger.Incident, b *incidentBacktest) *incident
 	// The rule that caught it then, not replayed now: it may catch it as
 	// soon as it did, so the rules now can't be said to catch it later, as
 	// soon, or not at all; sooner they can.
-	thenUnknown := n.Then != nil && slices.Contains(b.unreplayed, n.Then.Rule)
+	thenUnknown := n.Then != nil && slices.ContainsFunc(b.unreplayed, func(x unreplayedLine) bool { return x.Rule == n.Then.Rule })
 	n.ThenUnknown = thenUnknown
 	switch {
 	case n.Then != nil && n.Now != nil:

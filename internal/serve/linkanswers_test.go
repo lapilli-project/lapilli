@@ -61,6 +61,11 @@ func TestLinkAnswerKeptAndAttached(t *testing.T) {
 		t.Fatalf("%d to %q: %.300s", code, to, body)
 	}
 	pageSays(t, h, to, vEditor, "Lapilli keeps your answer until it records the firing, then attaches it.")
+	// Opened again, the page has the answer and its note; another's has not.
+	pageSays(t, h, link, vEditor, `value="yes" aria-pressed="true"`, `value="no" aria-pressed="false"`, `value="restarted it"`)
+	if body := pageSays(t, h, link, vAdmin, `value="yes" aria-pressed="false"`); strings.Contains(body, "restarted it") {
+		t.Error("another person's page has the answer")
+	}
 	if got := s.l.LinkAnswerCounts(); got != (ledger.LinkAnswerCounts{Kept: 1}) {
 		t.Errorf("counts: %+v", got)
 	}

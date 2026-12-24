@@ -4943,5 +4943,6 @@
  "needed action said from a link on %s: not taken, the firing is older than its writer may answer": "necesidad de actuar respondida desde un enlace sobre %s: no se aplicó: la alerta es más antigua de lo que puede responder quien lo hizo",
  "needed action said from a link on %s: not taken, its writer's role was taken away or ended since": "necesidad de actuar respondida desde un enlace sobre %s: no se aplicó: después se retiró o terminó el rol de quien respondió",
  "Lapilli keeps no answer from this link, which doesn't name one firing by its start: answer after the next run records the firing": "Lapilli no guarda ninguna respuesta desde este enlace, que no señala una sola alerta por su inicio: responde después de que la próxima ejecución la registre",
- "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilli no guarda respuestas para una hora posterior a su reloj: responde cuando la alerta haya empezado"
+ "Lapilli keeps no answer for a time still ahead of its clock: answer once the alert has started": "Lapilli no guarda respuestas para una hora posterior a su reloj: responde cuando la alerta haya empezado",
+ "not finished before the timeout": "no terminó antes del límite de tiempo"
 }

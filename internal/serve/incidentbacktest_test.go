@@ -468,7 +468,10 @@ func TestIncidentNowThenNotReplayed(t *testing.T) {
 		"later, the rule replayed": {[]verdict.Catch{{Rule: "Errors", Delay: 9 * time.Minute}}, []string{"Odd"}, nowLater},
 		"lost, the rule replayed":  {nil, []string{"Odd"}, nowLost},
 	} {
-		b := &incidentBacktest{View: &verdict.IncidentView{CaughtBy: c.now}, unreplayed: c.unreplayed}
+		b := &incidentBacktest{View: &verdict.IncidentView{CaughtBy: c.now}}
+		for _, name := range c.unreplayed {
+			b.unreplayed = append(b.unreplayed, unreplayedLine{Rule: name})
+		}
 		if n := incidentNowOf("en", then, b); n.State != c.want {
 			t.Errorf("%s: %q, want %q", name, n.State, c.want)
 		}

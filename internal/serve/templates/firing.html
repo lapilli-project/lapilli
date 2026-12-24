@@ -5,7 +5,8 @@ card under the title, and from 1200 px the column at the right. */}}
 <h1>{{if $v.Rule}}<a href="{{$.Rule $v.Rule}}"><bdi>{{$v.Rule}}</bdi></a>{{else}}{{$title}}{{end}}</h1>
 {{- if eq $v.State "found"}}{{with $v.Line}}
 <p class="lede">{{template "stone" .}} {{if not .End.IsZero}}{{t "Started %s, ended %s" (at $loc .Start) (atDay $loc .End (day $loc .Start))}}{{else if $v.On}}{{t "Started %s, on for %s" (at $loc .Start) (dur $v.On)}}{{else}}{{t "Started %s, still on" (at $loc .Start)}}{{end}}</p>
-{{- end}}{{end}}
+{{- end}}{{else if not $v.Start.IsZero}}
+<p class="lede">{{t "Started %s" (at $loc $v.Start)}}</p>{{end}}
 {{template "saved" .}}
 {{- if eq $v.State "found"}}{{template "firingfound" .}}
 {{- else if eq $v.State "several"}}
@@ -16,23 +17,24 @@ card under the title, and from 1200 px the column at the right. */}}
 {{template "firinglisted" .}}{{end}}
 </section>
 {{- else if eq $v.State "not_recorded"}}
-<section class="card">
+{{if $v.Keep}}<div class="pcols">
+<div class="decision">
+<section class="card" aria-labelledby="link-q">
+<h2 id="link-q">{{t "Did this need someone to act?"}}</h2>
+<form method="post" action="/firing/answer">{{template "noenter"}}<input type="hidden" name="link" value="{{$v.Back}}">
+<span class="seg-btns answer" role="group" aria-labelledby="link-q"><button name="action" value="yes" aria-pressed="{{if eq $v.Answer "yes"}}true{{else}}false{{end}}">{{t "Needed action"}}</button><button name="action" value="no" aria-pressed="{{if eq $v.Answer "no"}}true{{else}}false{{end}}">{{t "Didn't need action"}}</button></span>
+<p><label>{{t "Note (optional)"}} <input name="action_note" maxlength="500" value="{{$v.Note}}"></label></p>
+</form>
+<p class="quiet">{{t "Lapilli keeps your answer until it records the firing, then attaches it; it keeps nothing else of this page."}}</p>
+</section>
+</div>
+{{end}}<section class="card">
 <p>{{t "Lapilli hasn't recorded this alert's firing yet."}}
 {{- if $v.Cursor.IsZero}} {{t "It hasn't recorded any firing yet: open this link again after its first run."}}
 {{- else if $v.Next.IsZero}} {{t "It records firings up to %s; open this link again after its next run." (at $loc $v.Cursor)}}
 {{- else}} {{t "It records firings up to %s; the next run, about %s, records it." (at $loc $v.Cursor) (at $loc $v.Next)}}{{end}}</p>
 {{if and (not $v.Keep) $v.Why}}<p class="quiet">{{t $v.Why}}</p>{{end}}
 </section>
-{{- if $v.Keep}}
-<section class="card" aria-labelledby="link-q">
-<h2 id="link-q">{{t "Did this need someone to act?"}}</h2>
-<form method="post" action="/firing/answer">{{template "noenter"}}<input type="hidden" name="link" value="{{$v.Back}}">
-<span class="seg-btns answer" role="group" aria-labelledby="link-q"><button name="action" value="yes">{{t "Needed action"}}</button><button name="action" value="no">{{t "Didn't need action"}}</button></span>
-<p><label>{{t "Note (optional)"}} <input name="action_note" maxlength="500"></label></p>
-</form>
-<p class="quiet">{{t "Lapilli keeps your answer until it records the firing, then attaches it; it keeps nothing else of this page."}}</p>
-</section>
-{{- end}}
 {{- if or (not $v.NotifiedAt.IsZero) $v.Labels}}
 <section class="card">
 {{if not $v.NotifiedAt.IsZero}}<p>{{tbdi "Lapilli was told of this alert at %s, sent to %s." (at $loc $v.NotifiedAt) $v.Receiver}}</p>{{end}}
@@ -40,6 +42,8 @@ card under the title, and from 1200 px the column at the right. */}}
 <div class="labels">{{range .}}<span class="chip label"><bdi>{{template "chiptext" .Parts}}</bdi></span> {{end}}</div>{{end}}
 </section>
 {{- end}}
+{{- if $v.Keep}}
+</div>{{end}}
 {{- else if eq $v.State "none"}}
 <section class="card">
 <p>{{t "Lapilli has no firing of this rule with these labels that started near this link's time."}}</p>
