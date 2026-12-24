@@ -27,27 +27,27 @@ func TestMonitorQuery(t *testing.T) {
 		inner string
 	}{
 		{"avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90",
-			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil, nil, nil, 0},
+			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil, nil, nil, 0, nil},
 			"rollup(avg:system.cpu.user{env:prod} by {host}.rollup(avg, 10), 'avg', 60)"},
 		{"max(last_1h):sum:checkout.errors{*} >= 1.5",
-			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil, nil, nil, 0},
+			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil, nil, nil, 0, nil},
 			"rollup(sum:checkout.errors{*}.rollup(avg, 10), 'max', 60)"},
 		{"min(last_1d):min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device} < -2e3",
-			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil, nil, nil, 0},
+			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil, nil, nil, 0, nil},
 			"rollup(min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(avg, 10), 'min', 60)"},
 		{"sum(last_1w):max:queue.depth{team:a,!env:dev} != 0",
-			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil, nil, nil, 0},
+			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil, nil, nil, 0, nil},
 			"rollup(max:queue.depth{team:a,!env:dev}.rollup(avg, 10), 'sum', 60)"},
 		// A tag's value may look like a function: it is the scope's, sent as
 		// it is.
 		{"sum(last_5m):sum:checkout.errors{env:prod} by {service}.as_count() > 20",
-			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil, nil, nil, 0},
+			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil, nil, nil, 0, nil},
 			"rollup(sum:checkout.errors{env:prod} by {service}.as_count().fill(null).rollup(sum, 10), 'sum', 60)"},
 		{"avg(last_5m):sum:checkout.errors{*}.as_rate() > 0.5",
-			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil, nil, nil, 0},
+			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil, nil, nil, 0, nil},
 			"rollup(sum:checkout.errors{*}.as_rate().fill(null).rollup(avg, 10), 'avg', 60)"},
 		{"avg(last_15m):avg:a.b{path:/x.rollup(1)} == 1",
-			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil, nil, nil, 0},
+			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil, nil, nil, 0, nil},
 			"rollup(avg:a.b{path:/x.rollup(1)}.rollup(avg, 10), 'avg', 60)"},
 	} {
 		got, err := parseMonitorQuery(c.query)
@@ -196,6 +196,76 @@ func TestMonitorRollup(t *testing.T) {
 	}
 }
 
+// A .fill() is asked as it is written, its own points with the .fill(null)
+// after it, which is the one Datadog goes by; and a default_zero() is worked out
+// here, of the metric as it is.
+func TestMonitorFill(t *testing.T) {
+	for _, c := range []struct {
+		query, inner, own string
+		how               string // "" where nothing is filled in
+		after             time.Duration
+	}{
+		{"avg(last_5m):avg:a.b{x:1} by {host}.fill(last, 60) > 1", "avg:a.b{x:1} by {host}.fill(last, 60).rollup(avg, 10)", "avg:a.b{x:1} by {host}.fill(last, 60).fill(null).rollup(avg, 10)", "last", time.Minute},
+		{"avg(last_5m):avg:a.b{*}.fill(linear) > 1", "avg:a.b{*}.fill(linear, 300).rollup(avg, 10)", "avg:a.b{*}.fill(linear, 300).fill(null).rollup(avg, 10)", "linear", 5 * time.Minute},
+		{"avg(last_5m):sum:a.b{*}.fill(zero) > 1", "sum:a.b{*}.fill(zero, 300).rollup(avg, 10)", "sum:a.b{*}.fill(zero, 300).fill(null).rollup(avg, 10)", "zero", 5 * time.Minute},
+		{"avg(last_5m):avg:a.b{*}.fill(zero) > 1", "avg:a.b{*}.fill(zero, 300).fill(null).rollup(avg, 10)", "", "", 0},
+		{"avg(last_5m):avg:a.b{*}.fill(last).fill(null) > 1", "avg:a.b{*}.fill(null, 300).fill(null).rollup(avg, 10)", "", "", 0},
+		{"avg(last_5m):sum:a.b{*}.fill(last,600).as_rate() > 1", "sum:a.b{*}.as_rate().fill(last, 600).rollup(avg, 10)", "sum:a.b{*}.as_rate().fill(last, 600).fill(null).rollup(avg, 10)", "last", 10 * time.Minute},
+		{"avg(last_5m):avg:a.b{*}.rollup(max, 60).fill(last) > 1", "avg:a.b{*}.fill(last, 300).rollup(max, 60)", "avg:a.b{*}.fill(last, 300).fill(null).rollup(max, 60)", "last", 5 * time.Minute},
+		{"avg(last_5m):default_zero(avg:a.b{*}) > 1", "avg:a.b{*}.rollup(avg, 10)", "avg:a.b{*}.fill(null).rollup(avg, 10)", "linear", 5 * time.Minute},
+	} {
+		got, err := parseMonitorQuery(c.query)
+		if err != nil {
+			t.Errorf("%s: %v", c.query, err)
+			continue
+		}
+		q := got.Metrics()[0]
+		inner := q.Inner(Finest)
+		how, after := q.Filled()
+		alone := func(s string) string {
+			return strings.TrimSuffix(strings.TrimPrefix(s, "rollup("), ", 'avg', 10)")
+		}
+		if alone(inner) != c.inner || c.own != "" && alone(OwnPoints(inner)) != c.own || q.Unfilled() != (c.how == "") || c.how != "" && (how != c.how || after != c.after) {
+			t.Errorf("%s: asked %s, own %s, filled in %v %s for %s", c.query, inner, OwnPoints(inner), !q.Unfilled(), how, after)
+		}
+		if v := got.Value([]float64{7}); v != 7 || got.Zeroed() != strings.Contains(c.query, "zero(avg") {
+			t.Errorf("%s: of 7 comes to %v", c.query, v)
+		}
+	}
+	const a, b = "avg:a.b{*}", "sum:c.d{*}"
+	for query, want := range map[string]time.Duration{ // 0 where it is refused
+		"avg(last_4m):default_zero(" + a + ")":                                              time.Second,
+		"sum(last_5m):default_zero(" + a + ")":                                              2 * time.Second,
+		"sum(last_20m):default_zero(" + a + ")":                                             5 * time.Second,
+		"sum(last_4h):default_zero(" + a + ".fill(null))":                                   10 * time.Second,
+		"avg(last_1d):default_zero(" + a + ")":                                              10 * time.Second,
+		"sum(last_1d):default_zero(" + a + ")":                                              0,
+		"avg(last_13m):default_zero(" + a + ".fill(null))":                                  0,
+		"avg(last_1d):default_zero(" + a + " / " + b + ")":                                  0,
+		"sum(last_1d):default_zero(" + b + ".as_rate())":                                    10 * time.Second,
+		"sum(last_1d):default_zero(" + a + ".rollup(avg, 300))":                             5 * time.Minute,
+		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b:                       2 * time.Second,
+		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b + ".as_rate()":        0,
+		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b + ".rollup(avg, 300)": 0,
+		"sum(last_5m):default_zero(" + b + ".as_count()) + " + a:                            0,
+		"sum(last_1d):default_zero(" + b + ".as_count() / sum:e{*}.as_count())":             10 * time.Second,
+		"change(avg(last_5m),10m_ago):default_zero(" + a + ".rollup(avg, 300))":             5 * time.Minute,
+		"change(avg(last_5m),1m_ago):default_zero(" + a + ".rollup(avg, 300))":              0,
+		"avg(last_5m):default_zero(" + a + ", 5)":                                           0,
+		"avg(last_5m):default_zero(5)":                                                      0,
+		"avg(last_5m):" + a + ".fill(none)":                                                 0,
+		"avg(last_5m):" + a + ".fill(last, 5m)":                                             0,
+		"avg(last_5m):" + a + ".fill(last, 601)":                                            0,
+		"avg(last_5m):fill(" + a + ", last)":                                                0,
+		"avg(last_5m):" + a + ".default_zero()":                                             0,
+	} {
+		q, err := parseMonitorQuery(query + " > 1")
+		if (err != nil) != (want == 0) || err == nil && q.Grid() != want {
+			t.Errorf("%s: every %s, %v; want %s", query, q.Grid(), err, want)
+		}
+	}
+}
+
 func manyMetrics(n int) string {
 	var b strings.Builder
 	for i := range n - 1 {
@@ -262,6 +332,7 @@ func FuzzMonitorQuery(f *testing.F) {
 	f.Add("change(sum(last_5m),last_5m):sum:a.b{*} > 1")
 	f.Add("pct_change(avg(last_1h), 1w_ago):avg:a.b{*}.rollup(avg, 60) / avg:c{*} > 1")
 	f.Add("sum(last_5m):sum:a.b{*} by {host}.rollup('sum', 60).as_count() > 1")
+	f.Add("avg(last_5m):default_zero(avg:a.b{*} by {host}.fill(last, 60).rollup(avg, 60)) / default_zero(-avg:c.d{*}.fill(null)) > 1")
 	f.Add("avg(last_5m):100 - (avg:a.b{*} by {host} / -avg:c.d{*}) * 1e2 > 1")
 	f.Fuzz(func(t *testing.T, s string) {
 		q, err := parseMonitorQuery(s)

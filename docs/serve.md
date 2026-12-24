@@ -1800,8 +1800,8 @@ The runs ask Datadog, for each replayed monitor, its query over the hours
 replayed and two counts of how often its groups report: three requests
 a run, so about 72 a day at `--every 1h`, and each metric's type once a day; one
 with `.as_count()` or `.as_rate()` needs no counts, a third of that. One of
-arithmetic asks, for each metric in it, one request with those and two without,
-and at most as many again for the day read before the hours; so does one with
+arithmetic, or with `.fill()` or `default_zero()`, asks for each metric in it one request where
+nothing is filled in, as with those, and two where it is, and at most as many again for the day read before the hours; so does one with
 `.rollup()`, and one or two requests more where an interval may not be over at
 an evaluation, as one of 5 minutes. `change()` and `pct_change()` read each
 metric twice, now and as it was, so twice as many.

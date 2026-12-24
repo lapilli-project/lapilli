@@ -100,7 +100,8 @@ type Monitor struct {
 	// group: "resolve", "show_no_data" (that which notifies of it is alike
 	// here), "default", which has a count's come to zero, or "" where the
 	// monitor doesn't say, whose groups keep their last state, as
-	// "default" has a gauge's.
+	// "default" has a gauge's. With default_zero() one that says nothing
+	// of no data resolves.
 	OnMissing string `json:"onMissing,omitempty"`
 	// Timeout is how long without data before a firing group resolves
 	// (timeout_h); 0 for never.
@@ -141,6 +142,8 @@ type MonitorQuery struct {
 	// window it is read: a change's metrics are read twice.
 	Roll *Rollup       `json:"roll,omitempty"`
 	Ago  time.Duration `json:"-"`
+	// Fill is the .fill() of one of Metrics.
+	Fill *Fill `json:"-"`
 }
 
 // Change is a comparison with the same window so long before.
@@ -158,7 +161,20 @@ type Measured struct {
 	By       []string `json:"by,omitempty"`
 	Mod      string   `json:"mod,omitempty"`
 	Roll     *Rollup  `json:"roll,omitempty"`
+	Fill     *Fill    `json:"fill,omitempty"`
 }
+
+// Fill is a metric's .fill(How, For): what a group has where others have a
+// point and it has none, for so long after its own last. With none it is linear,
+// for FillFor.
+type Fill struct {
+	How string        `json:"how"`
+	For time.Duration `json:"for"`
+}
+
+// FillFor is how long after a group's own point Datadog fills in for it, where
+// a .fill() doesn't say.
+const FillFor = 5 * time.Minute
 
 // Rollup is a metric's .rollup(How, Every): each source's points of each
 // interval, on the clock, come to one.
@@ -198,12 +214,35 @@ func (q MonitorQuery) Inner(every time.Duration) string {
 
 // Unfilled reports whether a group has its own points alone: Datadog fills
 // nothing in for .as_count() and .as_rate(), as it does for any other query,
-// a count's among them.
+// a count's among them. A .fill() says otherwise of either.
 func (q MonitorQuery) Unfilled() bool {
 	if len(q.Math) > 0 {
-		return !slices.ContainsFunc(q.Of, func(m Measured) bool { return m.Mod == "" })
+		return !slices.ContainsFunc(q.Of, func(m Measured) bool { return !m.unfilled() })
 	}
-	return q.Mod != ""
+	return q.first().unfilled()
+}
+
+func (m Measured) unfilled() bool {
+	if m.Fill == nil {
+		return m.Mod != ""
+	}
+	// An account put no zeros in an average over a group's sources, whatever
+	// the metric's type.
+	return m.Fill.How == "null" || m.Fill.How == "zero" && m.SpaceAgg == "avg"
+}
+
+// Filled is how a group is filled in, and for how long after its own last point,
+// of a query that isn't Unfilled.
+func (q MonitorQuery) Filled() (how string, after time.Duration) {
+	if q.Fill == nil {
+		return "linear", FillFor
+	}
+	return q.Fill.How, q.Fill.For
+}
+
+// Zeroed reports whether default_zero() is in the query.
+func (q MonitorQuery) Zeroed() bool {
+	return slices.ContainsFunc(q.Math, func(s MathStep) bool { return s.Op == "zero" })
 }
 
 // Counted reports whether the query is evaluated as counts, .as_count(): of
@@ -238,7 +277,7 @@ func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 
 // first is the query's metric, of one with no arithmetic.
 func (q MonitorQuery) first() Measured {
-	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll}
+	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll, Fill: q.Fill}
 }
 
 // finest is the metric at the finest interval, its group's sources brought
@@ -701,6 +740,9 @@ func monitorOptions(m *Monitor, doc, o map[string]any, refuse func(string, ...an
 	}
 	switch v := o["on_missing_data"]; v {
 	case nil, "":
+		if m.Query.Zeroed() && m.NoData == 0 {
+			m.OnMissing = "resolve" // as an account had it
+		}
 	case "default", "resolve", "show_no_data":
 		m.OnMissing = str(v)
 	case "show_and_notify_no_data":
@@ -865,7 +907,7 @@ var (
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate() or .rollup() or none, or arithmetic of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate(), .rollup() or .fill() or none, or arithmetic or default_zero() of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -988,7 +1030,7 @@ func unreplayed(s string) error {
 		if i == 0 && strings.HasPrefix(out, m[2]+"(") {
 			continue // the window's own aggregation
 		}
-		if m[2] != "by" {
+		if m[2] != "by" && m[2] != "default_zero" {
 			return fmt.Errorf("the function %.40s isn't replayed", m[2])
 		}
 	}

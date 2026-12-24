@@ -18,7 +18,8 @@ import (
 // or an operation on what the steps before it left.
 type MathStep struct {
 	// Op is "of" for the metric at Of, "n" for the number N, "neg" for the
-	// negative of the last value, or +, -, * or / of the last two.
+	// negative of the last value, "zero" for 0 where it has none
+	// (default_zero()), or +, -, * or / of the last two.
 	Op string  `json:"op"`
 	Of int     `json:"of,omitempty"`
 	N  float64 `json:"n,omitempty"`
@@ -98,6 +99,17 @@ func (p *mathParser) value(depth int) error {
 		}
 		p.rest = p.rest[1:]
 		return nil
+	case strings.HasPrefix(p.rest, defaultZero):
+		p.rest = p.rest[len(defaultZero):]
+		if err := p.sum(depth + 1); err != nil {
+			return err
+		}
+		if p.next() != ')' {
+			return errNotPlain
+		}
+		p.rest = p.rest[1:]
+		p.steps = append(p.steps, MathStep{Op: "zero"})
+		return nil
 	case '0' <= c && c <= '9':
 		n := mathNumber.FindString(p.rest)
 		v, ok := toNumber(n)
@@ -111,8 +123,11 @@ func (p *mathParser) value(depth int) error {
 	return p.measured()
 }
 
+const defaultZero = "default_zero("
+
 // measured reads one metric: space_aggr:metric{scope} [by {keys}]
-// [.as_count()|.as_rate()] [.rollup(...)], the last two either way round.
+// [.as_count()|.as_rate()] [.rollup(...)] [.fill(...)], the last three any way
+// round. Of several .fill()s an account went by the last.
 func (p *mathParser) measured() error {
 	var m Measured
 	sp := monitorSpace.FindStringSubmatch(p.rest)
@@ -157,6 +172,15 @@ func (p *mathParser) measured() error {
 			rest = rest[len(mod[0]):]
 			continue
 		}
+		if fill := monitorFill.FindStringSubmatch(rest); fill != nil {
+			f, err := fillOf(fill[1])
+			if err != nil {
+				return err
+			}
+			m.Fill = f
+			rest = rest[len(fill[0]):]
+			continue
+		}
 		roll := monitorRoll.FindStringSubmatch(rest)
 		if roll == nil || m.Roll != nil {
 			break
@@ -195,6 +219,10 @@ func (m Measured) query() string {
 	if m.Mod != "" {
 		s += "." + m.Mod + "()"
 	}
+	if m.Fill != nil {
+		// Before the .rollup(), where OwnPoints' comes after it.
+		s += ".fill(" + m.Fill.How + ", " + strconv.Itoa(int(m.Fill.For/time.Second)) + ")"
+	}
 	if m.Roll != nil {
 		s += ".rollup(" + m.Roll.How + ", " + strconv.Itoa(int(m.Roll.Every/time.Second)) + ")"
 	}
@@ -205,6 +233,31 @@ var (
 	monitorRoll = regexp.MustCompile(`^\.rollup\(([^()]*)\)`)
 	rollupArgs  = regexp.MustCompile(`^(?:(avg|sum|min|max|count)|'(avg|sum|min|max|count)')?(?:(^|, ?)([0-9]{1,6}))?$`)
 )
+
+var (
+	monitorFill = regexp.MustCompile(`^\.fill\(([^()]*)\)`)
+	fillArgs    = regexp.MustCompile(`^(zero|null|last|linear)(?:, ?([0-9]{1,4}))?$`)
+)
+
+// maxFill is the longest Datadog documents a .fill() for.
+const maxFill = 10 * time.Minute
+
+// fillOf reads a .fill()'s arguments: how, and for how many seconds.
+func fillOf(args string) (*Fill, error) {
+	a := fillArgs.FindStringSubmatch(args)
+	if a == nil {
+		return nil, errors.New("its fill isn't of the form .fill(last, 60), with zero, null, last or linear and a limit in seconds")
+	}
+	f := &Fill{How: a[1], For: FillFor}
+	if a[2] != "" {
+		n, _ := strconv.Atoi(a[2])
+		f.For = time.Duration(n) * time.Second
+	}
+	if f.For > maxFill {
+		return nil, fmt.Errorf("its fill's limit of %s seconds is past the 600 Datadog documents", a[2])
+	}
+	return f, nil
+}
 
 // rollupDefaults are the intervals an account gave a .rollup() that names none,
 // by the window they are of: other windows weren't measured.
@@ -262,8 +315,11 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 		}
 	}
 	q.SpaceAgg, q.Metric, q.Scope, q.Mod, q.By = of[0].SpaceAgg, of[0].Metric, of[0].Scope, of[0].Mod, most.By
-	if len(steps) == 1 && of[0].Roll == nil && q.Change == nil {
+	if len(steps) == 1 && of[0].Roll == nil && of[0].Fill == nil && q.Change == nil {
 		return nil
+	}
+	if err := q.zeroed(of, steps); err != nil {
+		return err
 	}
 	for _, m := range of {
 		for _, k := range m.By {
@@ -287,7 +343,7 @@ func (q MonitorQuery) Metrics() []MonitorQuery {
 	for i, m := range q.Of {
 		x := q
 		x.Math, x.Of, x.Change = nil, nil, nil
-		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll
+		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill
 		out[i] = x
 	}
 	if q.Change != nil {
@@ -335,4 +391,87 @@ func (q MonitorQuery) math(of []float64) float64 {
 		}
 	}
 	return st[0]
+}
+
+// zeroed reports why arithmetic with a default_zero() in it isn't replayed.
+func (q *MonitorQuery) zeroed(of []Measured, steps []MathStep) error {
+	if !slices.ContainsFunc(steps, func(s MathStep) bool { return s.Op == "zero" }) {
+		return nil
+	}
+	counts := 0
+	for _, m := range of {
+		if m.Mod == "as_count" {
+			counts++
+		}
+	}
+	switch {
+	case counts == len(of):
+		return nil
+	case counts > 0:
+		return errors.New("its default_zero() is beside both a metric with .as_count() and one without")
+	}
+	for _, m := range of {
+		if q.Change != nil && m.Roll != nil && q.Change.Ago%m.Roll.Every != 0 {
+			return errors.New("its default_zero() is of a rollup compared with a time that isn't a whole number of its intervals before")
+		}
+	}
+	g := zeroGrid(q.Window, of, steps)
+	if g == 0 || g < 0 && q.TimeAgg == "sum" {
+		return errors.New("its default_zero() has a value at every interval Datadog picks for the window, and what it comes to goes by that of this one, which isn't known")
+	}
+	return nil
+}
+
+// Grid is the interval a query with a default_zero() has a value at, as an
+// account had it: that of a .rollup() or a rate where all of it is, and else one
+// by the window. Of a window whose own isn't known it is Finest, where no value
+// goes by it.
+func (q MonitorQuery) Grid() time.Duration {
+	if g := zeroGrid(q.Window, q.Of, q.Math); g > 0 {
+		return g
+	}
+	return Finest
+}
+
+// zeroGrid is Grid, 0 where it isn't known, and less where it isn't but only a
+// sum goes by it.
+func zeroGrid(window time.Duration, of []Measured, steps []MathStep) time.Duration {
+	rates, rolls, apart := 0, 0, false
+	for _, m := range of {
+		if m.Roll != nil {
+			rolls++
+		} else if m.Mod == "as_rate" {
+			rates++
+		}
+		apart = apart || m.Fill != nil // has a value at some of the intervals
+	}
+	switch {
+	case rolls == len(of):
+		for _, m := range of {
+			if m.Roll.Every != of[0].Roll.Every {
+				return 0
+			}
+		}
+		return of[0].Roll.Every
+	case rates == len(of):
+		return Finest
+	case rates+rolls == len(of):
+		return 0
+	}
+	switch m := time.Minute; {
+	case window <= 4*m:
+		return time.Second
+	case 5*m <= window && window <= 12*m:
+		return 2 * time.Second
+	case 15*m <= window && window <= 20*m:
+		return 5 * time.Second
+	case 25*m <= window && window <= 4*time.Hour:
+		return 10 * time.Second
+	}
+	// The average of values on a line is the same at any interval, but not of
+	// what isn't one.
+	if apart || rates+rolls > 0 || slices.ContainsFunc(steps, func(s MathStep) bool { return s.Op == "/" || s.Op == "*" }) {
+		return 0
+	}
+	return -1
 }
