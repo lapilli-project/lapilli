@@ -24,6 +24,8 @@ import (
 // last value, for five minutes after its own. An interval over ten seconds
 // is of every ten seconds in it.
 type filled struct {
+	fill   string // how a .fill() says to, and for how many seconds after
+	after  int
 	mu     sync.Mutex
 	groups map[string]map[int]float64 // by node, seconds after ddT0
 	steps  map[time.Duration]int      // the requests, by step
@@ -57,10 +59,20 @@ func (d *filled) value(host string, t, known int) (float64, bool) {
 	if exact {
 		return pts[t], t < known
 	}
-	if i == 0 || t-own[i-1] > 300 {
+	after := 300
+	if d.fill != "" {
+		after = d.after
+	}
+	if i == 0 || t-own[i-1] > after || d.fill == "null" {
 		return 0, false
 	}
 	a := own[i-1]
+	switch d.fill {
+	case "zero":
+		return 0, true
+	case "last":
+		return pts[a], true
+	}
 	if i == len(own) || own[i] >= known {
 		return pts[a], true
 	}

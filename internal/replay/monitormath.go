@@ -28,6 +28,14 @@ type mathRun struct {
 	counts bool
 	// rolls says a metric has a .rollup(): the window is then of whole minutes.
 	rolls bool
+	// grid is, with a default_zero(), the interval a group has a value at, 0
+	// where it has no other, and gridded the times of the last window asked
+	// for (in).
+	grid    time.Duration
+	gridded []time.Time
+	// kinds are the metrics' types, and st what steps works on.
+	kinds []string
+	st    []mathValue
 	// times are those at which any group of any metric has a point: where
 	// Datadog fills the others in.
 	times []time.Time
@@ -42,9 +50,12 @@ type measuredRun struct {
 	// whole says it is grouped by the query's every key: a group is there
 	// while one of these has a value. What it was before says so of counts and
 	// rates alone, which are 0 where they have none.
-	whole  bool
-	groups map[string]*measuredGroup
-	to     time.Time // read up to
+	whole bool
+	// fill and fillFor are how its groups are filled in, and for how long.
+	fill    string
+	fillFor time.Duration
+	groups  map[string]*measuredGroup
+	to      time.Time // read up to
 	// starts are, of one with a .rollup(), when its intervals with a value in
 	// any group begin.
 	starts []time.Time
@@ -55,6 +66,9 @@ type measuredRun struct {
 	// at: every group then has 0.
 	none bool
 	at   time.Time
+	// always says a default_zero() has its intervals be there with no point in
+	// any group.
+	always bool
 }
 
 // measuredGroup are the points of one group of a metric.
@@ -97,21 +111,37 @@ func (x *mathRun) minutes(start, end time.Time) (time.Time, time.Time) {
 const mathPiece = 8640
 
 func newMathRun(mr *monitorRun, kinds []string) *mathRun {
-	x := &mathRun{mr: mr, zero: true}
+	x := &mathRun{mr: mr, zero: true, kinds: kinds}
 	x.rolls = slices.ContainsFunc(mr.m.Query.Of, func(m rules.Measured) bool { return m.Roll != nil })
 	for i, q := range mr.m.Query.Metrics() {
 		x.of = append(x.of, &measuredRun{MonitorQuery: q, whole: len(q.By) == len(mr.m.Query.By), groups: map[string]*measuredGroup{}})
 		x.zero = x.zero && (q.Mod != "" || kinds[i] == "count")
 	}
 	for _, q := range x.of {
-		q.whole = q.whole && (q.Ago == 0 || x.zero)
+		q.whole = q.whole && (q.Ago == 0 || x.zero || onGrid(mr.m.Query))
+		q.fill, q.fillFor = q.Filled()
 	}
 	x.counts = x.zero
 	// A metric alone is as one with no .rollup(): there, or not.
 	x.zero = x.zero && len(x.of) > 1
 	x.vals, x.has = make([]float64, len(x.of)), make([]bool, len(x.of))
+	if onGrid(mr.m.Query) {
+		x.grid = mr.m.Query.Grid()
+		for _, q := range x.of {
+			q.always = true
+		}
+	}
 	return x
 }
+
+// onGrid reports whether the query has a value at every interval, by a
+// default_zero(). With .as_count() a window is aggregated whole, and one with
+// nothing in it is no data for all that.
+func onGrid(q rules.MonitorQuery) bool { return q.Zeroed() && !q.Counted() }
+
+// zeroKeeps is how long before its window a default_zero() has a group: with a
+// value then and none since it is 0, and with none it isn't there.
+const zeroKeeps = 5 * time.Minute
 
 // knowsBefore is how much further on what a metric was before is read, for the
 // point after a group's last: between points further apart its last value is
@@ -378,6 +408,9 @@ func (x *mathRun) done(start time.Time) {
 	if x.rolls {
 		start = start.Truncate(time.Minute)
 	}
+	if x.grid > 0 {
+		start = start.Add(-zeroKeeps)
+	}
 	for _, g := range x.mr.groups {
 		x.seen(g, start)
 	}
@@ -391,7 +424,7 @@ func (x *mathRun) done(start time.Time) {
 			q.begun = slices.Clone(q.begun[i:])
 		}
 		for k, g := range q.groups {
-			g.trim(start)
+			g.trim(q, start)
 			if len(g.points) == 0 && len(g.own) == 0 {
 				delete(q.groups, k)
 			}
@@ -400,8 +433,8 @@ func (x *mathRun) done(start time.Time) {
 }
 
 // trim takes out the points no value from start on comes of.
-func (g *measuredGroup) trim(start time.Time) {
-	start = start.Add(-fillFor)
+func (g *measuredGroup) trim(q *measuredRun, start time.Time) {
+	start = start.Add(-q.fillFor)
 	if i := after(g.points, start); i > 0 {
 		g.points = slices.Clone(g.points[i:])
 	}
@@ -562,15 +595,18 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	if g == nil {
 		return 0, false
 	}
-	if q.Roll != nil && !q.there(t, g.at) {
+	if q.Roll != nil && (q.always && !onClock(t, q.Roll.Every).Equal(t) || !q.always && !q.there(t, g.at)) {
 		return 0, false
 	}
 	if partial(q.MonitorQuery) && t.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
 		if ps := g.sofar(t); len(ps) > 0 {
 			return g.rolled(q, t, ps), true
 		}
-		if q.Unfilled() || g.known.IsZero() || !g.known.Before(t) || t.Sub(g.known) > fillFor {
+		if q.Unfilled() || g.known.IsZero() || !g.known.Before(t) || t.Sub(g.known) > q.fillFor {
 			return 0, false
+		}
+		if q.fill == "zero" {
+			return 0, true
 		}
 		if ps := g.sofar(g.known); len(ps) > 0 && g.known.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
 			return g.rolled(q, g.known, ps), true
@@ -598,10 +634,21 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	if last.After(g.known) {
 		last = g.known
 	}
-	if t.Sub(last) > fillFor {
+	switch {
+	case t.Sub(last) > q.fillFor:
 		return 0, false
-	}
-	if t.After(g.known) {
+	case t.After(last) && q.fill == "zero":
+		return 0, true
+	case q.fill == "last":
+		// As read, where each of its sources is held by itself.
+		if t.After(g.known) {
+			t = g.known
+		}
+		if i := after(g.points, t.Add(1)); i > 0 {
+			return g.points[i-1].V, true
+		}
+		return 0, false
+	case t.After(g.known):
 		t = g.known
 	}
 	if v, ok := g.toward(q, last, t); ok {
@@ -641,9 +688,32 @@ func (g *measuredGroup) toward(q *measuredRun, last, t time.Time) (float64, bool
 
 // in are the times in [from, to) that any metric has a point at.
 func (x *mathRun) in(from, to time.Time) []time.Time {
+	if x.grid > 0 {
+		return x.every(from, to)
+	}
 	a, _ := slices.BinarySearchFunc(x.times, from, time.Time.Compare)
 	b, _ := slices.BinarySearchFunc(x.times, to, time.Time.Compare)
 	return x.times[a:max(a, b)]
+}
+
+// every are the times in [from, to) of the grid.
+func (x *mathRun) every(from, to time.Time) []time.Time {
+	from = onClock(from.Add(x.grid-1), x.grid)
+	n := int((to.Sub(from) + x.grid - 1) / x.grid)
+	if n <= 0 {
+		return nil
+	}
+	if have := x.gridded; len(have) > 0 && !from.Before(have[0]) {
+		// Of a window asked for before, by another group.
+		if i := int(from.Sub(have[0]) / x.grid); i+n <= len(have) {
+			return have[i : i+n]
+		}
+	}
+	x.gridded = make([]time.Time, n)
+	for i := range x.gridded {
+		x.gridded[i] = from.Add(time.Duration(i) * x.grid)
+	}
+	return x.gridded
 }
 
 // some reports whether g has a value at one of the times in [start, end).
@@ -669,7 +739,7 @@ func (x *mathRun) some(q *measuredRun, g *measuredGroup, start, end time.Time) b
 	if !last.Before(start) {
 		return true
 	}
-	till := last.Add(fillFor + 1)
+	till := last.Add(q.fillFor + 1)
 	if till.After(end) {
 		till = end
 	}
@@ -695,11 +765,13 @@ func (x *mathRun) windowOf(g *monitorGroup, e, start, end time.Time) heldWindow 
 			w.empty = w.empty && !x.some(q, p, start, end)
 		}
 	}
-	if w.empty && (mr.m.Query.Counted() || !x.zero) {
+	if w.empty && x.grid == 0 && (mr.m.Query.Counted() || !x.zero) {
 		return w
 	}
 	if mr.m.Query.Counted() {
 		x.apart(g, of, &w, e, start, end)
+	} else if x.grid > 0 {
+		x.zeroed(g, of, &w, e, start, end)
 	} else {
 		x.each(g, of, &w, e, start, end)
 	}
@@ -911,7 +983,11 @@ func (x *mathRun) full(win window, start, end time.Time) bool {
 		win.bucket = max(win.bucket, q.Roll.Every)
 	}
 	if !long {
-		return win.full(start, end, x.mr.every, nil)
+		every := x.mr.every
+		if x.grid > 0 {
+			every = x.grid
+		}
+		return win.full(start, end, every, nil)
 	}
 	if win.len() == 0 || win.vals[win.head].T.After(first) {
 		return false
@@ -939,4 +1015,174 @@ func project(labels map[string]string, keys []string) map[string]string {
 		}
 	}
 	return out
+}
+
+// mathValue is what a step of arithmetic with a default_zero() in it comes to.
+type mathValue struct {
+	v  float64
+	ok bool
+}
+
+// zeroed is each, with a default_zero() in the query: at every interval of the
+// grid a group is there it has a value, 0 where what is in the default_zero()
+// has none, from before it began too.
+func (x *mathRun) zeroed(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, start, end time.Time) {
+	var gone uint64
+	till, there := end, false // from here on not all is known
+	for i, q := range x.of {
+		if x.gone(q, e, start.Add(-zeroKeeps), end) {
+			gone |= 1 << i
+		}
+		x.has[i] = x.some(q, of[i], start.Add(-zeroKeeps), end)
+		there = there || x.has[i] && q.whole
+		if p := of[i]; p != nil {
+			if t := p.final(q); t.Before(till) {
+				till = t.Add(1)
+			}
+		}
+	}
+	if !there || !x.joined(gone) {
+		g.win, g.done, g.gone = window{agg: g.win.agg, bucket: g.win.bucket}, time.Time{}, 0
+		w.empty = true
+		return
+	}
+	if g.gone != gone {
+		g.win, g.done, g.gone = window{agg: g.win.agg, bucket: g.win.bucket}, time.Time{}, gone
+		g.divided = time.Time{}
+	}
+	var divided, last time.Time
+	at := func(t time.Time) (float64, bool) {
+		last = t
+		for i, q := range x.of {
+			x.vals[i], x.has[i] = of[i].value(q, t)
+			if x.has[i] && q.whole {
+				of[i].newest(q, g, t)
+			}
+			x.has[i] = x.has[i] || gone&(1<<i) != 0 || x.countlike(i)
+		}
+		v, ok := x.come()
+		if ok && math.IsInf(v, 0) {
+			divided = t
+		}
+		return v, ok && !math.IsNaN(v) && !math.IsInf(v, 0)
+	}
+	if g.done.Before(start) {
+		g.done = start
+	}
+	g.done = x.feed(&g.win, g.done, till, end, at)
+	g.win.drop(start)
+	if !divided.IsZero() {
+		g.divided = divided
+	}
+	win := x.held(&g.win, g.done, end, at)
+	if divided.IsZero() {
+		divided = g.divided
+	}
+	w.v, w.some = win.value(0, 0)
+	w.full = !x.mr.m.RequireFullWindow || x.full(win, start, end)
+	w.divided = !w.some && !divided.IsZero() && !divided.Before(start)
+	w.empty = !w.some && !w.divided
+	if w.some && !last.IsZero() {
+		g.newest(last.Add(max(0, x.grid-rules.Finest))) // its zeros are data
+	}
+}
+
+// countlike reports whether the metric at i is a count or a rate, which is 0
+// where it has nothing.
+func (x *mathRun) countlike(i int) bool {
+	return x.of[i].Mod != "" || x.kinds[i] == "count"
+}
+
+// come is what the arithmetic comes to of vals, and whether it has a value.
+func (x *mathRun) come() (float64, bool) {
+	q := x.mr.m.Query
+	n := len(q.Of)
+	if q.Change == nil {
+		return x.steps(x.vals, x.has)
+	}
+	is, on := x.steps(x.vals[:n], x.has[:n])
+	was, before := x.steps(x.vals[n:], x.has[n:])
+	if q.Change.Percent {
+		return (is - was) / was * 100, on && before
+	}
+	return is - was, on && before
+}
+
+func (x *mathRun) steps(vals []float64, has []bool) (float64, bool) {
+	st := x.st[:0]
+	for _, s := range x.mr.m.Query.Math {
+		n := len(st)
+		switch s.Op {
+		case "of":
+			v := mathValue{vals[s.Of], has[s.Of]}
+			if !v.ok {
+				v.v = 0
+			}
+			st = append(st, v)
+		case "n":
+			st = append(st, mathValue{s.N, true})
+		case "neg":
+			st[n-1].v = -st[n-1].v
+		case "zero":
+			if v := st[n-1].v; !st[n-1].ok || math.IsNaN(v) || math.IsInf(v, 0) {
+				st[n-1] = mathValue{0, true}
+			}
+		default:
+			a, b := st[n-2], st[n-1]
+			switch s.Op {
+			case "+":
+				a.v += b.v
+			case "-":
+				a.v -= b.v
+			case "*":
+				a.v *= b.v
+			case "/":
+				a.v /= b.v
+			}
+			a.ok = a.ok && b.ok
+			st = append(st[:n-2], a)
+		}
+	}
+	x.st = st
+	return st[0].v, st[0].ok
+}
+
+// joined reports whether the group is there, by which metrics it is there for
+// (has) and which no group is (gone): in arithmetic of two sides it is where
+// either has it when both are counts, rates or default_zero()s, and else where
+// both do. What it was before counts as what it is does.
+func (x *mathRun) joined(gone uint64) bool {
+	type side struct{ there, zero, any bool }
+	var st []side
+	n := len(x.mr.m.Query.Of)
+	for _, s := range x.mr.m.Query.Math {
+		k := len(st)
+		switch s.Op {
+		case "of":
+			on, none := x.has[s.Of], gone&(1<<s.Of) != 0
+			if x.mr.m.Query.Change != nil {
+				on, none = on || x.has[n+s.Of], none && gone&(1<<(n+s.Of)) != 0
+			}
+			st = append(st, side{there: on, zero: x.countlike(s.Of), any: none})
+		case "n":
+			st = append(st, side{any: true, zero: true})
+		case "neg":
+		case "zero":
+			st[k-1].zero = true
+		default:
+			a, b := st[k-2], st[k-1]
+			switch {
+			case a.any:
+				a = side{there: b.there, zero: a.zero && b.zero, any: b.any}
+			case b.any:
+				a.zero = a.zero && b.zero
+			case a.zero && b.zero:
+				a.there = a.there || b.there
+			default:
+				a = side{there: a.there && b.there}
+			}
+			st = append(st[:k-2], a)
+		}
+	}
+	return st[0].there
 }

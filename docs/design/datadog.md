@@ -169,14 +169,15 @@ below), and arithmetic of such metrics and numbers, with `+`, `-`, `*`, `/`
 and parentheses ("Arithmetic", below): 16 metrics and 32 levels at most, their
 `by` keys among one another's, as the API has it. So is one `.rollup()` on each
 metric ("Rollups", below), and `change()` or `pct_change()` of any of these
-("Changes", below).
+("Changes", below), and `.fill()` on a metric and `default_zero()` around one or
+around arithmetic ("Fills and zeros", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
 
 | In the query | Why not in step 1 |
 |---|---|
 | `moving_rollup(...)`, `rollup(...)` as a function, a second `.rollup()` | a window of its own over the intervals, or a rollup of a rollup; neither was tried; later |
-| `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, `fill`, `default_zero`, ...) | each changes the series or no data in its own way; `default_zero()` locks the no-data behaviour ("Configure Monitors"); later, one at a time |
+| `top(...)`, `top_*`, other functions (`abs`, `log2`, `per_second`, `diff`, `timeshift`, `ewma_*`, ...) | each changes the series or no data in its own way; later, one at a time |
 | `anomalies`, `outliers`, `forecast` | Datadog's models; not replayed |
 | a percentile (`p95:`, `percentile(pXX)`) | distribution metrics only; later |
 | `threshold` with `critical_query` (dynamic), relative thresholds | in preview; a threshold computed from history daily at midnight UTC ("Configure Monitors"); later |
@@ -362,6 +363,7 @@ An evaluation with no point is replayed by the monitor's `on_missing_data`:
 | `on_missing_data` | a group's state |
 |---|---|
 | none given, or `default` for any query but a count's | kept |
+| none given, with `default_zero()` in the query ("Fills and zeros", below) | OK, as `resolve` |
 | `default` for `.as_count()`, `.as_rate()` or a metric whose type is `count` | that of a value of 0 |
 | `resolve` | OK, which ends a firing |
 | `show_no_data`, `show_and_notify_no_data` | No Data |
@@ -965,8 +967,9 @@ labels come to the firing's.
 
 `.as_count()`, `.as_rate()`, count metrics and `notify_by` are done ("Counts
 and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
-("Rollups", below), and `change` and `pct_change` ("Changes", below). Left:
-formulas (v2's `formulas`), `fill` and `default_zero`, `top`, and percentiles on distributions. Each
+("Rollups", below), `change` and `pct_change` ("Changes", below), and `fill` and
+`default_zero` ("Fills and zeros", below). Left: formulas (v2's `formulas`),
+`top`, and percentiles on distributions. Each
 comes with what `--check-replay` on a real account showed. Then
 composites of replayed monitors.
 
@@ -1379,6 +1382,79 @@ what a group was as data too.
 
 Refused: `1mo_ago`, as how long a month is wasn't tried; more than 31 days; and a
 percentile.
+
+### Fills and zeros
+
+On 2026-12-24 the account had 557 monitors with `.fill()` or `default_zero()`, or
+neither beside them, on gauges, counts and rates whose groups report every 10
+seconds or every few minutes, begin, pause, or had stopped from 3 to 48 minutes
+before.
+
+What Datadog does with `.fill(how, seconds)`:
+
+- **It says how a group is filled in where others have a point and it has none,
+  which a gauge or a plain count is anyway**: with none it is as `.fill(linear,
+  300)`. `last` holds the last value, `null` fills nothing in, and `zero` is 0,
+  each for so many seconds after the group's own point, 300 where it isn't said.
+- **A rate or a count with `.as_count()` is filled in only where it says so.**
+- **`.fill(zero)` on an `avg:` fills nothing in**, whatever the metric's type. On a
+  `sum:`, `min:` or `max:` it is 0.
+- It is after the metric, on either side of `.as_rate()`, `.as_count()` and
+  `.rollup()`, whose intervals it then fills in. Of two, the last is taken.
+- A group's own sources are filled in the same way before they are brought
+  together, which is Datadog's to do in its answer.
+
+And with `default_zero()`:
+
+- **It has a value at every interval, 0 where what is in it has none**: after the
+  five minutes a gauge is filled in for, at once for a rate, before a group's
+  first point, and where it divides by zero.
+- **The interval goes by the window**: a second to 4 minutes, 2 from 5 to 12, 5 at
+  15 and 20, and 10 from 25 minutes to 4 hours. So the `sum` of a gauge at 50 over
+  5 minutes is 7,500, not 1,500, and `default_zero(avg:….fill(null))` of points
+  every 10 seconds averages a fifth of them. Where all of it is of rates it is 10
+  seconds, and where all has a `.rollup()` that one's; beside a metric with
+  neither, a rate or a `.rollup()` has a value at its own times alone.
+- **A group is there while it has a value, filled in or not, from five minutes
+  before its window**, and then is gone: a gauge with `avg(last_5m)` is 0 from 10
+  minutes after its last point and has no data at 15. A metric that never reported
+  has no group, so it doesn't alert.
+- **When a group is gone its firing ends**, where the monitor says nothing of
+  missing data, unlike any other monitor's. With `show_no_data` it is No Data, and
+  with `default` it stays as it was.
+- **`X + default_zero(Y)` is there only for the groups both have**, if X is a gauge,
+  and `default_zero(X) + default_zero(Y)` for those either has.
+- **With `.as_count()` it changes nothing**: each window is aggregated by itself,
+  and one with no point in it is no data, not 0.
+- `require_full_window` holds from a group's first point, as there is a value all
+  through.
+
+What the replay does with it: the metric is asked as it is written, with its
+`.fill()`, and `default_zero()` is worked out here, at Datadog's interval. Of the
+monitors, 459 are replayed to the minute from what was sent
+(`TestMonitorFillAsRecorded`), and the values their events gave were the replay's,
+within what 10 seconds of points come to.
+Left out are those that did nothing, those of the whole without groups, those of a
+group of two sources, windows of 6 hours and more, `.as_rate()` of a gauge, those
+of groups gone before the monitor was made, a few whose value was about their
+threshold, and four that alerted on a new group in the minute before its first
+point, which a replay does at the next. `TestMonitorZerosEvaluated` works every
+evaluation out again. `lapilli verdict`, through the API, had the firings of 2,468
+of 2,640 groups within a minute of the account's. The others are for the most
+part values that cross their threshold within the minute, windows of a day, whose
+alerts weren't seen, and groups gone before the monitor was made.
+
+Refused, each with why: a limit of over 600 seconds, the most documented;
+`fill(…, last)` as a function, which the API refuses too; `default_zero()` of a
+metric with `.as_count()` beside one without; and one whose value goes by an
+interval that isn't known, as that of a `sum` over a day, of a window of 13
+minutes with a division, or of two different `.rollup()`s; and one of a
+`.rollup()` in a `change()` that isn't a whole number of its intervals back, which
+wasn't tried.
+
+Not tried, and what a replay does: with `notify_no_data` and no `on_missing_data`
+a firing goes on when its group is gone, as without `default_zero()`; zeros count
+as data for `timeout_h`; and in `X + default_zero(Y)` a full window is one X fills.
 
 ## Sources
 

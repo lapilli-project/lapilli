@@ -72,6 +72,12 @@
   days back. A count that wasn't there before was 0, and a gauge is compared where it
   was there both times, as on a real account
   ([docs/design/datadog.md](docs/design/datadog.md#changes)).
+- Datadog monitors with `.fill()` or `default_zero()` are replayed, such as
+  `avg(last_5m):default_zero(avg:queue.depth{*} by {queue}) < 1`. As on a real
+  account, `default_zero()` is 0 for five minutes once a group's window has
+  nothing left, and then the group is gone and its firing ends; and
+  `.fill(zero)` fills nothing in on an `avg:`
+  ([docs/design/datadog.md](docs/design/datadog.md#fills-and-zeros)).
 - Teams and Google Chat take what Lapilli posts. `--chat-format
   [NAME=]FORMAT` (`serve`; `verdict` takes `FORMAT` alone; the chart's
   `report.chatFormat` and `serve.chatFormats`) says what a chat takes:

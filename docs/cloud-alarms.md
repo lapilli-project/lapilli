@@ -138,8 +138,8 @@ bound the run with `--timeout` (10 minutes unless you say otherwise).
 What is replayed is the plain form
 `time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number`, with
 `avg`, `sum`, `min` or `max`, and `.as_count()` or `.as_rate()` and
-`.rollup(avg, 60)` after the metric, or arithmetic of such metrics and numbers with `+`, `-`, `*`, `/` and
-parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
+`.rollup(avg, 60)` and `.fill(last, 60)` after the metric, or arithmetic of
+such metrics and numbers with `+`, `-`, `*`, `/`, `default_zero()` and parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
 sum:hits{*}.as_count() * 100 > 5`, and `change()` or `pct_change()` of either,
 such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. Formulas
 (`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, percentiles, `moving_rollup()`, composite and SLO

@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +49,22 @@ func (d *several) QueryRange(ctx context.Context, expr string, start, end time.T
 		}
 		return d.rolled(expr, m[1], strings.Contains(expr, "as_rate"), strings.Contains(expr, ".fill(null)"), start, end, step), nil
 	}
-	return newFilled(groups).QueryRange(ctx, expr, start, end, step)
+	return asFilled(newFilled(groups), expr).QueryRange(ctx, expr, start, end, step)
+}
+
+// filledIn is a query's own .fill().
+var filledIn = regexp.MustCompile(`\.fill\((\w+), ([0-9]+)\)`)
+
+// asFilled has f fill in as the query's own .fill() says.
+func asFilled(f *filled, expr string) *filled {
+	if m := filledIn.FindStringSubmatch(expr); m != nil {
+		f.fill = m[1]
+		f.after, _ = strconv.Atoi(m[2])
+		if f.fill == "zero" && strings.Contains(expr, "avg:a.") {
+			f.fill = "null" // as an account had it
+		}
+	}
+	return f
 }
 
 var rolledUp = regexp.MustCompile(`\.rollup\(([a-z]+), [0-9]+\)$`)
@@ -89,7 +105,7 @@ func (d *several) rolled(expr, how string, rate, null bool, start, end time.Time
 		}
 	}
 	space, _, _ := strings.Cut(expr, ":")
-	sources := newFilled(of)
+	sources := asFilled(newFilled(of), expr)
 	all := map[string]map[int]float64{}
 	for _, b := range sources.times {
 		vs := map[string]map[int]float64{}
@@ -116,7 +132,7 @@ func (d *several) rolled(expr, how string, rate, null bool, start, end time.Time
 			all[node][b] = aggregate(space, vs)
 		}
 	}
-	f := newFilled(all)
+	f := asFilled(newFilled(all), expr)
 	var out []prom.Series
 	for _, node := range slices.Sorted(maps.Keys(all)) {
 		s := prom.Series{Labels: map[string]string{}}
@@ -201,6 +217,11 @@ func TestMonitorRollupAsRecorded(t *testing.T) {
 // before the start on.
 func TestMonitorChangeAsRecorded(t *testing.T) {
 	likeTheAccount(t, "testdata/datadog-change.json", 100)
+}
+
+// And of .fill() and default_zero() ("Fills and zeros").
+func TestMonitorFillAsRecorded(t *testing.T) {
+	likeTheAccount(t, "testdata/datadog-fill.json", 100)
 }
 
 func likeTheAccount(t *testing.T, file string, least int) {
@@ -523,6 +544,10 @@ func TestMonitorArithmeticEvaluated(t *testing.T) {
 		{"sum:a.count{k:x} by {node}", "avg:a.gauge{k:none}", "X - Y"},
 		{"sum:a.count{k:x} by {node}.as_count()", "avg:a.gauge{k:y} by {node}", "X - Y"},
 		{"sum:a.count{k:x} by {node}.as_rate()", "avg:a.gauge{k:y} by {node}", "X - Y"},
+		{"avg:a.gauge{k:x} by {node}.fill(last, 60)", "sum:a.gauge{k:y} by {node}.fill(zero)", "X + Y"},
+		{"avg:a.gauge{k:x} by {node}.fill(linear, 600)", "avg:a.gauge{k:y} by {node}.fill(null)", "X - Y"},
+		{"sum:a.count{k:x} by {node}.as_rate().fill(last)", "sum:a.count{k:y} by {node}.as_rate().fill(zero, 30)", "X - Y"},
+		{"sum:a.count{k:x} by {node}.as_count().fill(linear, 60)", "sum:a.count{k:y} by {node}.as_count()", "X - Y"},
 	} {
 		for _, agg := range []string{"avg", "sum", "min", "max"} {
 			for _, window := range []int{1, 5, 45} {
@@ -568,6 +593,97 @@ func TestMonitorArithmeticEvaluated(t *testing.T) {
 	}
 }
 
+// A default_zero() has a value at every interval: worked out again at each
+// from every point known then, the arithmetic written out beside the query.
+func TestMonitorZerosEvaluated(t *testing.T) {
+	const hours = 5
+	quick := func(seed uint64) map[int]float64 { return slowly(seed, 0, 10, hours) }
+	d := &several{sent: map[string]map[string]map[int]float64{
+		"x": {"a": quick(1), "slow": slowly(2, 20, 240, hours), "slower": slowly(3, 50, 840, hours), "stops": join(quick(4), nil, 2*3600), "alone": quick(5), "pauses": join(join(quick(6), nil, 9000), quick(7), 11000)},
+		"y": {"a": slowly(11, 0, 60, hours), "slow": slowly(12, 50, 420, hours), "slower": quick(13), "stops": quick(14), "never": quick(15), "pauses": join(quick(16), nil, 10000)},
+	}}
+	const gx, gy, rx, ry = "avg:a.gauge{k:x} by {node}", "avg:a.gauge{k:y} by {node}", "sum:a.count{k:x} by {node}.as_rate()", "sum:a.count{k:y} by {node}.as_rate()"
+	type value = func(x, y float64, on, too bool) (float64, bool)
+	either, both := func(x, y bool) bool { return x || y }, func(x, y bool) bool { return x && y }
+	first := func(x, _ bool) bool { return x }
+	for _, c := range []struct {
+		x, y, math string
+		// grid is the interval by the window, in minutes, in seconds.
+		grid  map[int]int
+		there func(x, y bool) bool
+		v     value
+	}{
+		{gx, "", "default_zero(X)", map[int]int{1: 1, 5: 2, 20: 5, 45: 10}, first, func(x, _ float64, _, _ bool) (float64, bool) { return x, true }},
+		{gx + ".fill(null)", "", "default_zero(X)", map[int]int{1: 1, 5: 2, 20: 5}, first, func(x, _ float64, _, _ bool) (float64, bool) { return x, true }},
+		{gx + ".fill(last, 60)", "", "100 - default_zero(X)", map[int]int{5: 2}, first, func(x, _ float64, _, _ bool) (float64, bool) { return 100 - x, true }},
+		{rx, "", "default_zero(X)", map[int]int{1: 10, 5: 10, 20: 10}, first, func(x, _ float64, _, _ bool) (float64, bool) { return x, true }},
+		{gx, gy, "default_zero(X) + default_zero(Y)", map[int]int{1: 1, 5: 2}, either, func(x, y float64, _, _ bool) (float64, bool) { return x + y, true }},
+		{gx, gy, "X + default_zero(Y)", map[int]int{5: 2, 45: 10}, both, func(x, y float64, on, _ bool) (float64, bool) { return x + y, on }},
+		{gx, gy, "default_zero(X / Y)", map[int]int{5: 2, 45: 10}, both, func(x, y float64, on, too bool) (float64, bool) {
+			if !on || !too || y == 0 {
+				return 0, true
+			}
+			return x / y, true
+		}},
+		{gx, "", "change(%s,7m_ago):default_zero(X)", map[int]int{1: 1, 5: 2}, either, func(x, y float64, _, _ bool) (float64, bool) { return x - y, true }},
+		{gx, ry, "default_zero(X) - Y", map[int]int{1: 1, 5: 2}, either, func(x, y float64, _, _ bool) (float64, bool) { return x - y, true }},
+	} {
+		for _, agg := range []string{"avg", "sum", "min", "max"} {
+			for _, window := range slices.Sorted(maps.Keys(c.grid)) {
+				form := c.math
+				if !strings.Contains(form, "change(") {
+					form = "%s:" + form
+				}
+				query := fmt.Sprintf(strings.NewReplacer("X", c.x, "Y", c.y).Replace(form), fmt.Sprintf("%s(last_%dm)", agg, window))
+				t.Run(query, func(t *testing.T) {
+					t.Parallel()
+					d := &several{sent: d.sent}
+					r := monitor(t, query+" > 50", map[string]any{"thresholds": th(50)})
+					series, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, ddT0.Add(time.Hour), ddT0.Add(4*time.Hour), true, true)
+					if err != nil {
+						t.Fatal(err)
+					}
+					got := map[string]map[int]float64{}
+					for _, s := range series {
+						got[s.Labels["node"]] = map[int]float64{}
+						for _, p := range s.Samples {
+							got[s.Labels["node"]][int(p.T.Sub(ddT0)/time.Second)] = p.V
+						}
+					}
+					all, wrong := newWorked(d, r.Monitor.Query), 0
+					grid := c.grid[window]
+					for _, node := range []string{"a", "slow", "slower", "stops", "alone", "never", "pauses"} {
+						for e := 3600; e <= 4*3600; e += 60 {
+							vs := map[int]float64{}
+							var there [2]bool
+							for s := e - window*60 - 300; s < e; s += grid {
+								var v [2]float64
+								var on [2]bool
+								for i := range all.of {
+									v[i], on[i] = all.value(i, node, s, e)
+									there[i] = there[i] || on[i]
+								}
+								if s >= e-window*60 {
+									if v, ok := c.v(v[0], v[1], on[0], on[1]); ok {
+										vs[s] = v
+									}
+								}
+							}
+							w, some := aggregate(agg, vs), c.there(there[0], there[1]) && len(vs) > 0
+							v, ok := got[node][e]
+							if ok != some || ok && math.Abs(v-w) > 1e-6*max(1, math.Abs(w)) {
+								if wrong++; wrong < 4 {
+									t.Errorf("of %s at %d: %v %v, want %v %v", node, e, v, ok, w, some)
+								}
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 // worked works a query out at an evaluation from all the points there are.
 type worked struct {
 	q     rules.MonitorQuery
@@ -587,7 +703,7 @@ func newWorked(d *several, q rules.MonitorQuery) *worked {
 				groups[node][o+int(m.Ago/time.Second)] = v
 			}
 		}
-		f := newFilled(groups)
+		f := asFilled(newFilled(groups), m.Inner(rules.Finest))
 		x.data, x.times = append(x.data, f), append(x.times, f.times...)
 	}
 	slices.Sort(x.times)
@@ -603,7 +719,7 @@ func (x *worked) value(i int, node string, t, e int) (float64, bool) {
 	if d.groups[node] == nil {
 		return 0, false
 	}
-	if x.of[i].Mod != "" {
+	if x.of[i].Mod != "" && d.fill == "" {
 		v, ok := d.groups[node][t]
 		return v, ok
 	}
@@ -704,6 +820,10 @@ func TestMonitorArithmeticStates(t *testing.T) {
 	// One that was there for 20 minutes of the hour before.
 	was := sent(nodes(evens(5, 23*60+20, 23*60+40), evens(5, 0, 30*60)), nil)
 	long := sent(nodes(evens(5, 20-24*60, 40-24*60), evens(5, 0, 30*60)), nil)
+	const g = "avg:a.gauge{k:e} by {node}"
+	both := sent(nodes(evens(30, 0, 30*60), nil), nodes(evens(0, 0, 30*60), nil))
+	begins := sent(nodes(evens(50, 0, 30*60), nil), nodes(evens(-50, 25*60, 30*60), nil))
+	ends := sent(nodes(evens(50, 0, 24*60+20), evens(50, 0, 30*60)), nil)
 	// Requests are of 0 for ten minutes, and then all of it stops.
 	zero := sent(nodes(evens(50, 0, 24*60+70), nil), nodes(join(evens(10, 0, 24*60+60), evens(0, 24*60+60, 24*60+70), 86400+3600), nil))
 	for _, c := range []struct {
@@ -723,6 +843,13 @@ func TestMonitorArithmeticStates(t *testing.T) {
 		{"and one two days ago, before what is read of now", long, "change(sum(last_5m),2d_ago):" + e + ".as_count() < -5", map[string]any{"on_missing_data": "resolve"}, "[21,45)"},
 		{"which has a value for as long as it was there, and then none for an hour", long, "change(sum(last_5m),2d_ago):" + e + ".as_count() < -5", map[string]any{"timeout_h": 1}, "[21,100)"},
 		{"and a rate", was, "change(avg(last_5m),1h_ago):" + e + ".as_rate() < -0.01", map[string]any{"on_missing_data": "resolve"}, "[21,45)"},
+		{"a .rollup() beside a gauge has a value at its own times alone", both, "avg(last_5m):default_zero(" + g + ".rollup(avg, 60)) + default_zero(avg:a.gauge{k:h} by {node}) < 2", nil, "[0,on)"},
+		{"a metric's first group ends its being 0", begins, "avg(last_5m):default_zero(" + g + ") + avg:a.gauge{k:h} by {node} < 1", nil, "[61,on)"},
+		{"a full window is of all that isn't in a default_zero()", begins, "avg(last_5m):avg:a.gauge{k:h} by {node} + default_zero(" + g + ") < 1", map[string]any{"require_full_window": true}, "[65,on)"},
+		{"and is there where all is", begins, "avg(last_5m):default_zero(avg:a.gauge{k:h} by {node}) + default_zero(" + g + ") < 45", map[string]any{"require_full_window": true}, "[61,on)"},
+		{"zeros are data", ends, "min(last_4h):default_zero(" + g + ") < 1", map[string]any{"timeout_h": 1}, "[26,on)"},
+		{"to the end of a .rollup()'s interval", ends, "min(last_4h):default_zero(" + g + ".rollup(avg, 7200)) < 1", map[string]any{"timeout_h": 1}, "[61,on)"},
+		{"an interval with nothing yet is 0", ends, "avg(last_5m):sum:a.gauge{k:e} by {node}.rollup(avg, 300).fill(zero) < 1", map[string]any{"on_missing_data": "resolve"}, "[21,26)"},
 		{"and a gauge, which has no change", was, "change(avg(last_5m),1h_ago):avg:a.gauge{k:e} by {node} < 100", map[string]any{"on_missing_data": "resolve"}, ""},
 	} {
 		r := monitor(t, c.query, map[string]any{"thresholds": map[string]any{"critical": c.query[strings.LastIndex(c.query, " ")+1:]}})
@@ -732,6 +859,8 @@ func TestMonitorArithmeticStates(t *testing.T) {
 				r.Monitor.OnMissing = v.(string)
 			case "timeout_h":
 				r.Monitor.Timeout = time.Duration(v.(int)) * time.Hour
+			case "require_full_window":
+				r.Monitor.RequireFullWindow = v.(bool)
 			}
 		}
 		from := ddT0.Add(24 * time.Hour)
