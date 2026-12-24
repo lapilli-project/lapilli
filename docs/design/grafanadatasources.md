@@ -1,10 +1,11 @@
 # Grafana's rules on Elasticsearch and OpenSearch, replayed through Grafana's query API
 
-Status: built (step 1, and `lapilli verdict --compare` of step 2). Accepted on 2026-12-14. It changes how a Grafana
-rule whose condition reads an Elasticsearch or OpenSearch data source is
-judged: replayed, as a Prometheus or Loki rule is, instead of judged only
-from Grafana's alert state history ([grafanajudged.md](grafanajudged.md)).
-It is opt-in, and a rule it can't replay stays judged from that history, as
+Status: built (step 1, and `lapilli verdict --compare` and `lapilli serve` of
+step 2). Accepted on 2026-12-14. It changes how a Grafana rule whose
+condition reads an Elasticsearch or OpenSearch data source is judged:
+replayed, as a Prometheus or Loki rule is, instead of judged only from
+Grafana's alert state history ([grafanajudged.md](grafanajudged.md)). It is
+opt-in, and a rule it can't replay stays judged from that history, as
 today.
 
 What is said here of Grafana comes from its source at v13.3.3 (and v12.2.0
@@ -428,8 +429,8 @@ which and why, as a reason: "not replayed: would search Elasticsearch
 40,320 times over the period, past --grafana-searches-per-rule 11,520;
 judged from Grafana's alert state history", or "…the run's
 --grafana-searches 20,000 was spent". Nothing else changes for a run
-without them. They are flags of `verdict` (and of `preflight`, which reads
-`verdict`'s flags); `serve` is step 2.
+without them. They are flags of `verdict`, and of `serve` and `preflight`
+([As built: `lapilli serve`](#as-built-lapilli-serve)).
 
 ## Cost and bounds
 
@@ -548,8 +549,8 @@ from history.
   metrics in one query**, and rules that mix Elasticsearch or OpenSearch
   with PromQL or LogQL. Listed, with the reason.
 - **Cutting one long answer** into evaluations: approximate (above).
-- **`serve` and the backtest action**: step 2 (`lapilli verdict --compare`
-  is built).
+- **The backtest action**: step 2 (`lapilli verdict --compare` and `lapilli
+  serve` are built).
 - **Anything written**: this reads. Lapilli still writes only alert rules
   and the expectations file, after a person's approval.
 
@@ -626,7 +627,7 @@ document. Not replayed, and listed: everything in
 [What stays out](#what-stays-out).
 
 **Step 2**: `--compare` (built) and the backtest action reading the run's
-cache for a changed number or `for`, `serve`, rules that mix these data
+cache for a changed number or `for`, `serve` (built), rules that mix these data
 sources with PromQL or LogQL, and the sampled `/api/v1/eval` check below if
 taken.
 
@@ -688,6 +689,41 @@ Where the build differs from the above, or says more:
   toward `--grafana-searches-per-rule`.
 - A rule replayed by searching on one side and not on the other is left out
   of both.
+
+### As built: `lapilli serve`
+
+- The runs, the copying in, the rules list, the reports and the ledger are as
+  without the flag: the rules stay judged from Grafana's history. Neither a
+  run, the digest, the review of a version's changes nor anything Lapilli
+  proposes of its own accord searches.
+- A backtest a person or their agent asks for does: a sweep, a proposal of a
+  threshold or a `for`, and the backtest made again when it is approved or a
+  person asks for it again. One that is stale by itself isn't backtested
+  again by itself when it searched.
+- A rule's page reads what Grafana says of its data sources (kept for a
+  minute) to offer its thresholds; it searches nothing.
+- `--grafana-searches` is the most searches of one backtest, and each has its
+  own cache. The period is the longest whole number of days, ending where the
+  backtest would end, that both sides fit within both caps, counted before
+  anything is asked; a sweep fits its longest `for` and longest
+  `keep_firing_for`, and takes their evaluations from the cap first. No
+  room is looked at for such a rule.
+- A backtest that leaves the rule out, for any reason, refuses the proposal.
+- The period ends where the copies of Grafana's history of the rule end,
+  when that is up to a day before where it would end: copies reach where the
+  runs got.
+- Beside it, the firings of the replay of the rule as it is and those of
+  Grafana's history on at any time in the same period are said, only when the
+  history was copied in over all of it: not when the last copy is more than a
+  day old.
+- An approved change is refused when no day fits, the backtest leaves the
+  rule out, Grafana refuses to say what a data source is, or a rule that was
+  searched can't be searched any more. When Grafana couldn't be read, it
+  waits for the next round.
+- A new `for` is written through Grafana's API as any Grafana rule's is; a
+  threshold is, as for any Grafana rule, a person's to change.
+- Not built: saying that the data source plugin's version changed since the
+  last backtest (question 6).
 
 ## Questions
 

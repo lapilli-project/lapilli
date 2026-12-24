@@ -1099,6 +1099,8 @@ type proposalBacktestOut struct {
 	Later    []string  `json:"later,omitempty" jsonschema:"incidents it would catch later as proposed"`
 	// EarlierMissed are those an earlier backtest said it misses.
 	EarlierMissed []string `json:"earlier_missed,omitempty" jsonschema:"incidents an earlier backtest of it, before it was backtested again, said it misses as proposed, which this one doesn't name: the twelve weeks moved on past them"`
+	// Searched is given of a rule replayed by searching.
+	Searched *verdict.Searched `json:"searched,omitempty" jsonschema:"of a Grafana rule replayed by searching its data source"`
 }
 
 // proposalBacktestOf is a proposal's backtest for MCP, nil for none.
@@ -1108,7 +1110,7 @@ func proposalBacktestOf(l proposalLine) *proposalBacktestOut {
 		return nil
 	}
 	out := &proposalBacktestOut{From: bt.From, To: bt.To, Fired: [2]int{bt.Before.Firings, bt.After.Firings}, NoRecord: l.NoRecord,
-		EarlierMissed: proposalEvidence(l.Proposal).EarlierMissed()}
+		EarlierMissed: proposalEvidence(l.Proposal).EarlierMissed(), Searched: bt.Searched}
 	if !l.NoRecord {
 		out.Caught = &[2]int{bt.Before.White, bt.After.White}
 		out.Missed, out.Gained, out.Later = bt.Lost, bt.Gained, bt.Later

@@ -1642,6 +1642,14 @@ grafanaMathLimit: ""
 # about 290 series of an avg; false is the way back to fewer. A median is at
 # Grafana's step either way.
 grafanaPoints: true
+# Replay Grafana's rules on Elasticsearch and OpenSearch by searching them
+# through Grafana's query API (--grafana-searches): the most evaluations,
+# each a search of the data source, of one run in mode cronjob, and of one
+# backtest asked of lapilli serve, whose runs never search. 0 is off.
+grafanaSearches: 0
+# The most evaluations of one rule (--grafana-searches-per-rule), with
+# grafanaSearches; 0 is lapilli's default, 11,520.
+grafanaSearchesPerRule: 0
 # What makes a cronjob run exit 1 (mode: cronjob only; lapilli serve has no
 # exit status). The defaults are the CLI's.
 # failUnreplayed: exit 1 when any rule's replay failed because the history

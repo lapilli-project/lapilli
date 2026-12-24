@@ -12,7 +12,7 @@ to it, the front of the rows, the rule as it is first. It picks nothing. */}}
 </section>
 {{with .Sweep}}{{$sw := .}}{{$open := $v.OpenProposal}}<section class="card" id="sweep-rows">
 <h2>{{t "What each would have done"}}</h2>
-<p class="period">{{t "Replayed from %s to %s." (at $loc .From) (at $loc .To)}}</p>
+<p class="period">{{t "Replayed from %s to %s." (at $loc .From) (at $loc .To)}}</p>{{with .Searched}}{{template "searchedsaid" .}}{{end}}
 <p>{{if not .NumberSwept}}{{t "Only the \"for\" is swept: %s." (t .WhyNot)}}{{else if .Numbers}}{{t "Each number is tried with the others held as they are."}}{{else}}{{t "Numbers tried: %s %s as it is, and %d others, from %s to %s." .Op .Own .Others .Lowest .Max}}{{end}}{{if .Cross}} {{if .Numbers}}{{t "The grid is a cross, not every pair: the rule's own \"for\" with each number, the others held, and its own numbers with each \"for\"."}}{{else}}{{t "The grid is a cross, not every pair: the rule's own \"for\" with each number, and its own number with each \"for\"."}}{{end}}{{end}}</p>
 {{with .Numbers}}<ul>{{range .}}<li><bdi>{{.Label}}</bdi> — {{if .WhyNot}}{{t "not swept: %s" (t .WhyNot)}}{{else if .Others}}{{t "%d other numbers tried, from %s to %s" .Others .Lowest .Max}}{{else}}{{t "no other number was tried"}}{{end}}</li>{{end}}</ul>{{end}}
 {{range .Held}}<p class="quiet">{{tbdi "Held: %s, %s." .Of (t .Why)}}</p>{{end}}{{if .HeldMore}}<p class="quiet">{{t "Held: %d more parts, not named." .HeldMore}}</p>{{end}}{{if .NumbersMore}}<p class="quiet">{{t "%d more numbers of the condition aren't swept, and not named." .NumbersMore}}</p>{{end}}{{if .LeftOut}}<p class="quiet">{{t "%d pairs weren't tried, for want of time or room: those nearest the rule as it is were tried first." .LeftOut}}</p>{{end}}

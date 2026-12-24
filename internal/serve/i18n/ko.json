@@ -4868,5 +4868,11 @@
  "shorten its \"for\": %s → %s": "\"for\" 줄이기: %s → %s",
  "with \"for\" %s it would have fired %s": "\"for\"를 %s로 하면 %s에 알림",
  "with %s it would have fired %s": "%s(이)면 %s에 알림",
- "incident|Caught": "탐지했어요"
+ "incident|Caught": "탐지했어요",
+ "it isn't backtested: Grafana's data sources couldn't be read: %s": "백테스트하지 않아요: Grafana 데이터 소스를 읽지 못했어요: %s",
+ "it isn't backtested: Grafana's settings couldn't be read, so nothing is searched: %s": "백테스트하지 않아요: Grafana 설정을 읽지 못해서 아무것도 검색하지 않아요: %s",
+ "it isn't backtested: not even a day of it can be searched within the caps: it takes %d searches in all and %d for the rule that asks most, --grafana-searches is %d and --grafana-searches-per-rule %d": "백테스트하지 않아요: 상한 안에서는 하루치도 검색할 수 없어요. 모두 %d번, 가장 많이 묻는 규칙은 %d번 검색해야 하는데 --grafana-searches는 %d, --grafana-searches-per-rule은 %d예요",
+ "The period was shortened to its last day, as much as %s lets be searched.": "검색 상한(%s) 때문에 기간을 마지막 하루로 줄였어요.",
+ "The period was shortened to its last %d days, as many as %s lets be searched.": "검색 상한 때문에 기간을 마지막 %d일로 줄였어요(%s).",
+ "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "이 기간의 알림 수: 지금 규칙을 다시 돌린 결과 %d건, Grafana 기록 %d건. 다시 돌린 결과는 지금 인덱스에 있는 데이터를 읽어요."
 }

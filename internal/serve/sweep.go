@@ -53,6 +53,9 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 	if r.NRQL != nil {
 		return nil, rules.Rule{}, bad(notYetSweep)
 	}
+	if r, err = s.asBacktested(ctx, r); err != nil {
+		return nil, rules.Rule{}, err
+	}
 	if r.Unsupported != "" {
 		return nil, rules.Rule{}, bad("it isn't backtested (%s): nothing could be swept", r.Unsupported)
 	}
@@ -78,6 +81,24 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 	one := []rules.Rule{r}
 	one[0].Name = f.name
 	s.replayedAs().Apply(one)
+	bySearch := searched(one[0])
+	var longest [][]rules.Rule
+	days, flag, h := 0, "", s.h
+	if bySearch {
+		longest = replay.SweepLongest(one[0], s.cfg.Step)
+		if to, err = s.searchedEnd(ctx, f.name, from, to); err != nil {
+			return nil, rules.Rule{}, err
+		}
+		if from, days, flag, err = s.fitSearched(longest, from, to); err != nil {
+			return nil, rules.Rule{}, err
+		}
+		if ctx, err = s.searching(ctx, one[0]); err != nil {
+			return nil, rules.Rule{}, err
+		}
+		if h == nil {
+			h = noHistory{}
+		}
+	}
 	incs, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, rules.Rule{}, err
@@ -92,9 +113,26 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 	if one[0].Graph != nil {
 		in.MaxPairs, in.Partial = sweepReplaysMost, true
 	}
-	rep, err := replay.SweepRule(rctx, s.withOthers(s.h), in, s.cfg.Step)
+	if bySearch {
+		replay.Reserve(rctx, longest, from, to, s.cfg.Step)
+	}
+	rep, err := replay.SweepRule(rctx, s.withOthers(h), in, s.cfg.Step)
 	switch {
 	case err == nil:
+		if bySearch {
+			found := 0
+			for _, row := range rep.Rows {
+				if row.Now {
+					found = row.Chosen.Firings
+					if row.Checked != nil {
+						found += row.Checked.Firings
+					}
+				}
+			}
+			if rep.Searched, err = s.searchedNote(ctx, f.name, from, to, days, flag, found); err != nil {
+				return nil, rules.Rule{}, err
+			}
+		}
 		return rep, one[0], nil
 	case ctx.Err() != nil:
 		return nil, rules.Rule{}, err
@@ -113,6 +151,7 @@ func (s *Server) sweepRule(ctx context.Context, name string, wait, grid bool) (*
 type sweepView struct {
 	From, To  time.Time
 	CheckFrom time.Time // when the last 7 days begin, kept apart; zero when none are
+	Searched  *verdict.Searched
 	// Op is the comparison of the number swept; Own the number the rule has,
 	// Lowest and Highest the numbers tried, Others how many besides its own.
 	NumberSwept          bool
@@ -199,7 +238,7 @@ type sweepRowView struct {
 // sweepViewOf is a sweep as the rule's page shows it; r is the rule as it
 // is, which gives the number's place in its condition.
 func sweepViewOf(rep *verdict.SweepReport, r rules.Rule) *sweepView {
-	v := &sweepView{From: rep.From, To: rep.To, CheckFrom: rep.CheckFrom, NumberSwept: rep.NumberSwept, Op: rep.Op, WhyNot: rep.WhyNot, Cross: rep.Grid == "cross"}
+	v := &sweepView{Searched: rep.Searched, From: rep.From, To: rep.To, CheckFrom: rep.CheckFrom, NumberSwept: rep.NumberSwept, Op: rep.Op, WhyNot: rep.WhyNot, Cross: rep.Grid == "cross"}
 	b, _, swept := verdict.SweepBound(r)
 	if len(rep.Rows) > 0 {
 		v.About = rep.Rows[0].Chosen.About

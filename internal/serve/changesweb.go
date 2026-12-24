@@ -1803,14 +1803,20 @@ func (s *Server) ruleChangesOf(r *http.Request, v *ruleView) error {
 			v.SuggestedFor = verdict.Duration(x.NewFor)
 		}
 	}
-	if f.rule.Graph != nil || f.rule.Unsupported != "" {
+	// A rule searched when it is backtested takes numbers as it can be
+	// backtested; unread, its page offers none and a proposal says why.
+	rule := f.rule
+	if can := s.pageRule(ctx, rule); searched(can) {
+		rule, v.Grafana = can, true
+	}
+	if !searched(rule) && (rule.Graph != nil || rule.Unsupported != "") {
 		return nil
 	}
 	near, err := s.nearMisses(ctx)
 	if err != nil {
 		return err
 	}
-	for _, b := range f.rule.Bounds() {
+	for _, b := range rule.Bounds() {
 		t := thresholdForm{At: b.At, Op: b.Op, Now: strconv.FormatFloat(b.Value, 'g', -1, 64)}
 		for _, id := range slices.Sorted(maps.Keys(near)) {
 			for _, nm := range near[id] {

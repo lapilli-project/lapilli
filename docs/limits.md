@@ -19,8 +19,11 @@
   `--grafana-searches`
   ([verdict.md](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)):
   not ES|QL, raw DSL, logs or document queries, nor more than one visible
-  metric, nor a rule that reads PromQL or LogQL beside them, nor in
-  `lapilli serve` yet (`lapilli verdict --compare` searches them). A Grafana that ignores each query's
+  metric, nor a rule that reads PromQL or LogQL beside them. `lapilli serve`
+  searches them only for a backtest asked of it, never in its runs, nor for a
+  pull request's backtest
+  ([serve.md](serve.md#backtests-that-search-elasticsearch-or-opensearch)).
+  A Grafana that ignores each query's
   own range in a batch is told by its answers differing from one evaluation
   asked alone; data alike in every window can't show it, and gives the same
   answer either way. Read with `--grafana`, a rule that

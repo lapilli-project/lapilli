@@ -1324,6 +1324,21 @@ the rules and the incidents are, and how to judge. */}}
 {{- if and (kindIs "bool" $points) (not $points) }}
 - "--grafana-points=false"
 {{- end }}
+{{- /* Left out, null or 0 isn't passed: nothing is searched, or lapilli's own cap of one rule. */ -}}
+{{- range $key, $flag := dict "grafanaSearches" "--grafana-searches" "grafanaSearchesPerRule" "--grafana-searches-per-rule" }}
+{{- $n := index $.Values $key }}
+{{- if not (kindIs "invalid" $n) }}
+{{- if not (or (kindIs "int64" $n) (kindIs "int" $n) (kindIs "float64" $n)) }}
+{{- fail (printf "%s is a whole number of evaluations from 0 to 100000000, such as 20000 (not %s %v)" $key (kindOf $n) $n) }}
+{{- end }}
+{{- if or (lt (float64 $n) 0.0) (ne (floor (float64 $n)) (float64 $n)) (gt (float64 $n) 100000000.0) }}
+{{- fail (printf "%s is a whole number of evaluations from 0 to 100000000 (not %v)" $key $n) }}
+{{- end }}
+{{- if gt (float64 $n) 0.0 }}
+- {{ printf "%s=%d" $flag (int64 $n) | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if .Values.report.slackWebhookSecret.name }}
 - {{ printf "--slack-webhook-file=/var/run/lapilli/slack/%s" .Values.report.slackWebhookSecret.key | quote }}
 {{- end }}

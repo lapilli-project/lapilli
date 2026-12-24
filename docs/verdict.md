@@ -420,8 +420,8 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   minute: the default week and a day of look-back) the most of one rule. Rules are taken with the fewest first, then
   by name; one past a cap is left out whole. On Elasticsearch behind
   Grafana 12.2 or later, several evaluations go in one request.
-  `lapilli preflight --grafana-searches N` says what each rule would cost
-  over `--since`.
+  `lapilli preflight` takes `serve`'s flags: with `--grafana-searches N` it
+  says over how many days each rule's backtest in `serve` would fit.
 - What is asked beyond the rules' evaluations counts too. A data source's
   batched answers are checked against one evaluation asked alone, until one
   shows each had its own window; a batch that fails is asked again in halves;
@@ -446,8 +446,8 @@ lapilli verdict --grafana https://grafana.example.com --grafana-token-file token
   logs, raw data and raw documents, more than one visible metric, or a rule
   that reads PromQL or LogQL beside them. Each is listed with why.
 - [`--compare`](compare.md#rules-on-elasticsearch-and-opensearch) searches
-  them too. `lapilli serve` doesn't yet (step 2 of
-  [the design](design/grafanadatasources.md)).
+  them too, and [`lapilli serve`](serve.md#backtests-that-search-elasticsearch-or-opensearch)
+  for the backtests asked of it.
 
 ## Grafana rules judged from their history
 
