@@ -851,6 +851,7 @@ tr.task-done td, tr.task-dropped td { color: var(--dim); }
   :is(:lang(en), :lang(es)):is(.instant:has(+ .instant) > .bar-k, .instant + .instant > .bar-k) { min-width: 9rem; }
   :lang(ja):is(.instant:has(+ .instant) > .bar-k, .instant + .instant > .bar-k) { min-width: 5rem; }
 }
+.instant ul.seg a.none { color: var(--dim); }
 .instant ul.seg a .quiet { font-size: var(--fs-s); margin-left: var(--sp-1); }
 details.more-filters { margin: 0 0 var(--sp-3); }
 details.more-filters > summary { font-size: var(--fs-s); color: var(--dim); }
@@ -2087,6 +2088,8 @@ h2.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1re
 
 .head h1.say:has(.mark) { color: var(--ink); }
 .head h1.say .mark { color: var(--k); }
+.head .say-of { min-width: 0; }
+.head .say-of .lede { margin: var(--sp-1) 0 0; }
 
 .listbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-3) 0; }
 .listbar > * { min-width: 0; max-width: 100%; }

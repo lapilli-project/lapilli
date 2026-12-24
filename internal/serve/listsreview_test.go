@@ -152,7 +152,7 @@ func TestFilterPatternEveryList(t *testing.T) {
 		path string
 		want []string
 	}{
-		{"/rules?perf=noisy", []string{`class="filter-row"`, "Clear all", `class="seg facet-seg"`, "More filters", `Remove filter:`}},
+		{"/rules?perf=noisy&severity=warning", []string{`class="filter-row"`, "Clear all", `class="seg facet-seg"`, "More filters", `Remove filter:`}},
 		{"/incidents?source=written&state=missed", []string{`class="filter-row"`, "Clear all", `class="seg facet-seg"`}},
 		{"/tasks?status=all", []string{`class="seg facet-seg"`, `aria-current="true"`}},
 		{"/firings?day=2026-11-02&black=1", []string{`class="filter-row"`, "Clear all", `class="seg facet-seg"`, "More filters"}},

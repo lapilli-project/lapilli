@@ -4841,6 +4841,7 @@
  "The value of %s came to %s, short of %s, so it didn't fire.": "%[1]s の値は %[2]s までで、%[3]s に届かず、発火しませんでした。",
  "They fire, and aren't noisy": "発火していて、ノイズではありません",
  "They fire, and hardly any of it is an incident": "発火しますが、インシデントはほとんどありません",
+ "It fires, and hardly any of it is an incident": "発火しますが、インシデントはほとんどありません",
  "They fired a little, and caught no incident": "少し発火しましたが、インシデントは検知していません",
  "What to do next": "次にすること",
  "When an alert came": "アラートが来た時間",

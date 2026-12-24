@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -99,6 +100,64 @@ func TestRuleGroups(t *testing.T) {
 	_, body, _ := get(t, s.Handler(), "/rules?sort=name")
 	if strings.Contains(body, `class="group-head`) || !strings.Contains(body, `class="badge perf-`) {
 		t.Error("in a column's order: a group's heading, or no state under a name")
+	}
+}
+
+// A list picked by a link over it says so there alone: no chip, no count and
+// no "Clear all" of it. Noisy's, whose heading is of the noisy rules, has
+// what noisy means under that heading, and its group's name for a screen
+// reader alone; another's keeps its group's heading, as the page's is still
+// of the noisy ones. Two picked, which no link says, are chips.
+func TestRulesPickedByALink(t *testing.T) {
+	parallel(t)
+	s := facetServer(t)
+	page := func(q string) string {
+		t.Helper()
+		code, body, _ := get(t, s.Handler(), "/rules?"+q)
+		if code != 200 {
+			t.Fatalf("?%s: %d", q, code)
+		}
+		return body
+	}
+	const means, chipOf, heading = "They fire, and hardly any of it is an incident", "</span>Performance: ", `class="group-head`
+	for _, c := range []struct {
+		q                    string
+		lede, head, row, own bool // under the heading; a group's; the filter row; a chip of the link's
+		clear                bool // "Clear all"
+	}{
+		{"perf=noisy", true, false, false, false, false},
+		{"perf=noisy&weeks=12", true, false, false, false, false},
+		{"perf=noisy&sort=name", true, false, true, false, false},
+		{"perf=noisy&severity=critical", true, false, true, false, true},
+		{"perf=nothing", false, true, false, false, false},
+		{"perf=nothing&team=payments", false, true, true, false, false},
+		{"perf=noisy&perf=nothing", false, true, true, true, true},
+		{"", false, true, true, false, false},
+	} {
+		body := page(c.q)
+		if got := strings.Contains(body, `<p class="lede">`+means); got != c.lede {
+			t.Errorf("?%s: what noisy means under the heading %v, want %v", c.q, got, c.lede)
+		}
+		if got := strings.Contains(body, heading); got != c.head {
+			t.Errorf("?%s: a group's heading %v, want %v", c.q, got, c.head)
+		}
+		if got := strings.Contains(body, `class="filter-row"`); got != c.row {
+			t.Errorf("?%s: the filter row %v, want %v", c.q, got, c.row)
+		}
+		if got := strings.Contains(body, ">Clear all<"); got != c.clear {
+			t.Errorf("?%s: Clear all %v, want %v", c.q, got, c.clear)
+		}
+		if got := strings.Contains(body, chipOf); got != c.own {
+			t.Errorf("?%s: a chip of the link's %v, want %v", c.q, got, c.own)
+		}
+	}
+	// "all" says how many there are, which the count beside the chips did.
+	v := rulesFor(t, s, "perf=nothing")
+	if want := fmt.Sprintf(`<a href="/rules">all <span class="quiet">%d</span></a>`, v.Total); !strings.Contains(page("perf=nothing"), want) {
+		t.Errorf("no %s", want)
+	}
+	if body := page("perf=noisy"); !strings.Contains(body, `<h2 id="g-noisy" class="vh">Noisy</h2>`) || !strings.Contains(body, `aria-labelledby="g-noisy"`) {
+		t.Error("the noisy group has no name for a screen reader")
 	}
 }
 

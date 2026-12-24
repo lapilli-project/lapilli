@@ -3,12 +3,12 @@ pattern for every list"). The row: the filters in effect as chips that
 take each away, how many are shown, and Clear all. */}}
 {{define "filterrow"}}<div class="filter-row">
 {{- with .Chips}}<ul class="chips" aria-label="{{t "Filters in effect"}}">{{range .}}<li><a class="chip" href="{{if $.Link}}{{$.P.Link .Href}}{{else}}{{.Href}}{{end}}"><span class="vh">{{t "Remove filter:"}} </span>{{t .Group}}: {{if .Raw}}<bdi>{{shown .Value}}</bdi>{{else}}{{t .Value}}{{end}} <span aria-hidden="true">✕</span></a></li>{{end}}</ul>{{end}}
-{{- if or .Of .Chips}}<p class="of">{{.Of}}{{if .Chips}}{{if .Of}} {{end}}<a href="{{if .Link}}{{.P.Link .Clear}}{{else}}{{.Clear}}{{end}}">{{t "Clear all"}}</a>{{end}}</p>{{end}}</div>{{end}}
+{{- if or .Of (and .Chips .Clear)}}<p class="of">{{.Of}}{{if and .Chips .Clear}}{{if .Of}} {{end}}<a href="{{if .Link}}{{.P.Link .Clear}}{{else}}{{.Clear}}{{end}}">{{t "Clear all"}}</a>{{end}}</p>{{end}}</div>{{end}}
 
 {{/* A few values a list is read by at once, as links like the bar's
 segments: each the list picked by that value, "all" first. facets are a
 pickView's Facets. */}}
-{{define "instantfacets"}}{{range .}}{{if .Instant}}<div class="instant"><span class="bar-k" id="inst-{{.Param}}">{{t .Name}}</span><ul class="seg facet-seg" aria-labelledby="inst-{{.Param}}">{{range .Links}}<li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}<bdi>{{shown .Label}}</bdi>{{else}}{{t .Label}}{{end}}{{if ge .Count 0}} <span class="quiet">{{.Count}}</span>{{end}}</a></li>{{end}}</ul></div>{{end}}{{end}}{{end}}
+{{define "instantfacets"}}{{range .}}{{if .Instant}}<div class="instant"><span class="bar-k" id="inst-{{.Param}}">{{t .Name}}</span><ul class="seg facet-seg" aria-labelledby="inst-{{.Param}}">{{range .Links}}<li><a{{if and (eq .Count 0) (not .Current) (ne .Label "all")}} class="none"{{end}} href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{if .Raw}}<bdi>{{shown .Label}}</bdi>{{else}}{{t .Label}}{{end}}{{if ge .Count 0}} <span class="quiet">{{.Count}}</span>{{end}}</a></li>{{end}}</ul></div>{{end}}{{end}}{{end}}
 
 {{/* A pickView's other facets, and any more of its list's, in one details
 with one Apply. */}}

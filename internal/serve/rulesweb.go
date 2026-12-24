@@ -123,10 +123,16 @@ type rulesList struct {
 	Quiet []ruleRow
 	// Finding is the heading; Groups, Rows as their sections; AllCols says
 	// every column is shown, and ColsHref is the page with the others.
-	Finding  finding
-	Groups   []ruleGroup
-	AllCols  bool
-	ColsHref string
+	Finding finding
+	// OnTab says the list is picked by one of the links over it, which says
+	// so, and how many, in place of a chip, with no filter beside it but
+	// the team; NoisyMeans, on Noisy's, what noisy means, under
+	// the heading, which has said the rest of that group's.
+	OnTab      bool
+	NoisyMeans string
+	Groups     []ruleGroup
+	AllCols    bool
+	ColsHref   string
 	// QuietSince is the day the rules replayed from, when it is later than
 	// the weeks shown begin: they are said not to have fired since it, not in
 	// twelve weeks.
@@ -658,10 +664,13 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 
 	// The rows, the quiet ones, and each option's count: how many rules
 	// picking it would show, with what the other facets pick.
-	counts := map[string]map[string]int{}
+	counts, anyState := map[string]map[string]int{}, 0
 	for _, row := range all {
 		if !tf.match(row) {
 			continue
+		}
+		if p.but(row, "perf") {
+			anyState++ // whatever its state: the "all" link's
 		}
 		for _, f := range facetsOf {
 			if !p.but(row, f.param) {
@@ -794,7 +803,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 				b.picks[f.param] = vs
 				return b.url()
 			}
-			fc.Links = []facetLink{{Label: "all", Href: one(nil), Current: len(p[f.param]) == 0, Count: -1}}
+			fc.Links = []facetLink{{Label: "all", Href: one(nil), Current: len(p[f.param]) == 0, Count: anyState}}
 			for _, o := range fc.Options {
 				fc.Links = append(fc.Links, facetLink{Label: o.Label, Href: one([]string{o.Value}), Raw: o.Raw, Count: o.Count,
 					Current: len(p[f.param]) == 1 && strings.EqualFold(p[f.param][0], o.Value)})
@@ -904,6 +913,20 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		b := a
 		b.sort = ""
 		v.Chips = append(v.Chips, chip{Group: g, Value: sortLabels[key], Href: b.url()})
+	}
+	// After Active: the link is a filter, though no chip says it again.
+	for _, fc := range v.Facets {
+		if i := slices.IndexFunc(fc.Links, func(x facetLink) bool { return x.Current }); i < 0 || !fc.Instant || len(p[fc.Param]) != 1 {
+			continue
+		}
+		v.Chips = slices.DeleteFunc(v.Chips, func(x chip) bool { return x.Group == fc.Name })
+		v.OnTab = !slices.ContainsFunc(v.Chips, func(x chip) bool { return x.Group != "Team" && !strings.HasPrefix(x.Group, "Sorted by") })
+		if strings.EqualFold(p[fc.Param][0], "noisy") && v.Finding.Kind == "warn" {
+			v.NoisyMeans = ruleStates[stateRank("noisy")].means
+			if states["noisy"] == 1 {
+				v.NoisyMeans = "It fires, and hardly any of it is an incident"
+			}
+		}
 	}
 	v.Clear = c.Link("/rules")
 	if a.cols {

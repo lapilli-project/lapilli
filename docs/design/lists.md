@@ -65,6 +65,13 @@ markup, `<div class="scroll"><table>`, with no class to remember:
   fire. The order is state, then noisiest first, and is made before the list
   is cut into pages. With a column's order chosen it is one panel, and the
   state is said in the line under the name.
+- **Nothing twice over the list.** A state picked by its link over the list is
+  said by the link: no chip says it again, nor, with no other filter than the
+  team or an order, a count or "Clear all" ("all" beside it takes it away, and
+  says how many there are). On Noisy's, the page's heading has said how many are, so
+  what noisy means is under it, and the group's heading is for a screen
+  reader alone. Another state's keeps its group's heading, as the page's is of
+  the noisy ones whatever is picked. A link to nothing (0) is dim.
 - **Columns**: pick, Rule, 12 weeks, Fired, Precision, What to do next.
   `cols=all` ("More columns", a link that keeps the filters, order and page)
   adds the rest of the numbers as they are today. The headers still sort.
