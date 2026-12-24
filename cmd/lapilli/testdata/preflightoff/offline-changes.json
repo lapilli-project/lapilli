@@ -33,6 +33,20 @@ exit 0
       "why": "--offline: nothing is asked"
     },
     {
+      "id": "changes.recipe",
+      "state": "ok",
+      "what": "no recipe is set up to open pull requests: an approved change to a rule read from files waits",
+      "why": "without --changes-recipe-token-file, no recipe can read the changes approved; a person can make each from the diff on its page",
+      "fix": "give --changes-recipe-token-file and --jobs-listen, and run a recipe (recipes/changes), for Lapilli's changes to become pull requests"
+    },
+    {
+      "id": "changes.approvers",
+      "state": "ok",
+      "what": "--admins names one person alone: what that person proposes, no one can approve",
+      "why": "no one approves their own proposal, or one their agent made for them; a name without user: is a group's too, where there is one of that name, whose members all count",
+      "fix": "name a second person, or a group, in --approvers"
+    },
+    {
       "id": "changes.cloud",
       "state": "unknown",
       "what": "the identities serve writes as not taken",
