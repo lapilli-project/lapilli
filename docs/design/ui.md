@@ -910,7 +910,9 @@ log are filtered one way, under the title:
    left out, as they are with no performance picked, and said in the fold
    at the end), and "Clear all", which is there only when a chip is
    (`filterrow`, `filters.html`). A list's order other than its default is
-   a chip too, "Sorted by: Precision", so there is a way back to it.
+   a chip too, "Sorted by: Precision", so there is a way back to it. On the
+   rules list a state picked by its link (2) is said by the link alone
+   ([lists.md](lists.md), "Nothing twice over the list").
 2. The few values a list is read by at once as links like the bar's
    segments (`ul.seg`, `instantfacets`): each the list picked by that
    value alone, with the other filters kept, "all" first, the one in force
@@ -1156,7 +1158,7 @@ fired in them but not in the weeks shown, which the list before left out.
 The filter row says how many rules are shown, of how many there are for the
 team and the weeks: "14 of 63 rules".
 
-Every filter in effect has a chip, a link to the same page without it,
+Every filter in effect but a state its link says has a chip, a link to the same page without it,
 named "Remove filter: Severity: critical": each value, the words, each
 `label:` and `group:`, and the team, whose chip gives `team=`, all teams.
 "Clear all" keeps the team and the weeks, and takes the order away. The

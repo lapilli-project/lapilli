@@ -4841,6 +4841,7 @@
  "The value of %s came to %s, short of %s, so it didn't fire.": "El valor de %s llegó a %s, sin alcanzar %s, así que no se disparó.",
  "They fire, and aren't noisy": "Se disparan y no son ruidosas",
  "They fire, and hardly any of it is an incident": "Se disparan, y casi nunca es un incidente",
+ "It fires, and hardly any of it is an incident": "Se dispara, y casi nunca es un incidente",
  "They fired a little, and caught no incident": "Se dispararon poco y no detectaron ningún incidente",
  "What to do next": "Qué hacer ahora",
  "When an alert came": "Cuándo llegó una alerta",

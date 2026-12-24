@@ -210,7 +210,7 @@ Caught nothing, No record, OK, Silent, Spare; Differs, Not replayed, Recorded on
 retire), filters by each, counted, and a search box that takes words of a
 name and `is:noisy`, `noisy:episodes`, `is:unrecorded`, `severity:critical`, `status:tune`, `has:proposal`,
 `label:team=pay`, `group:shop` and `team:pay`; each filter in effect is a
-chip that takes it away, and the URL keeps them all; each rule's own labels
+chip that takes it away, but a state picked by its link over the list, and the URL keeps them all; each rule's own labels
 are chips too, each picking the rules with it
 ([docs/design/ui.md](design/ui.md)).
 
@@ -429,7 +429,7 @@ is labelled `severity="none"`, is left out
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rules-dark.png">
-  <img alt="The rules list filtered to the noisy rules over four weeks: a heading saying 11 of 32 rules are noisy, the filters with their counts, the filter in effect as a chip, and a table with a row for each rule: a checkbox, its name with its team, how many weeks it has been noisy, its severity and its badges, its 12 weeks as bars, its firings, its precision, and what to do next, such as a longer for with the firings before and after; the totals are under the table" src="../assets/serve-rules.png" width="820">
+  <img alt="The rules list filtered to the noisy rules over four weeks: a heading saying 11 of 32 rules are noisy, what that means under it, the filters with their counts, noisy picked, and a table with a row for each rule: a checkbox, its name with its team, how many weeks it has been noisy, its severity and its badges, its 12 weeks as bars, its firings, its precision, and what to do next, such as a longer for with the firings before and after; the totals are under the table" src="../assets/serve-rules.png" width="820">
 </picture>
 
 With no change to suggest, what to do next is where to look, by the rule's

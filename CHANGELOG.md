@@ -220,6 +220,11 @@
   Korean and Japanese FAQ no longer say that Grafana's rules on Elasticsearch
   can't be replayed (`--grafana-searches` does), and the lists of docs in both
   have New Relic's NRQL conditions.
+- The rules list says "Noisy 11" twice, in its heading and the link that
+  picks it, where it was said four times: a state picked by its link has no
+  chip, count or "Clear all" of its own, "all" says how many there are, and what noisy means is under the
+  heading. On every list, such a link to nothing is dim
+  ([docs/design/lists.md](docs/design/lists.md)).
 
 ### Fixed
 

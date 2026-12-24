@@ -4841,6 +4841,7 @@
  "The value of %s came to %s, short of %s, so it didn't fire.": "%[1]s 값이 %[2]s까지만 가서 %[3]s에 못 미쳐 알림이 오지 않았어요.",
  "They fire, and aren't noisy": "알림이 오고, 노이즈는 아니에요",
  "They fire, and hardly any of it is an incident": "알림은 오는데 인시던트는 거의 없어요",
+ "It fires, and hardly any of it is an incident": "알림은 오는데 인시던트는 거의 없어요",
  "They fired a little, and caught no incident": "조금 왔지만 인시던트는 탐지하지 못했어요",
  "What to do next": "다음에 할 일",
  "When an alert came": "알림이 온 때",
