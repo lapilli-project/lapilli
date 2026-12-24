@@ -3,7 +3,8 @@
 // scrolls sideways at 320 CSS px (WCAG 1.4.10); that the rules list's
 // table, with rules named as long as a real set's (longNamed), and the
 // overview's table of the weeks fit their boxes on a laptop's screen, 1280
-// CSS px and wider; that a checkbox is on the line of its words, at 320,
+// CSS px and wider, and the rules list's "What to do next" has room for its
+// words from 960 (next-col); that a checkbox is on the line of its words, at 320,
 // 1280, 1440 and 1920 CSS px; and that a disabled field looks it, in light
 // and in dark; that on a phone (390 by 844) the page's title is within 160
 // CSS px of the top (fold-390), and every control to press is 24 CSS px each
@@ -104,7 +105,7 @@ const fits = [
 // fit is a table of fits wider than its box, at the widths of a laptop's
 // screen and wider.
 async function fit(lang) {
-  for (const width of [1280, 1440, 1600, 1920]) {
+  for (const width of [960, 1024, 1200, 1280, 1440, 1600, 1920]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, extraHTTPHeaders: { 'Accept-Language': lang } });
     const page = await context.newPage();
     for (const f of fits) {
@@ -117,9 +118,21 @@ async function fit(lang) {
           .filter((box) => box.offsetParent && box.querySelector('table'))
           .map((box) => box.querySelector('table').scrollWidth - box.clientWidth)
           .filter((x) => x > 0), f.boxes);
-        if (over.length) {
+        if (width >= 1280 && over.length) {
           found.push({ rule: 'table-fit', impact: 'serious', path, lang, scheme: `${width}px`, nodes: over.length,
             targets: over.map((x) => `${x}px wider than its box`), help: `${f.what} is wider than its box on a laptop's screen` });
+        }
+        // From 960 px, where the sidebar comes beside the list. The plain list
+        // has the column: finding none there is a finding too.
+        const nexts = await page.evaluate(() => [...document.querySelectorAll('.panel table.rules-list th.next')]
+          .filter((th) => th.getClientRects().length).map((th) => Math.round(th.getBoundingClientRect().width)));
+        const next = nexts.filter((w) => w < 120).map((w) => `${w}px wide`);
+        if (path === '/rules' && !nexts.length) {
+          next.push('the list has no such column');
+        }
+        if (next.length) {
+          found.push({ rule: 'next-col', impact: 'moderate', path, lang, scheme: `${width}px`, nodes: next.length,
+            targets: next, help: 'The rules list\'s "What to do next" is narrower than 120px, and its words break' });
         }
       }
     }

@@ -24,26 +24,31 @@ machine alone ([Getting started](getting-started.md#see-it-first-on-sample-data)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-dashboard-dark.png">
-  <img alt="The lapilli serve overview, with its pages in a sidebar: a sentence saying one incident was missed, a line counting the incidents caught and the alerts that caught something, and the board under them: a row for each of the last 7 days and a cell for each hour, a pebble where alerts fired, a capsule over the hours of an incident (red with a cross for the one missed), the night shaded; under the board, three patterns the alerts make, each with what to do: one rule firing again and again overnight, many rules at once during an incident, a rule firing at 02:00 every day" src="../assets/serve-dashboard.png" width="820">
+  <img alt="The lapilli serve overview, with its pages in a sidebar: a heading saying one incident was missed; four cards for last week beside the week before and one for the last backtest, each coloured by its state: incidents missed in red, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="../assets/serve-dashboard.png" width="820">
 </picture>
 
 ## The web UI
 
-A web UI opens on the board: the last 7 days, a row to a day and a cell to
+A web UI opens on whether all is well: a sentence, then four cards for last
+week beside the week before (incidents missed, precision, noisy rules, and
+the firings that woke people for nothing, or the time to catch where
+notifications aren't counted) and one for the last backtest, each coloured
+by its state. Under them, what to fix first, three cards and the rest under
+"Show more": a longer `for` that would quiet a rule, with its backtest, what
+it would miss and "Propose it"; an incident nothing caught; impact windows
+to decide on. Then the board: the last 7 days, a row to a day and a cell to
 an hour, each hour's alerts a pebble (light if they caught something, dark if
 they caught nothing, bigger for more of them) and each incident a capsule
-over its hours, red if it was missed, under one sentence that says how many
-were. An hour opens what fired in it and the incidents that were on, each a link; "Show as a table" gives the same
+over its hours, red if it was missed. An hour opens what fired in it and the
+incidents that were on, each a link; "Show as a table" gives the same
 numbers in words. Under it, up to three patterns the firings make, each said
 with what to do about it: a rule firing again and again, many rules firing
 at once, a rule firing at the same hour every day; each marks its first hour
-on the board and fades the rest while the pointer is on it. Then what to
-look at first (a longer `for` that would quiet a rule, an incident nothing
-caught, impact windows to decide on); last week's precision, firings,
-incidents missed, time to catch, noisy rules and the firings that woke
-people for nothing beside the week before; firings,
-precision and incidents by week, over twelve; and where the noise is, rule
-by week. The board counts an incident on at any time in the 7 days, the
+on the board and fades the rest while the pointer is on it. Once a change
+to a rule has been measured, what it did comes next. The rest is folded
+under "More": last week's other figures, where the noise is, rule by
+week, the trend over twelve weeks, and open tasks and outcomes.
+The board counts an incident on at any time in the 7 days, the
 reports one that started in theirs. Beyond it, each rule over twelve weeks with its versions, the incidents and what caught
 them, and each day's firings. People
 write incidents down there, confirm or dismiss the windows `--impact` found,
@@ -423,7 +428,7 @@ is labelled `severity="none"`, is left out
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rules-dark.png">
-  <img alt="The rules list filtered to the noisy rules over four weeks: the filters above it, side by side with their counts, the filter in effect as a chip, the orders, a line saying rules can be picked to act on several at once, and the rules, each with a checkbox, its badges, its labels as chips, its team and how it was found, and its numbers, and under it a line of what they come with: the for suggested, notifications, the firings that caught nothing while people slept and off hours, re-fires, those excused, precision without the deploys' firings" src="../assets/serve-rules.png" width="820">
+  <img alt="The rules list filtered to the noisy rules over four weeks: a heading saying 11 of 32 rules are noisy, the filters with their counts, the filter in effect as a chip, and a table with a row for each rule: a checkbox, its name with its team, how many weeks it has been noisy, its severity and its badges, its 12 weeks as bars, its firings, its precision, and what to do next, such as a longer for with the firings before and after; the totals are under the table" src="../assets/serve-rules.png" width="820">
 </picture>
 
 Many can be changed at once: rules picked on the list get a task each, a
@@ -482,7 +487,7 @@ every pair.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rule-dark.png">
-  <img alt="A noisy rule's page over four weeks: its name, its badges (noisy six weeks, to tune) and three actions; its team, severity, for, group and the runbook the rule names; five numbers in a row: precision beside the four weeks before, better, firings beside them, told as neither better nor worse, incidents caught the same, the notifications it sent and its backtest with nothing beside; its last 84 days as a strip of cells, marked where the rule changed and on the days it fired during a deploy of checkout; its tabs; and what to do first" src="../assets/serve-rule.png" width="820">
+  <img alt="A noisy rule's page over four weeks: its name and badges (noisy six weeks, to tune, expectation broken); what to do first, a longer for that takes its firings from 41 to 9 and still catches the 2 incidents it caught, with a button to propose it; its team, severity, for, group and runbook; its tabs; five numbers, precision in amber and the backtest in green; and the start of its last 84 days as a strip of cells" src="../assets/serve-rule.png" width="820">
 </picture>
 
 A rule's page says the range its precision could be in (95%, the

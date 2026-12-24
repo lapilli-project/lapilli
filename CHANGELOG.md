@@ -162,6 +162,8 @@
   isn't broken a few letters a line, and a proposal, a marked window and a
   verdict to look at again are each the header of their row for a screen
   reader ([docs/design/lists.md](docs/design/lists.md#every-table)).
+- On a window 960 to 1439 px wide the rules list leaves room for "What to do
+  next", whose words were broken a few letters a line.
 - The overview says first whether all is well, in a sentence and five status
   cards coloured by state, then what to fix first: three cards with each
   suggestion's backtest and what it would miss, and Propose it on the card.
