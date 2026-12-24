@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -404,18 +405,23 @@ func searchAsks(g *rules.Graph, values bool) map[string][]string {
 // searchTimes are the evaluations of a Grafana rule over [from, to] that
 // evaluate works out states for: the windows a searched rule asks.
 func searchTimes(r rules.Rule, from, to time.Time, step time.Duration, warm bool) []time.Time {
+	return slices.Collect(searchTimesOf(r, from, to, step, warm))
+}
+
+// searchTimesOf are searchTimes one by one, so that a count can stop early.
+func searchTimesOf(r rules.Rule, from, to time.Time, step time.Duration, warm bool) iter.Seq[time.Time] {
 	start := grafanaStart(r, from, step, warm).Add(warmup(r.Graph, step))
 	every := Every(r, step)
 	phase := from.UnixNano() % int64(step)
-	var out []time.Time
-	for _, c := range chunks(start.Add(-warmup(r.Graph, step)), to, step) {
-		for at := c[0]; !at.After(c[1]); at = at.Add(step) {
-			if !at.Before(start) && (at.UnixNano()-phase)%int64(every) == 0 {
-				out = append(out, at)
+	return func(yield func(time.Time) bool) {
+		for _, c := range chunks(start.Add(-warmup(r.Graph, step)), to, step) {
+			for at := c[0]; !at.After(c[1]); at = at.Add(step) {
+				if !at.Before(start) && (at.UnixNano()-phase)%int64(every) == 0 && !yield(at) {
+					return
+				}
 			}
 		}
 	}
-	return out
 }
 
 // A searchNeed is the evaluations one run of a searched rule asks: in all,
@@ -427,7 +433,9 @@ type searchNeed struct {
 }
 
 // need counts what a run asks, or ok false for a run of no searched rule.
-func (s *Searches) need(run []stint, step time.Duration) (searchNeed, bool) {
+// on, when given, sees each evaluation to be asked with how many the run has
+// so far, and false stops the count there.
+func (s *Searches) need(run []stint, step time.Duration, on func(total int, k searchKey) bool) (searchNeed, bool) {
 	var n searchNeed
 	type one struct {
 		h [sha256.Size]byte
@@ -443,7 +451,6 @@ func (s *Searches) need(run []stint, step time.Duration) (searchNeed, bool) {
 			continue
 		}
 		lo, hi := st.span(step)
-		times := searchTimes(st.Rule, lo, hi, step, st.warm(j))
 		byQuery := searchAsks(g, false)
 		for _, ref := range slices.Sorted(maps.Keys(byQuery)) {
 			q := g.Searched[ref]
@@ -453,7 +460,8 @@ func (s *Searches) need(run []stint, step time.Duration) (searchNeed, bool) {
 			for _, a := range byQuery[ref] {
 				specs = append(specs, askSpec(g.Asks[a]))
 			}
-			for _, at := range times {
+			spec := reducedBy(specs)
+			for at := range searchTimesOf(st.Rule, lo, hi, step, st.warm(j)) {
 				k := one{h, searchWindow(q, st.Late, at)}
 				if seen[k] {
 					continue
@@ -461,10 +469,14 @@ func (s *Searches) need(run []stint, step time.Duration) (searchNeed, bool) {
 				seen[k] = true
 				n.total++
 				s.mu.Lock()
-				if !s.has(h, k.w, specs) {
-					n.ask = append(n.ask, windowKey(h, k.w, reducedBy(specs)))
-				}
+				kept := len(s.cache) > 0 && s.has(h, k.w, specs)
 				s.mu.Unlock()
+				if !kept {
+					n.ask = append(n.ask, windowKey(h, k.w, spec))
+					if on != nil && !on(n.total, n.ask[len(n.ask)-1]) {
+						return n, true
+					}
+				}
 			}
 		}
 	}
@@ -489,7 +501,7 @@ func admit(ctx context.Context, runs [][]stint, ran []rules.Rule, step time.Dura
 			leaveOut(run, &ran[i], "there is no Grafana to search")
 			continue
 		}
-		if n, ok := s.need(run, step); ok {
+		if n, ok := s.need(run, step, nil); ok {
 			n.i, n.name = i, ran[i].Name
 			needs = append(needs, n)
 		}
@@ -645,7 +657,7 @@ func SearchPlans(rs []rules.Rule, from, to time.Time, step time.Duration, run, p
 	}
 	totals := make([]int, len(runs))
 	for i := range runs {
-		if n, ok := s.need(runs[i], step); ok {
+		if n, ok := s.need(runs[i], step, nil); ok {
 			totals[i] = n.total
 		}
 	}
@@ -667,4 +679,10 @@ func SearchPlans(rs []rules.Rule, from, to time.Time, step time.Duration, run, p
 // over at the evaluation at at: what lapilli preflight asks once, ending now.
 func SearchWindowAt(q rules.Search, late time.Duration, at time.Time) SearchWindow {
 	return searchWindow(q, late, at)
+}
+
+// SearchesOf is the Searches ctx asks through (WithSearches), nil for none:
+// for what is replayed later under another context to read what was kept.
+func SearchesOf(ctx context.Context) *Searches {
+	return searchesOf(ctx)
 }

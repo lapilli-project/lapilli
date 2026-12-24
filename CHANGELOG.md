@@ -12,6 +12,9 @@
   backtests a change to those rules: a sweep and a proposed threshold or
   `for` search the data source, the runs never do. A period past the caps is
   shortened to its last whole days, and said.
+- With it, an incident's backtest searches those rules too, and a pull
+  request's backtest through `lapilli serve` searches a change to one when it
+  asks only what the rules in effect already ask.
 - `--client-cert-file` and `--client-key-file` (`verdict`, `serve`,
   `preflight`, `impact suggest`; the chart's `clientCertSecret`) give a
   client certificate to a server that asks for one (mTLS).

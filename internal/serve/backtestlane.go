@@ -128,6 +128,7 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 	// The Lokis it asks keep the lane's share while it runs, as
 	// --prometheus does.
 	asking := p.pacesOf(pr.gone, pr.came)
+	sctx := s.laneSearching(ctx, pr, asking)
 	p.asking.Store(&asking)
 	defer p.asking.Store(nil)
 	o, err := s.options(ctx)
@@ -137,7 +138,7 @@ func (s *Server) runBacktest(ctx context.Context, b ledger.Backtest, body []byte
 		return
 	}
 	from, to := s.periodOf(pr, o)
-	rctx, cancel := context.WithCancel(ctx)
+	rctx, cancel := context.WithCancel(sctx)
 	defer cancel()
 	var cancelled atomic.Bool
 	watching := make(chan struct{})
@@ -334,9 +335,10 @@ func (s *Server) backtestRooms(ctx context.Context, cmp *verdict.Comparison, pr 
 		cmp.SetRooms(nil, nil, false, false)
 		return
 	}
-	only := map[string]bool{}
+	only, searching := map[string]bool{}, searchedNames(pr.gone, pr.came)
 	for _, rc := range cmp.Rules {
-		if rc.After != nil {
+		// No room is worked out for a searched rule.
+		if rc.After != nil && !searching[rc.Rule] {
 			only[rc.Rule] = true
 		}
 	}
@@ -386,7 +388,10 @@ const minSweepTime = time.Minute
 // pull request that wrote those rules would.
 func (s *Server) backtestSweeps(ctx context.Context, cmp *verdict.Comparison, pr *prepared, judged verdict.Options, left time.Duration) {
 	s.readRecording(cmp, pr)
-	tuned, more := verdict.Tunings(pr.gone, pr.came)
+	// A searched rule isn't swept here: a sweep would search past what was
+	// counted.
+	gone, came := withoutSearched(pr.gone), withoutSearched(pr.came)
+	tuned, more := verdict.Tunings(gone, came)
 	if len(tuned) == 0 {
 		cmp.SetSweeps(nil, 0, false)
 		return
@@ -405,7 +410,7 @@ func (s *Server) backtestSweeps(ctx context.Context, cmp *verdict.Comparison, pr
 	}
 	rctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	if _, err := source.CompareSweeps(rctx, s.withOthers(s.btPort.lane), pr.gone, pr.came, cmp, judged, s.cfg.Step, pairs, pr.sweepGrid); err != nil && rctx.Err() == nil {
+	if _, err := source.CompareSweeps(rctx, s.withOthers(s.btPort.lane), gone, came, cmp, judged, s.cfg.Step, pairs, pr.sweepGrid); err != nil && rctx.Err() == nil {
 		s.log.Warn("backtest lane: sweeping the numbers around the change", "err", err)
 	}
 }
@@ -440,6 +445,10 @@ func scrubFor(own map[string]bool) func(string) string {
 			return strings.TrimSuffix(rules.TooWide, ": ")
 		case strings.HasPrefix(why, rules.QueryFailed):
 			return "query failed: the history refused it as written"
+		}
+		if strings.HasPrefix(why, rules.SearchLeftOut) {
+			// A search's error quotes what Grafana answered.
+			return rules.SearchLeftOut + "a search failed, or what it asked or was answered passed a bound"
 		}
 		return "it couldn't be replayed"
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +20,8 @@ import (
 // Grafana's rules on Elasticsearch and OpenSearch, backtested by searching
 // their data sources (--grafana-searches; docs/design/grafanadatasources.md,
 // "As built: lapilli serve"). The runs judge them from Grafana's history as
-// before: only a backtest a person or their agent asks for searches.
+// before: only a backtest a person or their agent asks for searches. The
+// pull request port and an incident's backtest are in searchedpull.go.
 
 // Searches is --grafana-searches above 0 and what searches Grafana for it.
 type Searches struct {
@@ -167,6 +169,12 @@ func (s *Server) asBacktested(ctx context.Context, r rules.Rule) (rules.Rule, er
 	if err != nil || !slices.ContainsFunc(uids, func(u string) bool { return rules.SearchKind(src.kinds[u]) }) {
 		return r, err
 	}
+	return s.readSearched(r, src), nil
+}
+
+// readSearched is r read again to be searched, with what Grafana says of its
+// data sources (src).
+func (s *Server) readSearched(r rules.Rule, src searchSources) rules.Rule {
 	p := s.replayedAs()
 	p.Searches, p.SearchBatches, p.Unplaced = true, src.info.Batches, nil
 	kinds := maps.Clone(p.Kinds)
@@ -191,12 +199,18 @@ func (s *Server) asBacktested(ctx context.Context, r rules.Rule) (rules.Rule, er
 		}
 		one[0].SearchedBy = strings.Join(by, ", ")
 	}
-	return one[0], nil
+	return one[0]
 }
 
 // searching is ctx with the searches of one backtest or sweep of rs, rules
 // asBacktested read; ctx as it is when none of them is searched.
 func (s *Server) searching(ctx context.Context, rs ...rules.Rule) (context.Context, error) {
+	return s.searchingThrough(ctx, nil, rs...)
+}
+
+// searchingThrough is searching, what asks Grafana passed through wrap, with
+// the data sources it will ask.
+func (s *Server) searchingThrough(ctx context.Context, wrap func(replay.Searcher, []string), rs ...rules.Rule) (context.Context, error) {
 	var uids []string
 	for _, r := range rs {
 		if !searched(r) {
@@ -217,6 +231,9 @@ func (s *Server) searching(ctx context.Context, rs ...rules.Rule) (context.Conte
 	}
 	c := s.cfg.Searches
 	asker := c.New(func(uid string) string { return src.info.PluginOf[uid] }, func(m string) { s.log.Warn(m) })
+	if wrap != nil {
+		wrap(asker, uids)
+	}
 	return replay.WithSearches(ctx, replay.NewSearches(asker, c.Most, c.PerRule, c.MaxSamples)), nil
 }
 
@@ -232,18 +249,18 @@ const (
 // day fits. It asks nothing.
 func (s *Server) fitSearched(sets [][]rules.Rule, from, to time.Time) (time.Time, int, string, error) {
 	c := s.cfg.Searches
-	over := func(from time.Time) (string, int, int) {
-		all, most := replay.SearchCount(sets, from, to, s.cfg.Step)
+	// Each cap is counted to on its own, so that both flags are said.
+	over := func(from time.Time) string {
 		var by []string
-		if all > c.Most {
+		if _, all := replay.NewSearchCounter(from, to, s.cfg.Step, c.Most, math.MaxInt).Count(false, sets...); all {
 			by = append(by, searchesFlag)
 		}
-		if most > c.PerRule {
+		if rule, _ := replay.NewSearchCounter(from, to, s.cfg.Step, math.MaxInt, c.PerRule).Count(false, sets...); rule {
 			by = append(by, perRuleFlag)
 		}
-		return strings.Join(by, ", "), all, most
+		return strings.Join(by, ", ")
 	}
-	flag, all, most := over(from)
+	flag := over(from)
 	if flag == "" {
 		return from, 0, "", nil
 	}
@@ -253,13 +270,19 @@ func (s *Server) fitSearched(sets [][]rules.Rule, from, to time.Time) (time.Time
 	fit, past := 0, int((to.Sub(from)-1)/(24*time.Hour))+1
 	for past-fit > 1 {
 		mid := (fit + past) / 2
-		if why, a, m := over(day(mid)); why == "" {
+		if why := over(day(mid)); why == "" {
 			fit = mid
 		} else {
-			past, flag, all, most = mid, why, a, m
+			past, flag = mid, why
 		}
 	}
 	if fit == 0 {
+		// A day at most is short enough to count in full.
+		first := day(1)
+		if first.Before(from) {
+			first = from
+		}
+		all, most := replay.SearchCount(sets, first, to, s.cfg.Step)
 		return from, 0, "", cantSearch{bad("it isn't backtested: not even a day of it can be searched within the caps: it takes %d searches in all and %d for the rule that asks most, --grafana-searches is %d and --grafana-searches-per-rule %d",
 			all, most, c.Most, c.PerRule)}
 	}

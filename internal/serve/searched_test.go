@@ -40,6 +40,12 @@ type errorsGrafana struct {
 	// noSettings and fail answer the frontend settings, or every search,
 	// with an error.
 	noSettings, fail bool
+	// more are rules kept beside rule, asked for the port's tests.
+	more []any
+	// groups are rule groups kept beside theirs, and failQuery a query
+	// whose searches alone fail.
+	groups    []any
+	failQuery string
 }
 
 const errorsPage = "/rules/Errors%20logged?tab=proposals"
@@ -78,7 +84,7 @@ func (g *errorsGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer g.mu.Unlock()
 	switch r.URL.Path {
 	case "/api/v1/provisioning/alert-rules/export":
-		json.NewEncoder(w).Encode(map[string]any{"apiVersion": 1, "groups": []any{map[string]any{"orgId": 1, "name": "shop", "folder": "Ops", "interval": "1m", "rules": []any{g.rule}}}})
+		json.NewEncoder(w).Encode(map[string]any{"apiVersion": 1, "groups": append([]any{map[string]any{"orgId": 1, "name": "shop", "folder": "Ops", "interval": "1m", "rules": append([]any{g.rule}, g.more...)}}, g.groups...)})
 	case "/api/v1/provisioning/alert-rules/errlog":
 		if r.Method == http.MethodPut {
 			b, _ := io.ReadAll(r.Body)
@@ -92,6 +98,8 @@ func (g *errorsGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]any{g.rule})
 	case "/api/datasources/uid/es":
 		io.WriteString(w, `{"uid": "es", "type": "elasticsearch", "jsonData": {}}`)
+	case "/api/datasources/uid/es2":
+		io.WriteString(w, `{"uid": "es2", "type": "elasticsearch", "jsonData": {}}`)
 	case "/api/frontend/settings":
 		// The searches' reads, not the history's.
 		if strings.HasPrefix(r.UserAgent(), "lapilli/") {
@@ -102,7 +110,7 @@ func (g *errorsGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "no", http.StatusForbidden)
 			return
 		}
-		io.WriteString(w, `{"buildInfo":{"version":"13.3.0"},"unifiedAlerting":{"alertStateHistoryBackend":"annotations"},"datasources":{"logs":{"uid":"es","type":"elasticsearch","meta":{"info":{"version":"12.9.7"}}}}}`)
+		io.WriteString(w, `{"buildInfo":{"version":"13.3.0"},"unifiedAlerting":{"alertStateHistoryBackend":"annotations"},"datasources":{"logs":{"uid":"es","type":"elasticsearch","meta":{"info":{"version":"12.9.7"}}},"logs2":{"uid":"es2","type":"elasticsearch","meta":{"info":{"version":"12.9.7"}}}}}`)
 	case "/api/annotations":
 		var from, to int64
 		fmt.Sscan(r.URL.Query().Get("from"), &from)
@@ -141,7 +149,7 @@ func (g *errorsGrafana) search(w http.ResponseWriter, r *http.Request) {
 	g.searches += len(body.Queries)
 	var out []string
 	for _, q := range body.Queries {
-		if g.fail {
+		if g.fail || g.failQuery != "" && q.Query == g.failQuery {
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprintf(w, `{"results":{%q:{"status":400,"error":"index not found"}}}`, q.RefID)
 			return
@@ -651,4 +659,12 @@ func TestServeSearchesAgents(t *testing.T) {
 	if failed, text := call(t, agent, "propose", args, &out); !failed || g.searched() != searches {
 		t.Errorf("past the tries: %v %s", failed, text)
 	}
+}
+
+// searchedTestServer is g served, its URL.
+func searchedTestServer(t *testing.T, g http.Handler) string {
+	t.Helper()
+	ts := httptest.NewServer(g)
+	t.Cleanup(ts.Close)
+	return ts.URL
 }

@@ -802,7 +802,27 @@ arguments, `--since` (whole days, 1 to 14), `--tz` and `--rules-select`
 are sent. Grafana-managed rules in `paths`, and a Loki ruler's in
 `loki-paths` (`LOKI_PATHS`), are backtested only on the data sources the
 rules serve runs read already: any other is refused, naming none of
-serve's. The comment's heading says it was judged by lapilli serve's
+serve's.
+
+Turning `--grafana-searches` on allows this: whoever may ask for a backtest
+can learn how queries the rules in effect already ask would have fired at
+other numbers (a threshold, a `for`), and nothing of other queries.
+
+With `--grafana-searches N`, a Grafana rule on Elasticsearch or
+OpenSearch is searched only when every search it asks is one a rule serve
+runs asks already, alike in all the data source is sent (its uid and type,
+the refId, the query, metrics, aggregations, time field, `intervalMs`) and in
+its `relativeTimeRange`: a changed threshold, reducer, expression or `for`
+is backtested; a changed or new query is left out on both sides, with why.
+Backtest that one with
+[`lapilli verdict --compare --grafana-searches`](verdict.md#grafana-rules-on-elasticsearch-and-opensearch)
+in the job itself, with a token of the job's own. Both sides of a request
+share `N` and `--grafana-searches-per-rule`; the period isn't shortened, so
+a rule past a cap is left out, with the flag and the most whole days that
+would fit (give fewer with `since`). No room or sweep is worked out for a
+searched rule.
+
+The comment's heading says it was judged by lapilli serve's
 record, and reads differently where that record does: catches judged
 against the incidents and impact windows serve keeps, firings by its days
 (or weeks, with `--record-by-week`) and settings. The recipes' README has each CI's token, what is sent, and
