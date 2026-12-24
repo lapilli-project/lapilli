@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-26
+
+**The ledger's schema goes from 036 to 038.** The first start of
+`lapilli serve` upgrades it, and 0.76.7 and before can't open it after.
+Going back to 0.76.7 needs a copy from before: serve makes one of a SQLite
+ledger itself, beside it, which needs the room, or doesn't start; of a
+Postgres ledger, take a dump ([docs/upgrading.md](docs/upgrading.md)).
+
+`lapilli serve` says first whether all is well and what to fix first, and its
+lists read at a glance. Datadog's metric monitors, composites among them, and
+New Relic's static NRQL conditions are replayed in its runs, and changes to
+Grafana's rules on Elasticsearch and OpenSearch are backtested. Programs sign
+in with service accounts, and a role may end. An answer given from a
+notification's link is kept until the firing is recorded. A change approved in
+Lapilli can be written where a chart's template has it as text, and undone
+there. A `keep_firing_for` is suggested for a rule that fires again soon after
+resolving. Private CAs, client certificates, Basic authentication, severity
+names of your own, Teams and Google Chat are supported.
+
+Also before upgrading:
+- `--datadog-step 15s` is refused now. It takes `10s`, `20s`, `30s` or `60s`.
+- `--datadog-max-rate`, when not given, is half the rate limit Datadog's
+  answers say, where it was 600 requests an hour. Give `600` to keep it.
+- Two recipe variables have new names, `FAIL_NO_EXPECTATION` for
+  `EXPECT_REQUIRED` and `EXPECT` for `EXPECT_FILE`. The old ones are still
+  read, so nothing needs doing now.
+- Datadog's monitors and New Relic's conditions are replayed closer to what
+  the accounts did, so their firings can differ from what 0.76.7 counted.
+
 ### Added
 
 - The changes recipes can write a new `for` that a Helm chart's template
@@ -174,7 +203,6 @@
   change to `keep_firing_for` together with the number or `for` is still not
   swept ([docs/design/keepfiringfor.md](docs/design/keepfiringfor.md), step
   3).
-
 - `lapilli serve` has service accounts: a name of its own, `sa:NAME`, with a
   viewer's role or an editor's, of every team or of one, and tokens
   (`lapilli_sa_` and 52 characters) that admins make on the Roles page or with
