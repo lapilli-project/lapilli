@@ -1896,8 +1896,9 @@ once it is judged again;
 A rule judged from Grafana's history can't be backtested from it. With
 `--grafana-searches N`, one on an Elasticsearch or OpenSearch data source
 ([what is replayed](verdict.md#grafana-rules-on-elasticsearch-and-opensearch))
-is, when you or your agent ask: a sweep, a proposed threshold or `for`, and
-the backtest made again when it is approved. `--grafana` must be https or a
+is, when you or your agent ask: a sweep, a proposed threshold or `for`, the
+backtest made again when it is approved, an incident's backtest, and a
+[pull request's](pr-backtests.md#through-lapilli-serve). `--grafana` must be https or a
 loopback address, and the token needs `datasources:query` (a Viewer's has
 it). The runs never search, so the rule is judged from Grafana's history as
 before, and its page says so.
@@ -1913,6 +1914,19 @@ before, and its page says so.
   can't be read, is refused: nothing is proposed on it. An approved change is
   refused when its search fails too; when Grafana couldn't be read it waits
   for the next round.
+- An incident's backtest searches the rules in effect over the incident's
+  hours: all share `N`, in the order of the rules. One past a cap, or whose
+  search fails, or all of them when Grafana can't be read, is listed as not
+  replayed, as without the flag. The page and the agent's answer say how many
+  were searched and how many weren't for each cap. No room is worked
+  out for them. A rule that shares its name with another, alike in group and
+  labels too, is left as it is: their firings couldn't be told apart. A
+  backtest of an incident with a change still takes
+  Prometheus rules alone.
+- A pull request's backtest searches only what the rules in effect already
+  search, and leaves a rule out rather than shorten the period
+  ([pr-backtests.md](pr-backtests.md#through-lapilli-serve)).
+- The bullets above on refusing and shortening are of a sweep and a proposal.
 - The period ends where the copies of Grafana's history of the rule end, when
   that is up to a day before where it would end.
 - Beside it: how many firings the replay of the rule as it is found, and how

@@ -44,6 +44,9 @@ type incidentBacktest struct {
 	Unreplayed []string
 	// unreplayed are the names of those rules, as the ledger names them.
 	unreplayed []string
+	// Searched says, with --grafana-searches, what of the Grafana rules on
+	// Elasticsearch and OpenSearch was searched; nil when nothing to say.
+	Searched *incidentSearched
 	// end is how long after its start the incident ended, as it was
 	// replayed (an hour for one with no end written down).
 	end time.Duration
@@ -155,9 +158,13 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	from, to := s.incidentHours(in, o, current, after)
 	within := min(s.cfg.Timeout, compareTime)
 	out := &incidentBacktest{Unreplayed: []string{}, end: in.EndOr(o.UnknownLen).Sub(in.Start)}
+	// Searched first, under its own time, which takes none from the rest.
+	found := s.searchIncident(ctx, current, from, to, within/2)
+	out.Searched = found.said
 	rctx, cancel := context.WithTimeout(s.askedFor(ctx), within)
 	defer cancel()
 	ran, fired := replay.RunEach(rctx, s.withOthers(s.h), [][]replay.Version{{{Rules: current}}}, from, to, step, s.cfg.Parallel)
+	found.into(ran[0], &fired[0])
 	plain, o, err := s.judgedAgainst(ctx, from, to, o)
 	if err != nil {
 		return nil, err
@@ -176,7 +183,7 @@ func (s *Server) backtestIncident(ctx context.Context, id string, change *incide
 	if err != nil {
 		return nil, err
 	}
-	rep.NearMisses, _, _ = source.NearMisses(rctx, s.withOthers(s.h), []replay.Version{{Rules: withoutNewRelic(current)}}, &only, plain, o, step, s.cfg.Parallel, ledger.Excusing(quiet, from, to))
+	rep.NearMisses = s.incidentNearMisses(rctx, current, found, &only, plain, o, ledger.Excusing(quiet, from, to))
 	// And, when it was caught, how much room each rule that caught it had.
 	if !s.cfg.NoRooms {
 		var roomDone bool
@@ -295,7 +302,9 @@ type incidentNow struct {
 	ThenUnknown bool
 	By          string // how much sooner or later, as a duration
 	Unreplayed  []string
-	Near        []nearLine
+	// Searched is incidentBacktest.Searched.
+	Searched *incidentSearched
+	Near     []nearLine
 	// Rooms are how far each rule that catches it now could change and
 	// still catch it, Barely that every one that isn't noisy has little.
 	Rooms  []roomLine
@@ -324,7 +333,7 @@ const (
 // ledger kept of how it was caught then.
 func incidentNowOf(lg string, in ledger.Incident, b *incidentBacktest) *incidentNow {
 	v := b.View
-	n := &incidentNow{View: v, From: v.From, To: v.To, Unreplayed: b.Unreplayed}
+	n := &incidentNow{View: v, From: v.From, To: v.To, Unreplayed: b.Unreplayed, Searched: b.Searched}
 	if len(in.CaughtBy) > 0 {
 		c := in.CaughtBy[0]
 		n.Then = &c
@@ -510,6 +519,7 @@ type incidentAskedOut struct {
 	Unchanged  *verdict.IncidentUnchangedView `json:"unchanged,omitempty" jsonschema:"the change touches nothing that decides when a rule fires: nothing was replayed"`
 	Unreplayed []string                       `json:"not_replayed" jsonschema:"rules that couldn't be replayed, each with why: one of them may catch the incident"`
 	Then       *verdict.Catch                 `json:"caught_then,omitempty" jsonschema:"the first rule that caught it as the rules stood then, and how soon, from the ledger"`
+	Searched   *incidentSearched              `json:"searched,omitempty" jsonschema:"Grafana rules on Elasticsearch and OpenSearch: how many were searched, and how many weren't, for the caps"`
 }
 
 // toolIncident is an agent backtesting one incident, with the rules in
@@ -552,7 +562,7 @@ func (s *Server) toolIncident(ctx context.Context, _ *mcp.CallToolRequest, in in
 		s.refundBusy(by, true, err)
 		return nil, out, err
 	}
-	out.View, out.Change, out.Unchanged, out.Unreplayed = b.View, b.Change, b.Unchanged, b.Unreplayed
+	out.View, out.Change, out.Unchanged, out.Unreplayed, out.Searched = b.View, b.Change, b.Unchanged, b.Unreplayed, b.Searched
 	if len(rec.CaughtBy) > 0 {
 		c := rec.CaughtBy[0]
 		out.Then = &c

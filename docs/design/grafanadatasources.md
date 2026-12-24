@@ -627,9 +627,9 @@ document. Not replayed, and listed: everything in
 [What stays out](#what-stays-out).
 
 **Step 2**: `--compare` (built) and the backtest action reading the run's
-cache for a changed number or `for`, `serve` (built), rules that mix these data
-sources with PromQL or LogQL, and the sampled `/api/v1/eval` check below if
-taken.
+cache for a changed number or `for`, `serve` (built, with the pull request
+port and an incident's backtest), rules that mix these data sources with
+PromQL or LogQL, and the sampled `/api/v1/eval` check below if taken.
 
 `lapilli serve` keeps judging these rules by Grafana's own history, which is
 what really fired, and will search only when a change is backtested:
@@ -724,6 +724,39 @@ Where the build differs from the above, or says more:
   threshold is, as for any Grafana rule, a person's to change.
 - Not built: saying that the data source plugin's version changed since the
   last backtest (question 6).
+
+### As built: the pull request port and an incident's backtest
+
+- The port replays rules anyone who opens a pull request wrote, with serve's
+  token, so it must not become a way to read an index. A rule is searched
+  only when every search it asks is one a rule in effect asks: the request
+  body as it would be sent (data source uid and type, refId, the whole model,
+  the defaults put in), and how long before an evaluation the window starts
+  and ends. It is held for both sides, `before` being the caller's too. The
+  data source's type is Grafana's word. A data source no rule in effect reads
+  is refused as without the flag, and Grafana is not asked of it.
+- Not part of that match: where the window lies over the period, which the
+  rule's group interval and `--late` set.
+- One request is one `--grafana-searches`, asked in the lane: at the lane's
+  share of the searches' pace, within its cap and time, counted as its other
+  requests. The period isn't shortened: a rule past a cap is left out on both
+  sides, with the flag and the most whole days that would fit.
+- A failed search is said in Lapilli's words alone, and a searched rule's
+  data source by its kind, without its plugin's version. No room or sweep is
+  worked out for it.
+- An incident's backtest searches the rules in effect that fit both caps, in
+  their order, counted before anything is asked, under a time of its own (half
+  of the backtest's), so that it takes none from the rest. A rule left out or
+  failed is not replayed, as without the flag, as is a rule that shares its name with
+  another: a firing and a report tell rules apart by name alone. A rule
+  judged from Grafana's history has no firings in an incident's backtest (it
+  is listed as not replayed), so a searched one's are the replay's alone.
+- What a request costs before anything is limited is bounded by the caps:
+  each count (replay.SearchCounter) stops once past one, a rule is counted
+  once, and the days that would fit are found by halving.
+- Near misses read back the numbers
+  kept, and ask within `--grafana-searches`; when looking fails with the
+  searched rules, the others are looked at without them.
 
 ## Questions
 

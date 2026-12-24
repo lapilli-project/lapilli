@@ -1123,8 +1123,9 @@ The ledger:
   --grafana-searches N
                       let a backtest of one of Grafana's rules on
                       Elasticsearch or OpenSearch, asked by a person or
-                      their agent (a sweep, a new threshold or "for", and
-                      the backtest made again when it is approved), search
+                      their agent (a sweep, a new threshold or "for", the
+                      backtest made again when it is approved, an
+                      incident's, or a pull request's), search
                       the data source through Grafana's query API, with
                       --grafana-token-file's token: N is the most searches
                       of one backtest. Off (0) by default. The runs never

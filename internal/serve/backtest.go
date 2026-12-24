@@ -118,7 +118,10 @@ type backtestPort struct {
 	logs    replay.Logs
 	lanesMu sync.Mutex
 	lanes   map[*prom.Client]*prom.Client
-	paces   map[*prom.Pace]*prom.Pace
+	// searchLanes are the lane's Limiters of the searches, by the pace
+	// each keeps a share of (searchLane).
+	searchLanes map[*prom.Pace]*prom.Limiter
+	paces       map[*prom.Pace]*prom.Pace
 	// asking are the paces of the Lokis the backtest running asks: the
 	// runs keep the lane's share of those alone while it runs.
 	asking atomic.Pointer[map[*prom.Pace]bool]
@@ -242,15 +245,51 @@ func (p *backtestPort) laneLogs(r rules.Rule) (replay.History, error) {
 	}
 	var own *prom.Pace
 	if pace := c.Limiter().Pace(); pace != nil {
-		if own = p.paces[pace]; own == nil {
-			own = pace.Share(p.share)
-			pace.Reserve(p.share, func() bool { return p.busy.Load() && p.asks(pace) })
-			p.paces[pace] = own
-		}
+		own = p.laneShare(pace)
 	}
 	l := c.Lane(prom.NewLimiterPaced(own).Within(p.laneCap), backtestQueryTimeout)
 	p.lanes[c] = l
 	return l, nil
+}
+
+// laneShare is the lane's share of pace, which the runs keep for it while a
+// backtest asking it runs. p.lanesMu is held.
+func (p *backtestPort) laneShare(pace *prom.Pace) *prom.Pace {
+	if own := p.paces[pace]; own != nil {
+		return own
+	}
+	if p.paces == nil {
+		p.paces = map[*prom.Pace]*prom.Pace{}
+	}
+	own := pace.Share(p.share)
+	pace.Reserve(p.share, func() bool { return p.busy.Load() && p.asks(pace) })
+	p.paces[pace] = own
+	return own
+}
+
+// searchLane is laneLogs of the searches: the lane's Limiter in place of
+// runs, the Limiter the runs' access would search through, at the lane's
+// share of its pace and within the lane's cap; and that pace, nil for none.
+func (p *backtestPort) searchLane(runs *prom.Limiter) (*prom.Limiter, *prom.Pace) {
+	var pace *prom.Pace
+	if runs != nil {
+		pace = runs.Pace()
+	}
+	p.lanesMu.Lock()
+	defer p.lanesMu.Unlock()
+	l := p.searchLanes[pace]
+	if l == nil {
+		var own *prom.Pace
+		if pace != nil {
+			own = p.laneShare(pace)
+		}
+		l = prom.NewLimiterPaced(own).Within(p.laneCap)
+		if p.searchLanes == nil {
+			p.searchLanes = map[*prom.Pace]*prom.Limiter{}
+		}
+		p.searchLanes[pace] = l
+	}
+	return l, pace
 }
 
 // asks says whether the backtest running asks a Loki of this pace.
@@ -1019,6 +1058,11 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 		// read them for its own rules, where a Loki's ruler runs its groups.
 		s.replayedAs().Apply(p.gone)
 		s.replayedAs().Apply(p.came)
+		// With --grafana-searches, those a rule in effect's searches cover.
+		if why := s.readSearchedSides(ctx, p); why != "" {
+			return why, nil, ""
+		}
+		eff = p.eff
 		// The two sides ask a rule's versions at one place.
 		s.askedInOnePlace().AskInOnePlace(p.gone, p.came)
 		written := map[string]bool{}
@@ -1116,6 +1160,9 @@ func (s *Server) prepare(ctx context.Context, req backtestRequest, t Trust, eff 
 			return nil, e.side + ": " + clip(verdict.Clean(err.Error()), 600)
 		}
 		*e.into = x
+	}
+	if why := s.capSearched(ctx, p); why != "" {
+		return nil, why
 	}
 	return p, ""
 }
@@ -1242,6 +1289,11 @@ func (p *prepared) checkGraph(r *rules.Rule) string {
 		}
 	}
 	for _, ref := range refs {
+		// A searched query is no expression: it is held to what a rule in
+		// effect asks (readSearchedSides).
+		if _, ok := g.Searched[ref]; ok || g.Asks[ref].Searched {
+			continue
+		}
 		expr, _ := g.Expr(ref, r.AskStep(ref))
 		before := g.Shift[ref] + reach[ref]
 		query := name + "'s query " + clip(verdict.Clean(ref), 100)
@@ -1271,7 +1323,7 @@ func (p *prepared) checkGraph(r *rules.Rule) string {
 	// 86,400 points a series.
 	proms := 0 // data source queries asked of Prometheus, as subqueries
 	for ref := range g.Data {
-		if g.Logs == "" && g.Aside[ref] == "" {
+		if _, ok := g.Searched[ref]; !ok && g.Logs == "" && g.Aside[ref] == "" {
 			proms++
 		}
 	}
@@ -1341,6 +1393,9 @@ func checkLogQL(name, expr string, before time.Duration, quote bool) string {
 type inEffectReads struct {
 	promql, logql map[string]bool
 	loki          bool
+	// search is what the rules in effect search, read when a rule of the
+	// request may need it (readSearchedSides).
+	search *inEffectSearches
 }
 
 // readsInEffect is what the rules in effect read: the version of the rules
@@ -1415,13 +1470,22 @@ func takenAs(r rules.Rule, eff inEffectReads, own bool) string {
 				uids = append(uids, d.UID)
 			}
 		}
+		// A data source the rules in effect search is taken only of a rule
+		// that is searched, or isn't replayed at all.
+		searches := !own && eff.search != nil && (!replayed || len(g.Searched) > 0)
 		for _, u := range uids {
-			if !eff.promql[u] && !eff.logql[u] || !own && (builtIn[u] || !dataSourceUID.MatchString(u)) {
+			if !eff.promql[u] && !eff.logql[u] && !(searches && eff.search.uids[u]) || !own && (builtIn[u] || !dataSourceUID.MatchString(u)) {
 				return refused
 			}
 		}
 		if replayed {
-			for _, d := range g.Data {
+			for ref, d := range g.Data {
+				if _, ok := g.Searched[ref]; ok {
+					if !searches || !eff.search.uids[d.UID] {
+						return refused
+					}
+					continue
+				}
 				if g.LokiUID(d.UID) && !eff.logql[d.UID] || !g.LokiUID(d.UID) && !eff.promql[d.UID] {
 					return refused
 				}
