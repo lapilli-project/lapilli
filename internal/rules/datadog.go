@@ -110,6 +110,9 @@ type Monitor struct {
 	// "*" alone for the monitor as one (notify_by); none when each of the
 	// query's groups does.
 	NotifyBy []string `json:"notifyBy,omitempty"`
+	// Composite is, of a composite monitor, what it is built of; nothing else
+	// but its ID, Type and Priority is then set.
+	Composite *Composite `json:"composite,omitempty"`
 }
 
 // MonitorQuery is time_aggr(window):space_aggr:metric{scope} [by {keys}]
@@ -344,6 +347,9 @@ func (m *Monitor) Notified(group map[string]string) map[string]string {
 
 // Frequency is how often Datadog evaluates a monitor of this window.
 func (m *Monitor) Frequency() time.Duration {
+	if m.Composite != nil {
+		return CompositeEvery
+	}
 	switch w := m.Query.Window; {
 	case w < 24*time.Hour:
 		return time.Minute
@@ -368,6 +374,13 @@ func (m *Monitor) Bucket() time.Duration {
 // taken to arrive late late: the longer of the two, down to a whole number
 // of Finest (rounded, when that changes it).
 func (m *Monitor) Delay(late time.Duration) (delay time.Duration, rounded bool) {
+	if c := m.Composite; c != nil {
+		for _, r := range c.Of {
+			d, round := r.Monitor.Delay(late)
+			delay, rounded = max(delay, d), rounded || round
+		}
+		return delay, rounded
+	}
 	delay = max(m.EvaluationDelay, late)
 	return delay / Finest * Finest, delay%Finest != 0
 }
@@ -411,6 +424,9 @@ func (m *Monitor) Points(late, fine time.Duration) time.Duration {
 // HostDelayed reports whether the deprecated new_host_delay applies to the
 // monitor's groups.
 func (m *Monitor) HostDelayed() bool {
+	if c := m.Composite; c != nil {
+		return slices.ContainsFunc(c.Of, func(r Rule) bool { return r.Monitor.HostDelayed() })
+	}
 	return m.HostDelay > 0 && slices.Contains(m.Query.By, "host")
 }
 
@@ -496,7 +512,7 @@ func monitorsWithin(rs []Rule) error {
 var monitorTypes = map[string]string{
 	"metric alert":              "",
 	"query alert":               "",
-	"composite":                 "a composite monitor is built of other monitors' states, which aren't replayed",
+	"composite":                 "",
 	"slo alert":                 "an SLO alert is built on an SLO's budget, not on metric history",
 	"service check":             otherEngine,
 	"process alert":             otherEngine,
@@ -574,6 +590,26 @@ func monitorRule(doc map[string]any, address string, unknown []string) Rule {
 		refuse("Terraform's plan doesn't know its %s until it is applied", k)
 	}
 	query, _ := doc["query"].(string)
+	if m.Type == "composite" {
+		if !slices.Contains(unknown, "query") {
+			c, err := parseComposite(query)
+			if m.Composite = c; err != nil {
+				refuse("%v", err)
+			}
+		}
+		if o, _ := doc["options"].(map[string]any); o != nil {
+			if h, set := o["timeout_h"]; set && h != nil && fmt.Sprint(h) != "0" {
+				refuse("a composite's timeout_h isn't replayed")
+			}
+		}
+		if m.Composite != nil && len(why) == 0 {
+			m.Composite.whole = true
+			refuse("%v", errNotLinked) // until LinkMonitors
+		}
+		r.Unsupported = strings.Join(why, "; ")
+		r.Digest = m.digest()
+		return r
+	}
 	q, err := parseMonitorQuery(query)
 	switch {
 	case monitorTypes[m.Type] != "" || slices.Contains(unknown, "query"):

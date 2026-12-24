@@ -267,6 +267,7 @@ func (a *Alarms) Read(ctx context.Context) ([]rules.Rule, []rules.Doc, error) {
 	// Each condition is a document of its own: those of one name are told
 	// apart once all are read.
 	rules.TellConditionsApart(rs)
+	rules.LinkMonitors(rs)
 	a.mu.Lock()
 	a.docs, a.read = kept, a.now()
 	now := map[string]bool{}

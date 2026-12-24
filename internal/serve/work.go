@@ -967,6 +967,9 @@ func (s *Server) find(parent context.Context, from, to time.Time) (ledger.Found,
 				if groups[since][r.Name] {
 					if r.Monitor != nil {
 						monitors = append(monitors, r.Name)
+						for _, p := range r.Parts() {
+							monitors = append(monitors, p.Name) // a composite's
+						}
 					}
 					rv.Rules = append(rv.Rules, r)
 				}
@@ -1228,6 +1231,7 @@ func (s *Server) parseVersion(ctx context.Context, v ledger.Version) (parsedVers
 			rs = append(rs, r)
 		}
 	}
+	rules.NameParts(rs)
 	as.Apply(rs)
 	s.sayUnplaced(as.Unplaced)
 	kept = parsedVersion{Rules: rs}

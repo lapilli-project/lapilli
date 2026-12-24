@@ -2494,8 +2494,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 	var reads []rules.RecordingRead
 	if len(f.compare) > 0 {
 		var noneSelected error
+		var read []rules.Rule
 		for _, p := range f.compare {
-			rs, err := loadRules(f, p)
+			rs, err := loadRules(f, p, &read)
 			// None there, or none the selector keeps: a side with no
 			// rules, as lapilli serve's backtests take it.
 			if err != nil && !errors.Is(err, rules.ErrNoneInDir) && !errors.Is(err, rules.ErrNoneSelected) {
@@ -2504,9 +2505,9 @@ func verdictOn(args []string, sample history, stdout, stderr io.Writer) int {
 			if errors.Is(err, rules.ErrNoneSelected) && noneSelected == nil {
 				noneSelected = err
 			}
-			f.applyRead(rs)
 			was = append(was, rs...)
 		}
+		rules.LinkMonitorsTo(was, read)
 		// No rule left on either side, and the selector kept nothing of a
 		// side it was given documents of: a selector that matches nothing
 		// (a label's name mistyped), said as ever, not taken for two sets
@@ -3885,23 +3886,26 @@ func loadVersions(f *verdictFlags) ([]replay.Version, error) {
 		return nil, nil
 	}
 	var versions []replay.Version
+	var read [][]rules.Rule // each version's, those --rule leaves out too
 	n := 0
 	for _, rf := range f.rules {
 		i := slices.IndexFunc(versions, func(v replay.Version) bool { return v.From.Equal(rf.from) })
 		if i < 0 {
-			versions = append(versions, replay.Version{From: rf.from})
+			versions, read = append(versions, replay.Version{From: rf.from}), append(read, nil)
 			i = len(versions) - 1
 		}
-		rs, err := loadRules(f, rf.path)
+		rs, err := loadRules(f, rf.path, &read[i])
 		if err != nil && !(len(f.compare) > 0 && (errors.Is(err, rules.ErrNoneInDir) || errors.Is(err, rules.ErrNoneSelected))) {
 			return nil, err
 		}
 		if errors.Is(err, rules.ErrNoneSelected) && f.noneSelected == nil {
 			f.noneSelected = err
 		}
-		f.applyRead(rs)
 		versions[i].Rules = append(versions[i].Rules, rs...)
 		n += len(rs)
+	}
+	for i := range versions {
+		rules.LinkMonitorsTo(versions[i].Rules, read[i])
 	}
 	slices.SortFunc(versions, func(a, b replay.Version) int { return a.From.Compare(b.From) })
 	// Only the latest version from before the period matters: it is the one
@@ -3929,8 +3933,8 @@ func loadVersions(f *verdictFlags) ([]replay.Version, error) {
 
 // loadRules reads the rules in a file or directory that --rules-select
 // keeps, whose names match --rule, or all of them; what it passed over is
-// added to f.picked.
-func loadRules(f *verdictFlags, path string) ([]rules.Rule, error) {
+// added to f.picked, and every rule it read to read.
+func loadRules(f *verdictFlags, path string, read *[]rules.Rule) ([]rules.Rule, error) {
 	pick := rules.Picking{Select: f.rulesSelect, Monitors: f.dd.base != ""}
 	if f.newrelic != "" {
 		pick.NewRelic, _ = source.NewRelicAccount(f.newrelic)
@@ -3962,7 +3966,9 @@ func loadRules(f *verdictFlags, path string) ([]rules.Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	kept := rs[:0]
+	f.applyRead(rs)
+	*read = append(*read, rs...)
+	var kept []rules.Rule
 	for _, r := range rs {
 		if f.ruleRE == nil || f.ruleRE.MatchString(r.Name) {
 			kept = append(kept, r)

@@ -158,6 +158,25 @@ func TestDatadogVerdict(t *testing.T) {
 	}
 }
 
+// A composite's monitors may be in another file, or left out by --rule, on
+// either side of --compare.
+func TestDatadogCompositeAcrossFiles(t *testing.T) {
+	m, c := write(t, "monitors.json", ddMonitors), write(t, "composites.json", `[{"id": 9, "name": "Both", "type": "composite", "query": "7 && 7"}]`)
+	inc := write(t, "incidents.yaml", `incidents:
+  - {id: INC-1, title: Slow, start: "2026-11-01T02:10:00Z", end: "2026-11-01T02:50:00Z"}
+`)
+	changed := write(t, "changed.json", strings.ReplaceAll(strings.ReplaceAll(ddMonitors, "> 5", "> 10"), `"critical": 5`, `"critical": 10`))
+	for name, args := range map[string][]string{
+		"two files": {"--rules", m, "--rules", c}, "the other first": {"--rules", c, "--rules", m},
+		"--rule": {"--rules", c, "--rules", m, "--rule", "^Both$"}, "--compare": {"--rules", m, "--rules", c, "--compare", changed, "--compare", c, "--rule", "^Both$"},
+	} {
+		code, out, errs := ddRun(t, &ddStand{}, append(append(ddKeys(t), "--incidents", inc), args...)...)
+		if code != 0 || !strings.Contains(out, "Both") || strings.Contains(out+errs, "among those read") || name == "--compare" && strings.Contains(out, "Nothing that decides") {
+			t.Errorf("%s: exit %d\n%s%s", name, code, out, errs)
+		}
+	}
+}
+
 // A monitor an incident came close to is a near miss, and a change to its
 // threshold is swept beside the comparison.
 func TestDatadogNearAndSweepChanged(t *testing.T) {

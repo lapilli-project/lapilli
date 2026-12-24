@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -193,8 +194,14 @@ type Place struct{ Namespace, Group string }
 func (p Replaying) Apply(rs []Rule) {
 	for i := range rs {
 		rs[i].Late, rs[i].Scrape = p.Late.Of(rs[i]), p.Scrape
-		if rs[i].Monitor != nil {
+		if m := rs[i].Monitor; m != nil {
 			rs[i].Points = p.Points
+			if m.Composite != nil {
+				m2, c := *m, *m.Composite
+				c.Of = slices.Clone(c.Of)
+				p.Apply(c.Of)
+				m2.Composite, rs[i].Monitor = &c, &m2
+			}
 		}
 		if rs[i].unread != nil && (len(p.Kinds) > 0 || len(p.PromQLTypes) > 0) {
 			// Read again, with what Grafana says its data sources are, and

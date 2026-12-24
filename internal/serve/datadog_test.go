@@ -27,6 +27,7 @@ const ddSite = "https://api.datadoghq.com"
 // whose checkout is over its threshold from 06:00 to 06:30 on the day before
 // now, as INC-1 asks, and a composite monitor, which isn't replayed.
 type ddStand struct {
+	more  []map[string]any // monitors beside ddMonitors
 	mu    sync.Mutex
 	asked []string
 }
@@ -51,7 +52,7 @@ func (s *ddStand) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/monitor":
-		return answer(ddMonitors)
+		return answer(slices.Concat(ddMonitors, s.more))
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/metrics/"):
 		return answer(map[string]any{"type": "gauge"})
 	}
@@ -136,6 +137,51 @@ func ddReport(t *testing.T, s *Server) map[string][]verdict.RuleResult {
 	return got
 }
 
+// A composite of monitors that are replayed is replayed and judged too, two
+// minutes on, and asks for nothing they don't.
+func TestDatadogCompositeInServe(t *testing.T) {
+	parallel(t)
+	quiet := map[string]any{"id": 105, "name": "Checkout quiet", "type": "metric alert", "query": "avg(last_5m):avg:checkout.latency{*} by {service} < 0.5",
+		"options": map[string]any{"thresholds": map[string]any{"critical": 0.5}}}
+	alone, st := &ddStand{more: []map[string]any{quiet}}, &ddStand{more: []map[string]any{
+		{"id": 104, "name": "Checkout, not quiet", "type": "composite", "query": "101 && !(105)", "options": map[string]any{}}, quiet}}
+	ddServer(t, alone)
+	got := ddReport(t, ddServer(t, st))
+	if c := got["Checkout, not quiet"]; len(c) != 1 || !c[0].Replayed || c[0].Firings != 1 || c[0].White != 1 || c[0].Unsupported != "" {
+		t.Errorf("the composite: %+v", c)
+	}
+	if len(alone.asked) == 0 || len(st.asked) != len(alone.asked) {
+		t.Errorf("%d requests with it, %d without", len(st.asked), len(alone.asked))
+	}
+}
+
+// A composite's monitors are called in a run as the rules are, told apart where
+// two share a name: what fired before is found under that.
+func TestDatadogCompositePartsNamed(t *testing.T) {
+	parallel(t)
+	s := ddServer(t, &ddStand{more: []map[string]any{
+		{"id": 104, "name": "Both", "type": "composite", "query": "101 && 105", "options": map[string]any{}},
+		{"id": 105, "name": "Checkout latency", "type": "metric alert", "query": "avg(last_5m):avg:checkout.latency{*} by {service} > 7",
+			"options": map[string]any{"thresholds": map[string]any{"critical": 7}}}}})
+	vs, err := s.versions(context.Background(), now.Add(-48*time.Hour), now)
+	if err != nil || len(vs) == 0 {
+		t.Fatal(len(vs), err)
+	}
+	named := map[string]bool{}
+	var parts []string
+	for _, r := range vs[len(vs)-1].Rules {
+		named[r.Name] = true
+		if r.Name == "Both" {
+			for _, p := range r.Parts() {
+				parts = append(parts, p.Name)
+			}
+		}
+	}
+	if len(parts) != 2 || parts[0] == parts[1] || !named[parts[0]] || !named[parts[1]] {
+		t.Errorf("built of %q, of the rules %v", parts, named)
+	}
+}
+
 // The monitors are replayed in a run and judged as any rule is, the one
 // that isn't replayed listed with why; only the three reads are asked.
 func TestDatadogReplayedInServe(t *testing.T) {
@@ -147,7 +193,7 @@ func TestDatadogReplayedInServe(t *testing.T) {
 	if len(m) != 1 || !m[0].Replayed || m[0].Firings != 1 || m[0].White != 1 || m[0].Unsupported != "" {
 		t.Errorf("the replayed monitor: %+v", m)
 	}
-	if c := got["Checkout and search"]; len(c) != 1 || c[0].Replayed || !strings.Contains(c[0].Unsupported, "composite") {
+	if c := got["Checkout and search"]; len(c) != 1 || c[0].Replayed || !strings.Contains(c[0].Unsupported, "built of monitor 103, which isn't among those read") {
 		t.Errorf("the composite monitor: %+v", c)
 	}
 	_, docs, err := s.readRules(context.Background())

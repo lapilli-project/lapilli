@@ -14,6 +14,9 @@ func (r Rule) parsedKind() (expr, kind string, ok bool) {
 	case r.Monitor != nil:
 		// Never a PromQL rule's: its query is Datadog's own, and Digest, in
 		// its Key, holds all of it.
+		if r.Monitor.Composite != nil {
+			return r.Digest, " datadog composite", r.Unsupported == ""
+		}
 		return r.Monitor.Query.Metric, " datadog", r.Unsupported == ""
 	case r.Logs != "":
 		expr, ok = parsedLogQL(r.Expr)

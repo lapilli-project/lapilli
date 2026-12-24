@@ -54,6 +54,8 @@ type Unrecorded struct {
 	// Below says it fires under its threshold.
 	Monitor bool `json:"monitor,omitempty"`
 	Below   bool `json:"below,omitempty"`
+	// Composite says it is a Datadog composite, with no threshold of its own.
+	Composite bool `json:"composite,omitempty"`
 	// Alerts is how many alerts (label sets) fired; Top, those that fired
 	// most, TopShown at most, each by the labels that tell them apart.
 	Alerts int          `json:"alerts"`
@@ -226,6 +228,8 @@ func (u Unrecorded) textIn(say Say, labels bool) string {
 		}
 	}
 	switch {
+	case u.Composite:
+		add(say("Write down whether they mattered, or fix what fires them."))
 	case u.Monitor && u.Happened() && u.Below:
 		add(say("A lower threshold or a longer window would hide them: write down whether they mattered, or fix what fires them."))
 	case u.Monitor && u.Happened():

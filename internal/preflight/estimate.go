@@ -696,8 +696,8 @@ func (p *run) datadogRequests(ctx context.Context, rs []rules.Rule) (asked, page
 		listed++
 		if r.Unsupported == "" {
 			monitors = append(monitors, r)
-			for _, q := range r.Monitor.Query.Metrics() {
-				metrics[q.Metric] = true
+			for _, m := range r.Metrics() {
+				metrics[m] = true
 			}
 		}
 	}

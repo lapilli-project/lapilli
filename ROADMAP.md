@@ -373,7 +373,7 @@ its own, the others held, the report naming which each row moves.
   Datadog's monitors and New Relic's alert conditions the same way since
   0.67, from their events. Datadog's metric monitors of the plain query form,
   with `.rollup()` or `.fill()`, of arithmetic between such metrics, with
-  `default_zero()` or not, and of a change too, are also replayed, from files by
+  `default_zero()` or not, and of a change too, and composites of them, are also replayed, from files by
   `lapilli verdict --datadog` and, read with `--alarms`, by `lapilli serve` too
   ([docs/design/datadog.md](docs/design/datadog.md), steps 1 and 2 in part),
   and New Relic's
