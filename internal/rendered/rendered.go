@@ -59,6 +59,13 @@ type Input struct {
 	Envs   []Env  `json:"envs"`
 	Add    bool   `json:"add"`
 	Shared bool   `json:"shared"`
+	// Templates are RENDER_TEMPLATES: those a literal for may be written in.
+	Templates []string `json:"templates,omitempty"`
+	// Literal says the value was written on a line of a template, so that
+	// check holds to it as such: other rules may read that line, which
+	// TemplatesShared (RENDER_TEMPLATES_SHARED) allows.
+	Literal         bool `json:"literal,omitempty"`
+	TemplatesShared bool `json:"templates_shared,omitempty"`
 }
 
 var (
@@ -195,6 +202,9 @@ type match struct {
 	source string
 	data   []byte // the document it is in
 	rule   rules.Rule
+	// doc and index are its document in the render and its place among that
+	// document's rules.
+	doc, index int
 }
 
 // find is the one rule of the change in each environment that renders it
@@ -207,16 +217,16 @@ func find(in Input) ([]match, error) {
 			return nil, err
 		}
 		var here []match
-		for _, d := range docs {
+		for i, d := range docs {
 			// A document without rules, or that doesn't read as them, has
 			// none to change.
 			rs, err := rules.Parse(d.data)
 			if err != nil {
 				continue
 			}
-			for _, r := range rs {
+			for j, r := range rs {
 				if r.Name == in.Change.Name && r.Group == in.Change.Group && hashOf(r) == in.Change.BeforeHash {
-					here = append(here, match{env: e, source: d.source, data: d.data, rule: r})
+					here = append(here, match{env: e, source: d.source, data: d.data, rule: r, doc: i, index: j})
 				}
 			}
 		}
@@ -263,6 +273,8 @@ type Plan struct {
 	// Added says no values file of an environment that renders the rule
 	// set the key.
 	Added bool `json:"added"`
+	// Literal says File is a template and Content has the value on Line.
+	Literal bool `json:"literal,omitempty"`
 }
 
 // templateFile is the template helm names source in the repository: the
@@ -465,71 +477,112 @@ type Changed struct {
 // Result is what the value written changes.
 type Result struct {
 	Changed []Changed `json:"changed"`
+	// Rules are the other rules that read the line of a template written
+	// (RENDER_TEMPLATES_SHARED).
+	Rules []RuleRef `json:"rules,omitempty"`
+}
+
+// RuleRef names a rule.
+type RuleRef struct {
+	Group string `json:"group"`
+	Name  string `json:"name"`
 }
 
 // Verify holds each environment's render with the value written to the one
 // without: one rule's one field, to what Lapilli wrote, where the proposal
 // was made; nothing anywhere else unless Shared, and then the same field of
-// the same rule.
+// the same rule. Written on a line of a template (Literal), other rules that
+// waited as long may change with it to the same, with TemplatesShared.
 func Verify(ctx context.Context, in Input) (Result, error) {
 	if err := in.check(true); err != nil {
 		return Result{}, err
+	}
+	if in.Literal && in.Change.Field != "for" {
+		return Result{}, refuse("only a for is written in a template")
 	}
 	matches, err := find(in)
 	if err != nil {
 		return Result{}, err
 	}
 	var res Result
+	seen := map[RuleRef]bool{}
 	for _, e := range in.Envs {
 		made := slices.ContainsFunc(matches, func(m match) bool { return m.env.Name == e.Name })
-		changed, err := compare(ctx, in.Change, e, made)
+		c, err := compare(ctx, in, matches[0].rule.For, e, made)
 		if err != nil {
 			return Result{}, err
 		}
 		switch {
-		case made && len(changed) == 0:
+		case made && !c.own:
 			return Result{}, refuse("the value written changes nothing that RENDER%s renders", label(e))
-		case !made && len(changed) > 0 && !in.Shared:
+		case !made && len(c.diffs) > 0 && !in.Shared:
 			return Result{}, refuse("the value written would change the rule in environment %s too, where the proposal wasn't made: that needs RENDER_SHARED=true", e.Name)
 		}
-		for _, d := range changed {
+		for _, d := range c.diffs {
 			res.Changed = append(res.Changed, Changed{Env: e.Name, Diff: d, Other: !made})
 		}
+		for _, r := range c.others {
+			if !seen[r] {
+				seen[r] = true
+				res.Rules = append(res.Rules, r)
+			}
+		}
+	}
+	if len(res.Rules) > 0 && !in.TemplatesShared {
+		var names []string
+		for _, r := range res.Rules[:min(len(res.Rules), 10)] {
+			names = append(names, fmt.Sprintf("%.60q of %.60q", r.Name, r.Group))
+		}
+		s := "s"
+		if len(res.Rules) == 1 {
+			s = ""
+		}
+		return Result{}, refuse("the line written sets the for of %d other rule%s too, which RENDER_TEMPLATES_SHARED=true writes with it: %s", len(res.Rules), s, strings.Join(names, ", "))
 	}
 	return res, nil
 }
 
-// compare is the diff of each rule e renders differently after, an error
-// when anything else differs.
-func compare(ctx context.Context, c Change, e Env, made bool) ([]string, error) {
+// compared is what an environment renders differently: the diff of each
+// rule, whether the proposal's own is among them, and the others that read
+// the template's line written.
+type compared struct {
+	diffs  []string
+	own    bool
+	others []RuleRef
+}
+
+// compare is what e renders differently after, an error when anything
+// differs that may not. old is how long the proposal's rule waited.
+func compare(ctx context.Context, in Input, old time.Duration, e Env, made bool) (compared, error) {
+	var out compared
+	c := in.Change
 	before, err := readOutput(e.Before)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	after, err := readOutput(e.After)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	if len(before) != len(after) {
-		return nil, refuse("with the value written, RENDER%s renders %d documents, not %d", label(e), len(after), len(before))
+		return out, refuse("with the value written, RENDER%s renders %d documents, not %d", label(e), len(after), len(before))
 	}
-	var diffs []string
 	for i := range before {
 		if bytes.Equal(before[i].data, after[i].data) {
 			continue
 		}
-		w := walker{change: c}
+		w := walker{change: c, any: in.Literal}
 		a, err1 := rules.DecodeYAML(ctx, before[i].data)
 		b, err2 := rules.DecodeYAML(ctx, after[i].data)
 		if err1 != nil || err2 != nil || len(a) != len(b) {
-			return nil, refuse("with the value written, %s differs and doesn't read as YAML", describe(before[i], nil))
+			return out, refuse("with the value written, %s differs and doesn't read as YAML", describe(before[i], nil))
 		}
 		for j := range a {
 			if err := w.walk(ctx, a[j], b[j], "", ""); err != nil {
 				if Refused(err) {
 					err = refuse("with the value written, %s would change at %v", describe(before[i], a[j]), err)
 				}
-				return nil, err
+				return out, err
 			}
 		}
 		// The rules as Lapilli reads them: each changed one must be the
@@ -540,7 +593,7 @@ func compare(ctx context.Context, c Change, e Env, made bool) ([]string, error) 
 			continue
 		}
 		if err1 != nil || err2 != nil || len(was) != len(is) {
-			return nil, refuse("with the value written, the rules of %s don't read", describe(before[i], a[0]))
+			return out, refuse("with the value written, the rules of %s don't read", describe(before[i], a[0]))
 		}
 		differ := 0
 		for j := range was {
@@ -549,29 +602,50 @@ func compare(ctx context.Context, c Change, e Env, made bool) ([]string, error) 
 			}
 			differ++
 			r := was[j]
-			if r.Name != c.Name || r.Group != c.Group {
-				return nil, refuse("with the value written, the rule %q of group %q would change too", r.Name, r.Group)
+			named := r.Name == c.Name && r.Group == c.Group
+			if !named && !in.Literal {
+				return out, refuse("with the value written, the rule %q of group %q would change too", r.Name, r.Group)
 			}
 			want, err := expected(r, c)
 			if err != nil {
-				return nil, err
+				return out, err
 			}
-			if want.Key() != is[j].Key() {
-				return nil, refuse("RENDER%s renders the value as %s, not as Lapilli wrote it", label(e), shown(is[j], c))
+			if butDigest(want, c) != butDigest(is[j], c) {
+				return out, refuse("RENDER%s renders the value as %s, not as Lapilli wrote it", label(e), shown(is[j], c))
+			}
+			if in.Literal {
+				if r.For != old {
+					return out, refuse("with the value written, the rule %q of group %q, which waited %s, would change too", r.Name, r.Group, rules.Duration(r.For))
+				}
+				// Another than the proposal's rule reads the line too.
+				if !named || made && hashOf(r) != c.BeforeHash {
+					out.others = append(out.others, RuleRef{Group: r.Group, Name: r.Name})
+					continue
+				}
 			}
 			// Where the proposal was made, the one rule it was made for
 			// changes, to what Lapilli wrote: not another of its name.
 			if made && (hashOf(r) != c.BeforeHash || hashOf(is[j]) != c.AfterHash) {
-				return nil, refuse("with the value written, another rule %q of group %q would change, or this one into something Lapilli didn't write", r.Name, r.Group)
+				return out, refuse("with the value written, another rule %q of group %q would change, or this one into something Lapilli didn't write", r.Name, r.Group)
 			}
+			out.own = true
 		}
 		// Each difference found is one of a rule Lapilli reads.
 		if differ != len(w.changed) {
-			return nil, refuse("with the value written, %s differs where no rule is read", describe(before[i], a[0]))
+			return out, refuse("with the value written, %s differs where no rule is read", describe(before[i], a[0]))
 		}
-		diffs = append(diffs, w.changed...)
+		out.diffs = append(out.diffs, w.changed...)
 	}
-	return diffs, nil
+	return out, nil
+}
+
+// butDigest is a rule's key without what a Grafana rule's says of how all of
+// it is written, which a for changes too: the walker holds the rest of it.
+func butDigest(r rules.Rule, c Change) string {
+	if c.Field == "for" {
+		r.Digest = ""
+	}
+	return r.Key()
 }
 
 // expected is r with the change made.
@@ -656,7 +730,10 @@ func describe(d document, v any) string {
 // walker compares two documents, letting only the change's field of its
 // rule differ.
 type walker struct {
-	change  Change
+	change Change
+	// any lets every rule's for differ, not the change's alone: what reads a
+	// template's line is held by its rules as Lapilli reads them.
+	any     bool
 	changed []string // the diff of each rule that differs
 	depth   int
 }
@@ -672,12 +749,13 @@ func (w *walker) walk(ctx context.Context, a, b any, path, group string) error {
 		if !ok {
 			return refuse("%.200s", path)
 		}
-		if name, _ := x["alert"].(string); name == w.change.Name && group == w.change.Group {
+		if name, ok := x["alert"].(string); ok && (w.any || name == w.change.Name && group == w.change.Group) {
 			return w.rule(x, y, path)
 		}
+		isGroup := false
 		if g, ok := x["name"].(string); ok {
 			if _, rs := x["rules"]; rs {
-				group = g
+				group, isGroup = g, true
 			}
 		}
 		keys := make([]string, 0, len(x))
@@ -694,6 +772,12 @@ func (w *walker) walk(ctx context.Context, a, b any, path, group string) error {
 			v, ok := y[k]
 			if !ok {
 				return refuse("%.200s, which goes", join(path, k))
+			}
+			if isGroup && k == "rules" && w.change.Field == "for" {
+				if err := w.grafana(ctx, x, v, join(path, k), group); err != nil {
+					return err
+				}
+				continue
 			}
 			if err := w.walk(ctx, x[k], v, join(path, k), group); err != nil {
 				return err
@@ -743,6 +827,43 @@ func (w *walker) walk(ctx context.Context, a, b any, path, group string) error {
 		}
 		return nil
 	}
+}
+
+// grafana compares a group's rules, a Grafana provisioning file's among
+// them: such a rule has no alert, and may differ in its for as a Prometheus
+// rule may, when it is the change's as rules.Parse names it.
+func (w *walker) grafana(ctx context.Context, g map[string]any, b any, path, group string) error {
+	x, ok1 := g["rules"].([]any)
+	y, ok2 := b.([]any)
+	if !ok1 || !ok2 || len(x) != len(y) {
+		return w.walk(ctx, g["rules"], b, path, group)
+	}
+	for i := range x {
+		at := fmt.Sprintf("%s[%d]", path, i)
+		a, ok1 := x[i].(map[string]any)
+		c, ok2 := y[i].(map[string]any)
+		if ok1 && ok2 && a["alert"] == nil && a["data"] != nil && !equal(a, c) && (w.any || w.isGrafana(g, a)) {
+			if err := w.rule(a, c, at); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := w.walk(ctx, x[i], y[i], at, group); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isGrafana reports whether rule, in the group g, reads as the change's:
+// its name and group as rules.Parse gives them.
+func (w *walker) isGrafana(g, rule map[string]any) bool {
+	data, err := yaml.Marshal(map[string]any{"apiVersion": 1, "groups": []any{map[string]any{"name": g["name"], "folder": g["folder"], "rules": []any{rule}}}})
+	if err != nil {
+		return false
+	}
+	rs, err := rules.Parse(data)
+	return err == nil && len(rs) == 1 && rs[0].Name == w.change.Name && rs[0].Group == w.change.Group
 }
 
 // rule compares the change's rule: only its for, or its expr, may differ.
