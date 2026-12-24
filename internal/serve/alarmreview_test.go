@@ -122,6 +122,7 @@ func TestAlarmUndoAsAWrite(t *testing.T) {
 			cw := cloudWatchAlarms()
 			s := cwServer(t, cw, nil)
 			s.now = func() time.Time { return now.Add(13 * weekLen) }
+			writtenLately(t, s)
 			s.proposeFound(ctx)
 			del := deleted(t, s, "latency")
 			set(s)
@@ -276,6 +277,7 @@ func TestAlarmUndoDeletionReadBehind(t *testing.T) {
 	cw := cloudWatchAlarms()
 	s := cwServer(t, cw, nil)
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	s.proposeFound(ctx)
 	del := deleted(t, s, "latency")
 	s.now = time.Now
@@ -686,6 +688,7 @@ func TestAlarmUnknownFieldNotDeleted(t *testing.T) {
 	s := cwServer(t, cw, nil)
 	h := s.Handler()
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	if err := s.proposeFound(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -733,6 +736,7 @@ func TestAlarmProposeFoundGoesOn(t *testing.T) {
 	s := cwServer(t, cw, nil)
 	cw.FailNamed = map[string]bool{"checkout-5xx": true}
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	if err := s.proposeFound(ctx); err != nil {
 		t.Fatalf("proposing: %v", err)
 	}

@@ -340,3 +340,16 @@ func TestDigestUnrecorded(t *testing.T) {
 		t.Error("/rules/Errors: said once the week has a record")
 	}
 }
+
+// writtenLately writes an incident down a week before s's clock, one no
+// firing of the tests catches: with it, Lapilli may propose retiring a
+// rule that never fired (incidentWritten).
+func writtenLately(t *testing.T, s *Server) {
+	t.Helper()
+	in := keptIncident
+	in.ID, in.Start = "INC-LATELY", s.now().Add(-weekLen)
+	in.End = in.Start.Add(30 * time.Minute)
+	if _, err := s.l.Put(context.Background(), in, "ana", s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+}

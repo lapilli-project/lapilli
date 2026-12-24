@@ -1434,6 +1434,7 @@ func TestSilentLeavesOutUnreplayed(t *testing.T) {
 		t.Fatalf("the alarm, read: %+v %v", f.rule, err)
 	}
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	silent, err := s.silentRules(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -1524,4 +1525,71 @@ func TestTitlesLinkNothing(t *testing.T) {
 	if body := (&Server{}).draftBody(ledger.ExpectDraft{ID: 12, Rule: "Errors", DecidedBy: "ana"}); strings.Contains(body, "#12") || !strings.Contains(body, "(draft 12)") {
 		t.Errorf("a draft's description: %q", body)
 	}
+}
+
+// A rule that never fired is proposed for retiring by Lapilli only once an
+// incident was written down in the twelve weeks, an impact window nobody
+// decided not one, and never a critical rule, by the severity labels and
+// critical severities serve is given. A person proposes it all the same.
+func TestProposeSilentNeedsARecordAndNotCritical(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, dir := changesServer(t, func(c *Config) {
+		c.Options.SeverityLabels = []string{"priority"}
+		c.CriticalSeverities = []string{"critical", "p1"}
+	})
+	os.WriteFile(filepath.Join(dir, "quiet.yaml"), []byte(`groups:
+  - name: quiet
+    rules:
+      - {alert: CertExpires, expr: cert_days < 7, labels: {severity: critical}}
+      - {alert: SiteDown, expr: up == 0, labels: {priority: p1}}
+      - {alert: DiskSlow, expr: disk_slow > 1, labels: {severity: warning}}
+`), 0o644)
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs(ctx, true)
+	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	proposed := func() (names []string) {
+		t.Helper()
+		if err := s.proposeFound(ctx); err != nil {
+			t.Fatal(err)
+		}
+		ps, err := s.l.Proposals(ctx, ledger.ProposalQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ps {
+			if proposalEvidence(p).From == "silent" {
+				names = append(names, p.Rule)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	silent, err := s.silentRules(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"CertExpires", "SiteDown", "DiskSlow"} {
+		if !slices.Contains(silent, name) {
+			t.Fatalf("silent: %q", silent)
+		}
+	}
+	// The only incident written down began before the twelve weeks.
+	if got := proposed(); len(got) != 0 {
+		t.Errorf("with no incident in the twelve weeks: %q", got)
+	}
+	writtenLately(t, s)
+	ledgerExec(t, s, "UPDATE incidents SET origin = 'impact' WHERE key = 'INC-LATELY'")
+	if got := proposed(); len(got) != 0 {
+		t.Errorf("with an impact window nobody decided: %q", got)
+	}
+	ledgerExec(t, s, "UPDATE incidents SET origin = 'ui' WHERE key = 'INC-LATELY'")
+	got := proposed()
+	if !slices.Contains(got, "DiskSlow") || slices.Contains(got, "CertExpires") || slices.Contains(got, "SiteDown") {
+		t.Errorf("proposed as never fired: %q", got)
+	}
+	proposeRule(t, s.Handler(), "CertExpires", "delete", nil)
 }

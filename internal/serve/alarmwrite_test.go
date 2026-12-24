@@ -453,6 +453,7 @@ func TestAlarmCloudWatchRetire(t *testing.T) {
 	copyFirings(t, s, "cw", "2026-11-01T00:00:00Z", "2026-11-03T00:00:00Z",
 		`{"rule":"cpu-high","labels":{"alarm_id":"`+cw.ARN("cpu-high")+`"},"start":"2026-11-02T06:00:00Z","end":"2026-11-02T06:30:00Z"}`+"\n")
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	id := proposeRule(t, h, "cpu-high", "disable", url.Values{"from": {"silent"}})
 	p := state(t, s, id)
 	if ev := proposalEvidence(p); p.Path != ledger.PathAlarm || !ev.OffOnly || ev.Record == nil {
@@ -481,6 +482,7 @@ func TestAlarmCloudWatchRetire(t *testing.T) {
 	raw := ""
 	s.look(ctx, &raw)
 	s.now = func() time.Time { return now.Add(18 * weekLen) }
+	writtenLately(t, s)
 	if err := s.proposeFound(ctx); err != nil {
 		t.Fatal(err)
 	}
