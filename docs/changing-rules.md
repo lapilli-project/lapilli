@@ -4,7 +4,12 @@ Lapilli reads by default, and changes only what a person approves
 ([docs/design/changes.md](design/changes.md)). It proposes changes to
 rules from what it finds: a longer `for` for a noisy rule, the threshold or
 `for` that would have caught a near miss, retiring a spare rule or one that
-never fired in twelve weeks. Each proposal is one rule, with the change
+never fired in twelve weeks. It proposes retiring one that never fired only
+if an incident was written down that began in those twelve weeks (an impact
+window nobody has decided isn't one), and never a critical one
+(`--critical-severities`): a rule on a certificate's expiry or a site being
+down is silent while all is well. A person can still propose it from the
+rule's page. Each proposal is one rule, with the change
 written as where the rule is kept expects it, and its evidence: the change
 backtested over the twelve weeks to now (firings, incidents caught, lost or
 caught later), or, for retiring, what the rule did, with the caveat that a
@@ -75,7 +80,9 @@ Nothing is changed until a person approves it, on its page, in a browser:
   one before it was raised too, unless it was carried out already. No one
   approves their own proposal, or one an agent made for them, in any letter
   case. An undo of an applied change is the exception: the one approver
-  who asks for it approves it, whatever `--approvals` says.
+  who asks for it approves it, whatever `--approvals` says. Name two people
+  or a group: with one approver alone, what they propose, no one approves,
+  and `lapilli preflight` says so.
 - The form is signed for the person and the proposal as it stood, and comes
   from the page itself (`Sec-Fetch-Site: same-origin`). The API, MCP and
   every token can't approve.
@@ -111,7 +118,10 @@ would now be missed), and the rule as it was is kept for undo. Then:
   Gerrit, where it is a change for review. The recipe reaches
   `--jobs-listen` with the token in `--changes-recipe-token-file`, which can
   read the changes approved and say what became of each pull request, and
-  nothing else. The recipe takes as the change's only a pull request it
+  nothing else. Without that token no recipe can read them: an approved
+  change waits, and the proposal's page, the proposals page, the log at
+  start and `lapilli preflight` say so. A person can make the change from
+  the diff on its page. The recipe takes as the change's only a pull request it
   opened: from the repository itself, into the base branch, by its own
   account, or, when the host refuses another, the one open from Lapilli's
   branch there; never one from a fork. The change is written into the file as

@@ -4894,5 +4894,9 @@
  "no change is suggested": "제안된 변경이 없어요",
  "Under %s": "%s 미만",
  "1 more missed": "미탐 인시던트 1건 더",
- "%d more missed": "미탐 인시던트 %d건 더"
+ "%d more missed": "미탐 인시던트 %d건 더",
+ "checked again; no recipe is set up to take it": "다시 확인함, 가져갈 레시피가 설정되지 않음",
+ "Carrying out a change, in the docs": "변경 적용 방법, 문서에서 보기",
+ "No recipe is set up to open pull requests: lapilli serve has no --changes-recipe-token-file, so a change by pull request waits once approved. Make it from the diff on its page where the rule is kept, or set a recipe up.": "풀 리퀘스트를 열 레시피가 설정되지 않았어요. lapilli serve에 --changes-recipe-token-file이 없어서, 풀 리퀘스트로 가는 변경은 승인해도 그대로 대기해요. 해당 제안 페이지의 diff를 보고 규칙이 있는 곳에서 직접 바꾸거나, 레시피를 설정해 주세요.",
+ "No recipe is set up to open its pull request: lapilli serve has no --changes-recipe-token-file, so once approved it waits. Make the change from the diff on this page where the rule is kept, or set a recipe up.": "이 변경의 풀 리퀘스트를 열 레시피가 설정되지 않았어요. lapilli serve에 --changes-recipe-token-file이 없어서, 승인해도 그대로 대기해요. 이 페이지의 diff를 보고 규칙이 있는 곳에서 직접 바꾸거나, 레시피를 설정해 주세요."
 }

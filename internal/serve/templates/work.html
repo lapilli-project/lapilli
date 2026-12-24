@@ -257,7 +257,7 @@ first, so that Enter in a field writes nothing. */}}
   <dt>{{t "Made by"}}</dt><dd>{{t "%s, %s; changed by %s, %s" (who .CreatedBy) (at $loc .Created) (who .By) (at $loc .Updated)}}</dd>
 </dl>
 {{with .Link}}<p><a href="{{.}}" rel="noopener noreferrer">{{t "Issue in a tracker"}} <span aria-hidden="true">↗</span></a></p>{{end}}
-{{with .Proposal}}<p><a href="{{$.Link (printf "/proposals/%d" .ID)}}">{{t "Proposal #%d" .ID}}</a> {{template "proposalstate" .State}}{{with .Link}} · <a href="{{.}}" rel="noopener noreferrer">{{t "Pull request"}} <span aria-hidden="true">↗</span></a>{{end}}</p>{{end}}
+{{with .Proposal}}<p><a href="{{$.Link (printf "/proposals/%d" .ID)}}">{{t "Proposal #%d" .ID}}</a> {{template "proposalbadge" $.View.ProposalBadge}}{{with .Link}} · <a href="{{.}}" rel="noopener noreferrer">{{t "Pull request"}} <span aria-hidden="true">↗</span></a>{{end}}</p>{{end}}
 {{with .Body}}<div class="comment-body">{{.}}</div>{{end}}
 {{if not $ro}}<div class="row"><form method="post" action="{{$.Link "/tasks"}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="only" value="status"><input type="hidden" name="status" value="{{.Next.Status}}"><button>{{t .Next.Label}}</button></form></div>{{end}}
 {{end}}

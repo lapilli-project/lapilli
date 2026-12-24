@@ -4894,5 +4894,9 @@
  "no change is suggested": "提案された変更はありません",
  "Under %s": "%s 未満",
  "1 more missed": "ほか 1 件を見逃し",
- "%d more missed": "ほか %d 件を見逃し"
+ "%d more missed": "ほか %d 件を見逃し",
+ "checked again; no recipe is set up to take it": "再確認済み、受け取るレシピが未設定",
+ "Carrying out a change, in the docs": "変更の実行方法 (ドキュメント)",
+ "No recipe is set up to open pull requests: lapilli serve has no --changes-recipe-token-file, so a change by pull request waits once approved. Make it from the diff on its page where the rule is kept, or set a recipe up.": "プルリクエストを開くレシピが設定されていません。lapilli serve に --changes-recipe-token-file がないため、プルリクエストで行う変更は承認しても待ち続けます。各提案のページの diff をもとにルールの保管場所で変更するか、レシピを設定してください。",
+ "No recipe is set up to open its pull request: lapilli serve has no --changes-recipe-token-file, so once approved it waits. Make the change from the diff on this page where the rule is kept, or set a recipe up.": "この変更のプルリクエストを開くレシピが設定されていません。lapilli serve に --changes-recipe-token-file がないため、承認しても待ち続けます。このページの diff をもとにルールの保管場所で変更するか、レシピを設定してください。"
 }

@@ -922,6 +922,26 @@ spaces, and two in another letter case; `changes_in` compared in its own
 source's letter case; the file read strictly; and a repeating freeze in
 Asia/Seoul spanning midnight.
 
+### Dead ends said, and silent rules
+
+- **No recipe.** With `--changes` and no `--changes-recipe-token-file`, a
+  change by pull request is still proposed and approved, and then waits in
+  `ready` with nothing to read it. No state changed: the proposal's page and
+  the proposals page say it while it is proposed, approved or `ready`, `ready`
+  no longer says it waits for a recipe, `lapilli serve` logs one warning
+  where rules are read from files, and `lapilli preflight` has
+  `changes.recipe`.
+- **One approver.** `lapilli preflight` has `changes.approvers` when exactly
+  one person can approve: what they propose, no one can. Both items are
+  `ok`, as serve starts and runs so, and fail nothing.
+- **Silent rules.** Lapilli proposes of itself to retire a rule that never
+  fired only with an incident written down that began in the twelve weeks,
+  an undecided impact window not one, and never a rule of critical severity
+  (`--critical-severities`, read by `--severity-labels`). With no incident
+  to have missed, silence says nothing about a rule; a critical rule is often
+  silent because all is well. People propose either from its page, and spare
+  rules are proposed as before.
+
 ## Questions for review
 
 - Five deletions a day and twenty changes an hour: too many, or too few for

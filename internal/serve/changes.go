@@ -146,6 +146,17 @@ func (s *Server) limits() Limits {
 // approvals is how many people approve a proposal: --approvals.
 func (s *Server) approvals() int { return max(1, min(2, s.cfg.Approvals)) }
 
+// noRecipe reports whether an approved change that goes by pull request
+// waits with nothing to take it: changes are on, and no recipe has a token
+// to read them with (changesTokenRoutes).
+func (s *Server) noRecipe() bool { return s.cfg.Changes && s.cfg.ChangesToken == "" }
+
+// forRecipe reports whether a proposal goes by pull request and is at, or
+// before, the point a recipe takes it.
+func forRecipe(p ledger.Proposal) bool {
+	return p.Path == ledger.PathGit && slices.Contains([]string{ledger.StateProposed, ledger.StateApproved, ledger.StateReady}, p.State)
+}
+
 // approver reports whether the reader may approve a change: one named in
 // --approvers, or, when it isn't given, an admin. Without a list of either,
 // no one may: approving is a person's, and someone must say who.
@@ -2295,7 +2306,10 @@ const proposeMost = 10
 // proposeFound makes proposals from what Lapilli found: longer fors for
 // noisy rules, thresholds and fors for near misses, retiring spare rules
 // and those that never fired, and deleting a rule four weeks off. Only with
-// --changes: without it, people propose from a rule's page.
+// --changes: without it, people propose from a rule's page. A rule that
+// never fired is proposed only with an incident written down to have missed
+// (incidentWritten), and never a critical one: a rule on a certificate's
+// expiry or a site being down is silent while all is well.
 func (s *Server) proposeFound(ctx context.Context) error {
 	if !s.cfg.Changes || !s.replaying() {
 		return nil
@@ -2357,6 +2371,15 @@ func (s *Server) proposeFound(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// With no incident written down, a rule that never fired may as well be
+	// one that nothing has happened to yet.
+	if len(silent) > 0 {
+		if written, err := s.incidentWritten(ctx); err != nil {
+			return err
+		} else if !written {
+			silent = nil
+		}
+	}
 	for _, x := range []struct {
 		names []string
 		from  string
@@ -2365,6 +2388,9 @@ func (s *Server) proposeFound(ctx context.Context) error {
 			f, err := s.current(ctx, name, false)
 			if err != nil || isOff(f.rule) {
 				continue // off already: deleted four weeks after, below
+			}
+			if x.from == "silent" && slices.Contains(s.l.Critical(), rules.SeverityOf(f.rule.Labels, s.cfg.Options.SeverityLabels)) {
+				continue // a person may propose it, from its page
 			}
 			if ok, _, _, err := s.recordOK(ctx, name, f.rule, nil); err != nil {
 				return err
@@ -2416,6 +2442,14 @@ func (s *Server) proposeFound(ctx context.Context) error {
 	// finding the text can fix is offered, on the rule's page, as a form to
 	// propose it (ruleChanges.SaysForms).
 	return nil
+}
+
+// incidentWritten reports whether an incident was written down that began
+// in the last twelve weeks: one the judging counts, and no impact window
+// still to be decided.
+func (s *Server) incidentWritten(ctx context.Context) (bool, error) {
+	incs, err := s.l.Incidents(ctx, s.now().Add(-weeks*weekLen), s.now(), false)
+	return slices.ContainsFunc(incs, func(in ledger.Incident) bool { return in.Origin != "impact" }), err
 }
 
 // silentRules are the rules in effect that never fired over the twelve

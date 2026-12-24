@@ -1,9 +1,11 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"lapilli.dev/internal/ledger"
+	"lapilli.dev/internal/ledger/ledgertest"
 	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 )
@@ -1434,6 +1437,7 @@ func TestSilentLeavesOutUnreplayed(t *testing.T) {
 		t.Fatalf("the alarm, read: %+v %v", f.rule, err)
 	}
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	silent, err := s.silentRules(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -1523,5 +1527,154 @@ func TestTitlesLinkNothing(t *testing.T) {
 	}
 	if body := (&Server{}).draftBody(ledger.ExpectDraft{ID: 12, Rule: "Errors", DecidedBy: "ana"}); strings.Contains(body, "#12") || !strings.Contains(body, "(draft 12)") {
 		t.Errorf("a draft's description: %q", body)
+	}
+}
+
+// A rule that never fired is proposed for retiring by Lapilli only once an
+// incident was written down in the twelve weeks, an impact window nobody
+// decided not one, and never a critical rule, by the severity labels and
+// critical severities serve is given. A person proposes it all the same.
+func TestProposeSilentNeedsARecordAndNotCritical(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, dir := changesServer(t, func(c *Config) {
+		c.Options.SeverityLabels = []string{"priority"}
+		c.CriticalSeverities = []string{"critical", "p1"}
+	})
+	os.WriteFile(filepath.Join(dir, "quiet.yaml"), []byte(`groups:
+  - name: quiet
+    rules:
+      - {alert: CertExpires, expr: cert_days < 7, labels: {severity: critical}}
+      - {alert: SiteDown, expr: up == 0, labels: {priority: p1}}
+      - {alert: DiskSlow, expr: disk_slow > 1, labels: {severity: warning}}
+`), 0o644)
+	raw := ""
+	if err := s.look(ctx, &raw); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs(ctx, true)
+	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	proposed := func() (names []string) {
+		t.Helper()
+		if err := s.proposeFound(ctx); err != nil {
+			t.Fatal(err)
+		}
+		ps, err := s.l.Proposals(ctx, ledger.ProposalQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ps {
+			if proposalEvidence(p).From == "silent" {
+				names = append(names, p.Rule)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	silent, err := s.silentRules(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"CertExpires", "SiteDown", "DiskSlow"} {
+		if !slices.Contains(silent, name) {
+			t.Fatalf("silent: %q", silent)
+		}
+	}
+	// The only incident written down began before the twelve weeks.
+	if got := proposed(); len(got) != 0 {
+		t.Errorf("with no incident in the twelve weeks: %q", got)
+	}
+	writtenLately(t, s)
+	ledgerExec(t, s, "UPDATE incidents SET origin = 'impact' WHERE key = 'INC-LATELY'")
+	if got := proposed(); len(got) != 0 {
+		t.Errorf("with an impact window nobody decided: %q", got)
+	}
+	ledgerExec(t, s, "UPDATE incidents SET origin = 'ui' WHERE key = 'INC-LATELY'")
+	got := proposed()
+	if !slices.Contains(got, "DiskSlow") || slices.Contains(got, "CertExpires") || slices.Contains(got, "SiteDown") {
+		t.Errorf("proposed as never fired: %q", got)
+	}
+	proposeRule(t, s.Handler(), "CertExpires", "delete", nil)
+}
+
+// With --changes and no --changes-recipe-token-file, nothing opens a pull
+// request: the proposal's page, the list, its task's and the log say so,
+// and the change is approved all the same.
+func TestNoRecipeSaid(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	const (
+		page   = `id="no-recipe"`
+		list   = "No recipe is set up to open pull requests"
+		detail = "checked again; no recipe is set up to take it"
+	)
+	for _, none := range []bool{true, false} {
+		s, _ := changesServer(t, func(c *Config) {
+			if none {
+				c.ChangesToken = ""
+			}
+		})
+		h := s.Handler()
+		id := proposeFor(t, h, "15m")
+		if code, _, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/task", bo, "same-origin", url.Values{}); code != http.StatusSeeOther {
+			t.Fatalf("made into a task: %d", code)
+		}
+		task := state(t, s, id).TaskID
+		see := func(path, what string, want bool) {
+			t.Helper()
+			_, body, _ := ui(t, h, http.MethodGet, path, bo, "", nil)
+			if strings.Contains(body, what) != want {
+				t.Errorf("no recipe %v: %s says %q: %v, want %v", none, path, what, !want, want)
+			}
+		}
+		says := func(at string, ready bool) {
+			t.Helper()
+			if got := state(t, s, id).State; got != at {
+				t.Fatalf("no recipe %v: %s, want %s", none, got, at)
+			}
+			see("/proposals/"+itoa(id), page, none)
+			see("/proposals", list, none)
+			see("/proposals/"+itoa(id), detail, none && ready)
+			see("/proposals", detail, none && ready)
+			see("/tasks/"+itoa(task), detail, none && ready)
+			see("/proposals/"+itoa(id), "checked again, waiting for a recipe", !none && ready)
+		}
+		says(ledger.StateProposed, false)
+		approve(t, h, id, ana)
+		says(ledger.StateApproved, false)
+		s.jobs(ctx, false)
+		says(ledger.StateReady, true)
+
+		var logged bytes.Buffer
+		cfg := s.cfg
+		cfg.Ledger, cfg.LedgerURLFile = filepath.Join(t.TempDir(), "ledger"), ledgertest.File(t)
+		again, err := New(ctx, cfg, &history{}, slog.New(slog.NewTextHandler(&logged, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		again.Close()
+		if n := strings.Count(logged.String(), "no --changes-recipe-token-file"); n != map[bool]int{true: 1}[none] {
+			t.Errorf("no recipe %v: warned %d times:\n%s", none, n, logged.String())
+		}
+	}
+}
+
+func TestRulesFromFiles(t *testing.T) {
+	for _, x := range []struct {
+		c    Config
+		want bool
+	}{
+		{Config{}, false},
+		{Config{RulesPath: "rules"}, true},
+		{Config{RulesHistory: "history"}, true},
+		{Config{RulesHistory: "history", Grafana: "http://grafana.example.com"}, false},
+		{Config{LokiRules: "loki", Grafana: "http://grafana.example.com"}, true},
+		{Config{RulesPath: "rules", Grafana: "http://grafana.example.com"}, false},
+		{Config{RulesPath: "rules", Ruler: "http://mimir.example.com"}, false},
+		{Config{RulesPath: "rules", Loaded: true}, false},
+	} {
+		if got := x.c.RulesFromFiles(); got != x.want {
+			t.Errorf("%+v: %v", x.c, got)
+		}
 	}
 }

@@ -1,5 +1,5 @@
 exit 0
-lapilli preflight: 15 items: 6 ok, 0 problems, 9 unknown; 0 requests asked
+lapilli preflight: 17 items: 8 ok, 0 problems, 9 unknown; 0 requests asked
 unknown  rules.read          13 alert rules (Prometheus), 1 recording rule, from --rules
                              why: --offline: --alarms cw not asked
 ok       rules.replayable    13 can be replayed
@@ -10,6 +10,19 @@ unknown  history.reach       [--prometheus] not asked
                              why: --offline: nothing is asked
 unknown  history.alerts      not asked: memory is the caps' bound
                              why: --offline: nothing is asked
+ok       changes.recipe      no recipe is set up to open pull requests: an approved change to a rule
+                             read from files waits
+                             why: without --changes-recipe-token-file, no recipe can read the
+                                  changes approved; a person can make each from the diff on its page
+                             fix: give --changes-recipe-token-file and --jobs-listen, and run a
+                                  recipe (recipes/changes), for Lapilli's changes to become pull
+                                  requests
+ok       changes.approvers   --admins names one person alone: what that person proposes, no one can
+                             approve
+                             why: no one approves their own proposal, or one their agent made for
+                                  them; a name without user: is a group's too, where there is one of
+                                  that name, whose members all count
+                             fix: name a second person, or a group, in --approvers
 unknown  changes.cloud       the identities serve writes as not taken
                              why: --offline: nothing is asked
 unknown  changes.aws         what --changes-aws-role may write not asked

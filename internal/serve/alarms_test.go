@@ -98,6 +98,7 @@ func TestAlarmTiedToHistory(t *testing.T) {
 	// Thirteen weeks on, with nothing fired since: the tied alarm never
 	// fired over twelve weeks, the untied one is unknown.
 	s.now = func() time.Time { return now.Add(13 * weekLen) }
+	writtenLately(t, s)
 	silent, err := s.silentRules(ctx)
 	if err != nil {
 		t.Fatal(err)
