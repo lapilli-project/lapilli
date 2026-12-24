@@ -28,6 +28,9 @@ type Searches struct {
 	// Most is --grafana-searches, the evaluations one backtest may search,
 	// PerRule --grafana-searches-per-rule and MaxSamples --max-samples.
 	Most, PerRule, MaxSamples int
+	// Time is --grafana-searches-time, how long an incident's backtest
+	// searches for; 0 for half of its own time.
+	Time time.Duration
 	// New asks Grafana's query API, a data source's plugin as pluginOf
 	// says it.
 	New func(pluginOf func(uid string) string, warn func(string)) replay.Searcher

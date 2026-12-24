@@ -4881,6 +4881,7 @@
  "it isn't backtested: not even a day of it can be searched within the caps: it takes %d searches in all and %d for the rule that asks most, --grafana-searches is %d and --grafana-searches-per-rule %d": "バックテストしません: 上限内では1日分も検索できません。合計 %d 回、最も多いルールで %d 回の検索が必要ですが、--grafana-searches は %d、--grafana-searches-per-rule は %d です",
  "Rules searched through Grafana's query API: %d.": "Grafana の query API で検索したルール: %d 件。",
  "Rules not searched, past %s: %d.": "%s の上限を超えるため検索しなかったルール: %d 件。",
+ "Rules the time to search ran out for: %d (--grafana-searches-time sets it).": "検索の時間が足りなくなったルール: %d 件(時間は --grafana-searches-time で決めます)。",
  "The period was shortened to its last day, as much as %s lets be searched.": "検索の上限(%s)のため、期間を直近の1日に短縮しました。",
  "The period was shortened to its last %d days, as many as %s lets be searched.": "期間を直近の %d 日に短縮しました(上限: %s)。",
  "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "この期間の発火数: 現在のルールの再実行 %d 件、Grafana の履歴 %d 件。再実行はインデックスに今あるデータを読みます。",

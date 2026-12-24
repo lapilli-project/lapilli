@@ -4881,6 +4881,7 @@
  "it isn't backtested: not even a day of it can be searched within the caps: it takes %d searches in all and %d for the rule that asks most, --grafana-searches is %d and --grafana-searches-per-rule %d": "no se prueba con el historial: ni siquiera un día cabe en los límites: necesita %d búsquedas en total y %d la regla que más pide, --grafana-searches es %d y --grafana-searches-per-rule %d",
  "Rules searched through Grafana's query API: %d.": "Reglas buscadas mediante la query API de Grafana: %d.",
  "Rules not searched, past %s: %d.": "Reglas no buscadas, por superar %s: %d.",
+ "Rules the time to search ran out for: %d (--grafana-searches-time sets it).": "Reglas para las que se agotó el tiempo de búsqueda: %d (lo fija --grafana-searches-time).",
  "The period was shortened to its last day, as much as %s lets be searched.": "El periodo se acortó a su último día, lo que %s permite buscar.",
  "The period was shortened to its last %d days, as many as %s lets be searched.": "El periodo se acortó a sus últimos %d días, los que %s permite buscar.",
  "Firings over this period, the replay of the rule as it is: %d; Grafana's history: %d. The replay reads what the index holds now.": "Disparos en este periodo, la regla tal como está al reproducirla: %d; historial de Grafana: %d. La reproducción lee lo que el índice tiene ahora.",

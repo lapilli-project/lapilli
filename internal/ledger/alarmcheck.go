@@ -13,9 +13,21 @@ import (
 // what a cloud's alarm really fired, set beside its replay
 // (docs/design/inputs.md).
 func (l *Ledger) RecordedFirings(ctx context.Context, source string, from, to time.Time) ([]firing.Firing, error) {
+	return l.firingsWhere(ctx, `f.start_at >= ? AND f.start_at < ? AND r.source = ?`, from.Unix(), to.Unix(), source)
+}
+
+// RecordedFiringsOn are the firings source recorded that were on at any time
+// from from to to, to itself included, those begun before from too, each as
+// RecordedFirings gives it.
+func (l *Ledger) RecordedFiringsOn(ctx context.Context, source string, from, to time.Time) ([]firing.Firing, error) {
+	return l.firingsWhere(ctx, `r.source = ? AND f.start_at <= ? AND (f.end_at IS NULL OR f.end_at > ?)`, source, to.Unix(), from.Unix())
+}
+
+// firingsWhere reads the firings where picks, each as RecordedFirings gives it.
+func (l *Ledger) firingsWhere(ctx context.Context, where string, args ...any) ([]firing.Firing, error) {
 	rows, err := l.r.QueryContext(ctx, `SELECT r.sent, s.labels, f.start_at, f.end_at FROM firings f
 		JOIN series s ON s.id = f.series_id JOIN rules r ON r.id = f.rule_id
-		WHERE f.start_at >= ? AND f.start_at < ? AND r.source = ?`, from.Unix(), to.Unix(), source)
+		WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}

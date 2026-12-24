@@ -243,6 +243,13 @@ The ledger:
   --grafana-searches-per-rule N
                       as for lapilli verdict: the most searches of one
                       rule, here in one backtest (default 11520)
+  --grafana-searches-time DUR
+                      with --grafana-searches, the longest an incident's
+                      backtest searches for, from 1s to 60s (default: half
+                      of 25s, or of --timeout when shorter), never past
+                      --timeout. A sign-in proxy or an ingress in front may
+                      give up on a request sooner. One comparison runs at a
+                      time, so others wait or are refused meanwhile
 
 Sharing the history with the alerts, so that Lapilli never takes their
 quota (docs/design/quota.md). /metrics counts what this process asks of
@@ -919,6 +926,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	timeoutSet := false
 	promtoolMemorySet := false
 	ledgerSet := false
+	var searchTime time.Duration
 	ledgerCopiesSet := false
 	keepActivitySet := false
 	yieldForSet := false
@@ -1210,6 +1218,11 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 			}
 		case "--keep":
 			cfg.Keep, err = dur(0)
+		case "--grafana-searches-time":
+			searchTime, err = serve.ParseDuration(val)
+			if err != nil || searchTime < time.Second || searchTime > time.Minute {
+				return true, fmt.Errorf("--grafana-searches-time %s: want a duration from 1s to 60s, like 40s", val)
+			}
 		case "--keep-activity":
 			cfg.KeepActivity, err = dur(0)
 			keepActivitySet = true
@@ -1544,6 +1557,8 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 		err = fmt.Errorf("--groups-header is --user-header's: with --oidc-issuer or --proxy-jwt, the groups are in --groups-claim")
 	case cfg.EveryoneAdmin && (ocSet || pxSet):
 		err = fmt.Errorf("--everyone-admin is for no sign-in: to let everyone signed in change anything, give --admins '*'")
+	case searchTime > 0 && f.grafanaSearches == 0:
+		err = fmt.Errorf("--grafana-searches-time is how long an incident's backtest searches for: it goes with --grafana-searches")
 	case cfg.AlarmsEvery > 0 && len(f.alarms) == 0:
 		err = fmt.Errorf("--alarms-every is how often --alarms is read: give --alarms")
 	case cfg.Keep > 0 && cfg.Keep < cfg.Backfill:
@@ -1783,6 +1798,7 @@ func readServeWith(rn *flagNames, args []string, secretsLater, trustSaid bool) (
 	if f.grafanaSearches > 0 && f.grafana != "" {
 		f.grafanaLimits() // made before anything asks
 		cfg.Searches = &serve.Searches{Most: f.grafanaSearches, PerRule: f.grafanaSearchesPerRule, MaxSamples: f.maxSamples,
+			Time: searchTime,
 			New: func(pluginOf func(string) string, warn func(string)) replay.Searcher {
 				return grafanaSearcher(f, pluginOf, warn)
 			}}

@@ -126,6 +126,15 @@ spec:
             - {{ printf "--keep-activity=%v" $s.keepActivity | quote }}
             {{- end }}
             - {{ printf "--digest=%s" $s.digest | quote }}
+            {{- /* Left out, null or empty isn't passed; serve refuses a time out of bounds. */}}
+            {{- if not (kindIs "invalid" $s.grafanaSearchesTime) }}
+            {{- if not (kindIs "string" $s.grafanaSearchesTime) }}
+            {{- fail (printf "serve.grafanaSearchesTime is a duration from 1s to 60s, such as 40s (not %s %v)" (kindOf $s.grafanaSearchesTime) $s.grafanaSearchesTime) }}
+            {{- end }}
+            {{- with $s.grafanaSearchesTime }}
+            - {{ printf "--grafana-searches-time=%s" . | quote }}
+            {{- end }}
+            {{- end }}
             {{- if not $s.checkReplay.enabled }}
             - --check-replay=false
             {{- else }}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -290,7 +291,7 @@ func TestIncidentBacktestSearches(t *testing.T) {
 	}
 	// Nor of one the time ran out for.
 	found = s.searchIncident(ctx, rs, errorsAt.Add(-time.Hour), errorsAt.Add(time.Hour), time.Nanosecond)
-	if len(found.ran) != 0 || found.said != nil {
+	if len(found.ran) != 0 || found.said == nil || found.said.OutOfTime != 1 {
 		t.Errorf("out of time: %+v", found)
 	}
 	s.searchRead.m = nil
@@ -570,5 +571,150 @@ func TestBacktestPortSearchesStopped(t *testing.T) {
 			t.Errorf("%s: asking still: %d then %d, %d in flight", how, all, held.all, held.in)
 		}
 		held.mu.Unlock()
+	}
+}
+
+// An incident's backtest takes first the rules Grafana's history has a
+// firing of that agrees with it, then those whose labels agree, say nothing
+// and contradict: they are searched when --grafana-searches holds one alone,
+// and the rules not replayed stay as they were.
+func TestIncidentBacktestSearchOrder(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	rule := func(uid, title, query, service string) map[string]any {
+		r := errorsRuleTitled(uid, title, query)
+		if service != "" {
+			r["labels"] = map[string]any{"service": service}
+		}
+		return r
+	}
+	in := incident.Incident{ID: "ES-1", Start: errorsAt.Add(2 * time.Minute), End: errorsAt.Add(30 * time.Minute),
+		Labels: incident.Labels{"service": {"shop"}}}
+	// Each set in the order Grafana gives, the one to be searched last.
+	for name, c := range map[string]struct {
+		rules    []any
+		searched string
+	}{
+		"labels agree": {[]any{rule("pay", "Payments", "q:pay", "payments"), rule("plain", "Plain", "q:plain", ""),
+			rule("shop", "Shop", "q:shop", "shop")}, "q:shop"},
+		"saying nothing before contradicting": {[]any{rule("pay", "Payments", "q:pay", "payments"),
+			rule("tmpl", "Templated", "q:tmpl", "{{ $labels.service }}")}, "q:tmpl"},
+		// Grafana's history, which has no service, has it firing then.
+		"history first": {[]any{rule("shop", "Shop", "q:shop", "shop"), rule("errlog", "Errors logged", "q:errors", "payments")}, "q:errors"},
+	} {
+		g := newErrorsGrafana()
+		g.rule, g.more = c.rules[0].(map[string]any), c.rules[1:]
+		s := searchedServer(t, g, 100_000, 100_000, func(cfg *Config) { cfg.Parallel, cfg.Options.Match = 1, []string{"service"} })
+		s.jobs(ctx, false)
+		if _, err := s.l.Put(ctx, in, "ana", s.cfg.Options); err != nil {
+			t.Fatal(err)
+		}
+		// What one rule takes: all three ask as many.
+		rs := latestRules(t, s)
+		var one []rules.Rule
+		for _, r := range rs[:1] {
+			can, err := s.asBacktested(ctx, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			one = append(one, can)
+		}
+		from, to := s.incidentHours(ledger.Incident{Incident: in}, s.cfg.Options, rs, rs)
+		n, _ := replay.SearchCount([][]rules.Rule{one}, from, to, s.cfg.Step)
+		s.cfg.Searches.Most = n
+		b, err := s.backtestIncident(ctx, "ES-1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var asked []string
+		g.set(func() {
+			for w := range g.windows {
+				if q := w[:strings.LastIndex(w, " ")]; !slices.Contains(asked, q) {
+					asked = append(asked, q)
+				}
+			}
+		})
+		if !slices.Equal(asked, []string{c.searched}) || b.Searched == nil || b.Searched.Rules != 1 || b.Searched.PastCap[searchesFlag] != len(c.rules)-1 {
+			t.Errorf("%s: asked %v, %+v", name, asked, b.Searched)
+		}
+		// Named in the rules' order still.
+		var want, got []string
+		for _, r := range rs {
+			if can, err := s.asBacktested(ctx, r); err != nil || can.Graph.Searched["A"].Model["query"] != c.searched {
+				want = append(want, r.Name)
+			}
+		}
+		for _, u := range b.Unreplayed {
+			got = append(got, u[:strings.Index(u, " (")])
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: not replayed %v, want %v", name, got, want)
+		}
+	}
+}
+
+// Without the history the labels still order them, and the backtest goes on;
+// without --grafana-searches the rules are as they are.
+func TestSearchOrder(t *testing.T) {
+	parallel(t)
+	var logs strings.Builder
+	s := searchedServer(t, newErrorsGrafana(), 10, 10, func(cfg *Config) { cfg.Options.Match = []string{"service"} })
+	s.log = slog.New(slog.NewTextHandler(&logs, nil))
+	rs := []rules.Rule{
+		{Name: "pay", Labels: map[string]string{"service": "payments"}},
+		{Name: "plain"},
+		{Name: "shop", GroupLabels: map[string]string{"service": "shop"}},
+		{Name: "plain too", Labels: map[string]string{"team": "shop"}},
+	}
+	in := incident.Incident{Start: errorsAt, Labels: incident.Labels{"service": {"shop"}}}
+	names := func(rs []rules.Rule) (out []string) {
+		for _, r := range rs {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	want := []string{"shop", "plain", "plain too", "pay"}
+	if got := names(s.searchOrder(gone, rs, in, s.cfg.Options)); !slices.Equal(got, want) || !strings.Contains(logs.String(), "without Grafana's history") {
+		t.Errorf("%v, want %v: %s", got, want, logs.String())
+	}
+	if !slices.Equal(names(rs), []string{"pay", "plain", "shop", "plain too"}) {
+		t.Errorf("the rules given were reordered: %v", names(rs))
+	}
+	// The incident's own match, as a signal's window has one.
+	in.Match = []string{}
+	if got := names(s.searchOrder(context.Background(), rs, in, s.cfg.Options)); !slices.Equal(got, names(rs)) {
+		t.Errorf("no label matched on: %v", got)
+	}
+	s.cfg.Searches, in.Match = nil, nil
+	if got := names(s.searchOrder(context.Background(), rs, in, s.cfg.Options)); !slices.Equal(got, names(rs)) {
+		t.Errorf("off: %v", got)
+	}
+}
+
+// --grafana-searches-time is how long an incident's backtest searches for,
+// and it says how many rules the time ran out for.
+func TestIncidentBacktestSearchesTime(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	g := newErrorsGrafana()
+	s := searchedIncident(t, g, 100_000, 100_000)
+	// The data sources known, so that the time runs out on the searches.
+	if _, err := s.searchedSources(ctx, []string{"es"}); err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.Searches.Time = time.Nanosecond
+	b, err := s.backtestIncident(ctx, "ES-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := b.Searched; x == nil || x.Rules != 0 || x.OutOfTime != 1 || len(b.Unreplayed) != 1 {
+		t.Errorf("%+v %v", x, b.Unreplayed)
+	}
+	code, page, _ := ui(t, s.Handler(), http.MethodPost, "/incidents/ES-1/backtest", ana, "same-origin", nil)
+	if code != http.StatusOK || !strings.Contains(page, "Rules the time to search ran out for: 1 (<code>--grafana-searches-time</code> sets it).") ||
+		strings.Contains(page, "Rules searched through") {
+		t.Errorf("the page: %d %s", code, page[max(strings.Index(page, `id="backtest"`), 0):])
 	}
 }

@@ -744,9 +744,13 @@ Where the build differs from the above, or says more:
 - A failed search is said in Lapilli's words alone, and a searched rule's
   data source by its kind, without its plugin's version. No room or sweep is
   worked out for it.
-- An incident's backtest searches the rules in effect that fit both caps, in
-  their order, counted before anything is asked, under a time of its own (half
-  of the backtest's), so that it takes none from the rest. A rule left out
+- An incident's backtest searches the rules in effect that fit both caps,
+  counted before anything is asked, under a time of its own (half of the
+  backtest's, or `--grafana-searches-time`, 60s at most, for the server's
+  2 minute write timeout), so that it takes none from the rest. They are taken
+  and started in this order, the rules' own within each: a firing in
+  Grafana's history agrees with the incident; own labels agree with it; say
+  nothing (a templated value says nothing); contradict it. A rule left out
   is not replayed, as without the flag, as is a rule that shares its name with
   another; one that failed, or that the time ran out for, says so instead of
   what its condition reads: a firing and a report tell rules apart by name alone. A rule

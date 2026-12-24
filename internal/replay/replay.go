@@ -170,6 +170,13 @@ func Run(ctx context.Context, h History, versions []Version, from, to time.Time,
 	return ran[0], fs[0]
 }
 
+type inOrderKey struct{}
+
+// InOrder is ctx with which RunEach starts each history's rules in the order
+// given, not those that ask the most first: for a caller whose time may run
+// out, which puts first the rules it mustn't run out for.
+func InOrder(ctx context.Context) context.Context { return context.WithValue(ctx, inOrderKey{}, true) }
+
 // RunEach replays each set of versions as Run does, over the same period,
 // and the sets share their requests too: to set one set of rules beside
 // another.
@@ -275,12 +282,14 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 	// Rules that ask for the same queries go together, so they ask at about
 	// the same time and an answer isn't held long; those that ask the most
 	// go first, so they don't finish last.
-	slices.SortStableFunc(order, func(a, b int) int {
-		if wa, wb := weight[asks[a]], weight[asks[b]]; wa != wb {
-			return wb - wa
-		}
-		return strings.Compare(asks[a], asks[b])
-	})
+	if ctx.Value(inOrderKey{}) == nil {
+		slices.SortStableFunc(order, func(a, b int) int {
+			if wa, wb := weight[asks[a]], weight[asks[b]]; wa != wb {
+				return wb - wa
+			}
+			return strings.Compare(asks[a], asks[b])
+		})
+	}
 	p := progressOf(ctx)
 	p.add(len(runs))
 	// Each history has parallel rules replayed at once of its own: one
