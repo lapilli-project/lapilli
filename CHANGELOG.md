@@ -242,6 +242,10 @@
 
 ### Fixed
 
+- A change applied through Grafana's or a ruler's API after a change freeze
+  ended says that the freeze ended. It said it was read back applied "after it
+  couldn't be at first", and one that couldn't be read back right after being
+  sent didn't say so.
 - With `--changes` and no `--changes-recipe-token-file`, an approved change
   by pull request waited for a recipe that couldn't exist, and nothing said
   so. Its proposal's page, the proposals page and `lapilli serve`'s log say

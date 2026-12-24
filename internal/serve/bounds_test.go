@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -359,6 +360,54 @@ func TestTeamChangesIn(t *testing.T) {
 	s.cfg.ChangesIn = []string{"team-*"}
 	if !s.withinChangesIn("team-pay*") || !s.withinChangesIn("team-pay") || s.withinChangesIn("team*") || s.withinChangesIn("other") {
 		t.Error("a prefix's narrower prefix and names")
+	}
+}
+
+// A change held by a freeze and applied once it ended says that, not that it
+// couldn't be read back at first: through Grafana's API and a ruler's alike.
+// One that couldn't be read back says that first, and then that it was.
+func TestFreezeEndedSaidOfApplied(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	const freeze = "freezes:\n  - {title: Month end, start: 2026-11-27T00:00, end: 2026-11-30T00:00}\n"
+	for _, what := range []string{"grafana", "grafana unread", "ruler"} {
+		var s *Server
+		var id int64
+		g := newErrorsGrafana()
+		if what == "ruler" {
+			s = mimirServer(t, mimirRuler(t, "/prometheus/config/v1/rules"), nil)
+			id = proposeRule(t, s.Handler(), "Errors [shop/api]", "for", url.Values{"for": {"15m"}})
+		} else {
+			s = searchedServer(t, g, 100_000, 100_000)
+			var code int
+			var body string
+			if id, code, body = proposeErrors(t, s.Handler(), maps.Clone(longerFor)); code != http.StatusSeeOther {
+				t.Fatalf("%s: proposing: %d %s", what, code, body)
+			}
+		}
+		s.wall = func() time.Time { return time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC) }
+		approve(t, s.Handler(), id, ana)
+		declare(t, s, freeze)
+		s.jobs(ctx, false)
+		if p := state(t, s, id); p.State != ledger.StateApproved || !frozeNote(p.Reason) {
+			t.Fatalf("%s: frozen: %s %q", what, p.State, p.Reason)
+		}
+		s.wall = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
+		g.set(func() { g.hideWritten = what == "grafana unread" })
+		s.jobs(ctx, false)
+		want := thawedNote
+		if what == "grafana unread" {
+			p := state(t, s, id)
+			if p.State != ledger.StateApplying || !strings.HasPrefix(p.Reason, notReadBack) {
+				t.Errorf("%s: %s %q", what, p.State, p.Reason)
+			}
+			g.set(func() { g.hideWritten = false })
+			s.jobs(ctx, false)
+			want = "read back applied, after it couldn't be at first"
+		}
+		if p := state(t, s, id); p.State != ledger.StateApplied || p.Reason != want {
+			t.Errorf("%s: %s %q, want %q", what, p.State, p.Reason, want)
+		}
 	}
 }
 

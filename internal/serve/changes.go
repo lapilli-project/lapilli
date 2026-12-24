@@ -1734,7 +1734,14 @@ func (s *Server) carryOut(ctx context.Context) error {
 				}
 				continue // the cloud says the alarm fires: it waits, approved, uncounted
 			case errors.Is(err, errWaits):
-				continue // its namespace is being written: it waits, approved, uncounted
+				// Grafana couldn't be read, which its page says, or its
+				// namespace is being written: it waits, approved, uncounted.
+				if errors.As(err, new(notRead)) {
+					if err := s.waitsUnread(ctx, p); err != nil {
+						return err
+					}
+				}
+				continue
 			case errors.Is(err, context.Canceled):
 				return err
 			}
@@ -1754,7 +1761,8 @@ var errPaused = errors.New("changes are paused")
 // errWaits is a change to a unit of a ruler that is being written: an
 // Amazon namespace being made, updated or deleted, or a unit another change
 // was sent to and isn't read back yet. It waits, approved and uncounted, to
-// the next round.
+// the next round. So does one Grafana couldn't be read to backtest again,
+// which wraps notRead too.
 var errWaits = errors.New("the unit is being written: the change waits")
 
 // errFires is a rule turned off or deleted while the cloud says it fires:
@@ -1767,6 +1775,35 @@ const (
 	firesNote = "it fires now: turning it off or deleting it waits, approved, until it stops"
 	firedNote = "it stopped firing, and was carried out then"
 )
+
+// unreadNote is why an approved change waits when Grafana couldn't be read
+// to backtest it again (notRead), and readNote what it says once it was
+// carried out after. Why it couldn't be read is in the log alone: an error
+// can hold a URL.
+const (
+	unreadNote = "Grafana couldn't be read to backtest it again: it waits, approved, and is tried again each round"
+	readNote   = "Grafana could be read again, and it was carried out then"
+)
+
+// saidCarried reports whether a reason is what carry says of an approved
+// change that had waited, as it is carried out: true of it still once it is
+// applied, so reading it back isn't said over it.
+func saidCarried(reason string) bool {
+	return reason == firedNote || reason == thawedNote || reason == readNote
+}
+
+// waitsUnread says of an approved change, once, that it waits for Grafana
+// to be read.
+func (s *Server) waitsUnread(ctx context.Context, p ledger.Proposal) error {
+	if p.Reason == unreadNote {
+		return nil
+	}
+	_, err := s.l.Move(ctx, p.ID, []string{ledger.StateApproved}, ledger.StateApproved, ledger.Proposer, ledger.Step{Reason: unreadNote})
+	if errors.Is(err, ledger.ErrMoved) {
+		return nil
+	}
+	return err
+}
 
 // waitsWhileFiring says whether turning a rule off, or deleting it, waits
 // because it fires: taking an alert down during an incident is what
@@ -1822,6 +1859,9 @@ func (s *Server) carry(ctx context.Context, p ledger.Proposal) error {
 	}
 	if err == nil && frozeNote(p.Reason) {
 		step.Reason = thawedNote
+	}
+	if err == nil && p.Reason == unreadNote {
+		step.Reason = readNote
 	}
 	if err == nil {
 		switch p.Path {

@@ -32,8 +32,8 @@
 # and translations) reaches the jobs that read a page: e2e, e2e-service,
 # e2e-signin and e2e-serve-lb; and the templates a proposal's page and the
 # new rule's form are drawn with, those that fill in their forms too
-# (e2e-changes, e2e-loki and e2e-gerrit; TestWorkflowPagesRead works out
-# which templates). The others ask the API alone. On main every job runs.
+# (e2e-changes, e2e-loki, e2e-elasticsearch and e2e-gerrit;
+# TestWorkflowPagesRead works out which templates). The others ask the API alone. On main every job runs.
 # replaydiff, which replays the public rule sets (test/rulesets) beside
 # promtool, is reached by itself and them, by every package of lapilli it
 # builds (internal/prom, internal/replay, internal/rules, internal/firing,
@@ -92,7 +92,7 @@ while IFS= read -r f || [ -n "$f" ]; do
     recipes/links/*.tmpl) to e2e-routing e2e-service ;;
     # what the pages alone are drawn with
     internal/serve/templates/firstuse.html | internal/serve/templates/flow.html | internal/serve/templates/layout.html | \
-      internal/serve/templates/proposals.html | internal/serve/templates/rule.html | internal/serve/templates/work.html) to $pages e2e-changes e2e-gerrit e2e-loki e2e-rendered ;;
+      internal/serve/templates/proposals.html | internal/serve/templates/rule.html | internal/serve/templates/work.html) to $pages e2e-changes e2e-gerrit e2e-loki e2e-elasticsearch e2e-rendered ;;
     internal/serve/templates/*.html | internal/serve/static/* | internal/serve/icons/*.svg | internal/serve/i18n/*.json) to $pages ;;
     cmd/* | internal/*) to $lapilli ;;
     # the chart's alerts on lapilli itself, which replaydiff runs promtool over
