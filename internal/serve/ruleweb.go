@@ -391,6 +391,9 @@ const stripDays = 84
 // Nothing are, of Black, those judged: black stones.
 func (p rulePanel) Nothing() int { return p.Black - p.Unjudged }
 
+// Judged is how many of the firings its precision is of.
+func (p rulePanel) Judged() int { return p.Firings - p.Unjudged }
+
 // stripDay is a day of a rule's strip: its stones, which Kind sums up
 // (caught: one caught something; nothing: some caught nothing, judged;
 // unjudged: some caught nothing with no record to judge them by, and none

@@ -10,7 +10,7 @@ applications. */}}
 <div class="scroll" tabindex="0" role="region" aria-label="{{t "Sources"}}"><table class="sources">
 <thead><tr><th scope="col">{{t "Source"}}</th><th scope="col">{{t "Kind"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Last read well"}}</th><th scope="col" class="n">{{t "Rules"}}</th><th scope="col">{{t "Behind"}}</th></tr></thead>
 <tbody>{{range .Items}}<tr>
-<th scope="row">{{if .Raw}}<bdi>{{.Name}}</bdi>{{else}}{{t .Name}}{{end}}{{with .From}} <code>{{.}}</code>{{end}}{{with .Where}}<br><span class="quiet where"><bdi>{{.}}</bdi></span>{{end}}</th>
+<th scope="row">{{if .Raw}}<bdi>{{.Name}}</bdi>{{else}}{{t .Name}}{{end}}{{with .From}} <code class="nb">{{.}}</code>{{end}}{{with .Where}}<br><span class="quiet where"><bdi>{{.}}</bdi></span>{{end}}</th>
 <td class="kind">{{tin "source kind" .KindText}}</td>
 <td class="state"><span class="{{status "source" .State}}">{{if eq .State "ok"}}✓ {{t "working"}}{{else if eq .State "quiet"}}⚠&#xFE0E; {{t "quiet"}}{{else if eq .State "failing"}}✕ {{t "failing"}}{{else}}↻ {{t "waiting"}}{{end}}</span>{{if .Down}} <span class="status-bad"><span aria-hidden="true">✕</span> {{t "down"}}</span>{{end}}{{if gt .Failures 0}}<br><span class="quiet">{{t "%d reads in a row failed" .Failures}}</span>{{end}}{{with .LastError}}<br><span class="status-bad">{{flagsAsCode .}}</span>{{end}}</td>
 <td class="t">{{if .LastOK.IsZero}}<span class="quiet">{{t "never"}}</span>{{else}}{{at $loc .LastOK}}{{end}}</td>

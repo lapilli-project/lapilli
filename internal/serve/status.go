@@ -260,6 +260,11 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledge
 			word = "Missed"
 		}
 		c.Sign, c.Word = stateSigns[c.State], stateWord(l, c.State, word)
+		if c.Tile.key == "Incidents missed" && last.Missed == 0 && c.Line != "" {
+			// None that week: it is bad for those since, so "0, Missed"
+			// would say what isn't so.
+			c.Word, c.Line = c.Line, ""
+		}
 		if c.Tile.key == "Precision" {
 			out.Precision = &c.Tile
 			if c.State == stateWarn {

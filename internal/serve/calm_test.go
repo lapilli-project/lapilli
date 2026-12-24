@@ -553,7 +553,7 @@ func TestFlagsAsCode(t *testing.T) {
 
 // plainMarks is the <code> a page adds around a flag's name (codeFlags);
 // a value's <bdi> is left, to be checked as it was.
-var plainMarks = regexp.MustCompile(`<code>(--[a-z][a-z0-9-]*)</code>`)
+var plainMarks = regexp.MustCompile(`<code class="nb">(--[a-z][a-z0-9-]*)</code>`)
 
 // containsPlain is strings.Contains of a page and the words it should say,
 // a flag's name plain in each (plainMarks).
@@ -572,10 +572,10 @@ func TestTbdiWithoutArguments(t *testing.T) {
 	if got := string(trBDI("en", "Only %s's editors")); got != "Only %s&#39;s editors" {
 		t.Errorf("no arguments: %q", got)
 	}
-	if got := string(trBDI("en", "Read-only: lapilli serve was started with --read-only")); got != "Read-only: lapilli serve was started with <code>--read-only</code>" {
+	if got := string(trBDI("en", "Read-only: lapilli serve was started with --read-only")); got != "Read-only: lapilli serve was started with <code class=\"nb\">--read-only</code>" {
 		t.Errorf("a flag: %q", got)
 	}
-	if got := string(trBDI("en", "Those --approvers names: %s.", "a@example.com")); got != "Those <code>--approvers</code> names: <bdi>a@example.com</bdi>." {
+	if got := string(trBDI("en", "Those --approvers names: %s.", "a@example.com")); got != "Those <code class=\"nb\">--approvers</code> names: <bdi>a@example.com</bdi>." {
 		t.Errorf("a flag and an argument: %q", got)
 	}
 }
@@ -589,13 +589,13 @@ func TestRefusalFlagsAsCode(t *testing.T) {
 	h := s.Handler()
 	id := proposeFor(t, h, "15m")
 	code, body, _ := ui(t, h, http.MethodPost, "/proposals/"+itoa(id)+"/approve", ana, "same-origin", url.Values{})
-	if code != http.StatusBadRequest || !strings.Contains(body, "<p>changes are off: lapilli serve was started without <code>--changes</code></p>") {
+	if code != http.StatusBadRequest || !strings.Contains(body, "<p>changes are off: lapilli serve was started without <code class=\"nb\">--changes</code></p>") {
 		t.Errorf("the refusal: %d %.300s", code, body[max(0, strings.Index(body, "<h1>")):])
 	}
 	for in, want := range map[string]string{
-		"read within --timeout and --max-samples": "read within <code>--timeout</code> and <code>--max-samples</code>",
-		"<b>--keep</b>":                         "&lt;b&gt;<code>--keep</code>&lt;/b&gt;",
-		"at https://x.example/a/--b?c=--d, --e": "at https://x.example/a/--b?c=--d, <code>--e</code>",
+		"read within --timeout and --max-samples": "read within <code class=\"nb\">--timeout</code> and <code class=\"nb\">--max-samples</code>",
+		"<b>--keep</b>":                         "&lt;b&gt;<code class=\"nb\">--keep</code>&lt;/b&gt;",
+		"at https://x.example/a/--b?c=--d, --e": "at https://x.example/a/--b?c=--d, <code class=\"nb\">--e</code>",
 	} {
 		if got := string(flagsAsCode(in)); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)

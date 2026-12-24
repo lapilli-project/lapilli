@@ -713,7 +713,7 @@ func TestIncidentBacktestSearchesTime(t *testing.T) {
 		t.Errorf("%+v %v", x, b.Unreplayed)
 	}
 	code, page, _ := ui(t, s.Handler(), http.MethodPost, "/incidents/ES-1/backtest", ana, "same-origin", nil)
-	if code != http.StatusOK || !strings.Contains(page, "Rules the time to search ran out for: 1 (<code>--grafana-searches-time</code> sets it).") ||
+	if code != http.StatusOK || !strings.Contains(page, "Rules the time to search ran out for: 1 (<code class=\"nb\">--grafana-searches-time</code> sets it).") ||
 		strings.Contains(page, "Rules searched through") {
 		t.Errorf("the page: %d %s", code, page[max(strings.Index(page, `id="backtest"`), 0):])
 	}

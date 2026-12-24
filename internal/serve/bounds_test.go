@@ -206,7 +206,7 @@ func TestTeamApprover(t *testing.T) {
 		}
 	}
 	// Who may approve it, to an admin: payments's approvers too.
-	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(pay), ana, "", nil); !strings.Contains(body, "And <bdi>payments</bdi>&#39;s approvers, as <code>--config</code> declares them: <bdi>user:quinn@example.com</bdi>.") {
+	if _, body, _ := ui(t, h, http.MethodGet, "/proposals/"+itoa(pay), ana, "", nil); !strings.Contains(body, "And <bdi>payments</bdi>&#39;s approvers, as <code class=\"nb\">--config</code> declares them: <bdi>user:quinn@example.com</bdi>.") {
 		t.Error("the page doesn't say payments's approvers may approve it")
 	}
 	if code, body := approve(t, h, pay, quinn); code != http.StatusSeeOther {

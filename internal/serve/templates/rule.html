@@ -49,10 +49,10 @@
 {{with $v.StillMore}}<p class="quiet">{{t "and %d more" .}}</p>{{end}}
 </section>
 {{end}}{{with .Panel}}<dl class="panel">
-<div{{with .PrecisionState}} class="k-{{.}}"{{end}}><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of all its firings."}}</p></details></dt>
+<div{{with .PrecisionState}} class="k-{{.}}"{{end}}><dt><details class="def"><summary>{{t "Precision"}} <span class="q" aria-hidden="true">?</span></summary><p>{{t "Firings that caught an incident, of those judged."}}</p></details></dt>
 <dd class="big">{{n .Precision}}{{template "delta" .PrecisionBy}}</dd>
 {{with .PrecisionState}}<dd class="state">{{if eq . "warn"}}<span aria-hidden="true">⚠&#xFE0E;</span> {{t "Under %s" $v.NoisyShare}}{{else}}{{template "statesign" .}}{{end}}</dd>{{end}}
-<dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
+<dd>{{if $v.NoRecord}}{{t "not known: no record"}}{{else if and .Unjudged .Judged}}{{t "%d of the %d judged caught something" $v.White .Judged}}{{else if .Firings}}{{t "%d of %d caught something" $v.White .Firings}}{{else}}{{t "no firing"}}{{end}}</dd>
 {{- if .Few}}<dd class="quiet">{{t "Only %d judged firings: its precision could be anywhere from %d%% to %d%%." .FewJudged .FewLow .FewHigh}}</dd>{{end}}
 {{- if and .PrecisionUnder (ne .PrecisionState "warn")}}<dd class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "under the noisy line, %s" $v.NoisyShare}}</dd>{{end}}
 {{- if $v.WhiteDepends}}<dd>{{tbdi "%d of them caught something only by the service graph (--depends): no labels or link did" $v.WhiteDepends}}</dd>{{end}}

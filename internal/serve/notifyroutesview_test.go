@@ -41,10 +41,10 @@ func TestRoutesShown(t *testing.T) {
 	admin, editor := page(ana), page(cy)
 	for _, body := range []string{admin, editor} {
 		for _, want := range []string{`<h4 id="routes">Routes</h4>`, "What happens is told where the routes below send it.",
-			"Declared in <code><bdi>--config</bdi></code>, under notify:, and changed there, not here.",
+			"Declared in <code class=\"nb\"><bdi>--config</bdi></code>, under notify:, and changed there, not here.",
 			"<td><code>task.*</code></td><td><bdi>payments</bdi></td><td>any</td><td><code>payments-hook</code>, <code>team:payments</code></td><td>goes on to the next</td>",
-			"what no route takes (the default)", "<code>ops</code> <span class=\"quiet\">(<code>--report-dest</code>)</span><br><span class=\"quiet\">in words of its own</span>",
-			"<code>payments-hook</code> <span class=\"quiet\">(<code>--webhook-dest</code>)</span>", "a line, Slack&#39;s way"} {
+			"what no route takes (the default)", "<code>ops</code> <span class=\"quiet\">(<code class=\"nb\">--report-dest</code>)</span><br><span class=\"quiet\">in words of its own</span>",
+			"<code>payments-hook</code> <span class=\"quiet\">(<code class=\"nb\">--webhook-dest</code>)</span>", "a line, Slack&#39;s way"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("/settings lacks %q", want)
 			}
@@ -92,7 +92,7 @@ func TestRoutesBrokenShown(t *testing.T) {
 	_, admin := getAs(t, h, "/settings?tab=notifications", ana)
 	_, editor := getAs(t, h, "/settings?tab=notifications", cy)
 	said := `unknown kind &#34;task.nope&#34;`
-	if !strings.Contains(admin, "line 3: "+said) || strings.Contains(editor, said) || !strings.Contains(editor, "Line 3 of <code>--config</code>&#39;s notify: can&#39;t be used: an admin sees why.") {
+	if !strings.Contains(admin, "line 3: "+said) || strings.Contains(editor, said) || !strings.Contains(editor, "Line 3 of <code class=\"nb\">--config</code>&#39;s notify: can&#39;t be used: an admin sees why.") {
 		t.Errorf("why: admin %v, editor %v", strings.Contains(admin, said), strings.Contains(editor, said))
 	}
 	for _, want := range []string{"No routes have been read since lapilli serve started: what happens is told as without them.",
@@ -102,7 +102,7 @@ func TestRoutesBrokenShown(t *testing.T) {
 		}
 	}
 	_, card, _ := get(t, h, "/manage")
-	if !strings.Contains(card, "<code>--config</code>&#39;s notify: can&#39;t be used.") || !strings.Contains(card, "1 event went where no route sent it.") {
+	if !strings.Contains(card, "<code class=\"nb\">--config</code>&#39;s notify: can&#39;t be used.") || !strings.Contains(card, "1 event went where no route sent it.") {
 		t.Error("/manage doesn't say the routes can't be used")
 	}
 	_, metrics, _ := get(t, s.MetricsHandler(), "/metrics")
@@ -133,7 +133,7 @@ func TestRoutesUnknownShown(t *testing.T) {
 		t.Errorf("told to %v, want the default's", got)
 	}
 	h := s.Handler()
-	said := "<code>--config</code>&#39;s notify: names a destination this replica&#39;s flags don&#39;t give, left out of the routes here: <bdi>line 3: there is no destination called &#34;nowhere&#34;: <code>--notify-webhook-file</code> names webhook"
+	said := "<code class=\"nb\">--config</code>&#39;s notify: names a destination this replica&#39;s flags don&#39;t give, left out of the routes here: <bdi>line 3: there is no destination called &#34;nowhere&#34;: <code class=\"nb\">--notify-webhook-file</code> names webhook"
 	for _, who := range []string{ana, cy} {
 		_, page := getAs(t, h, "/settings?tab=notifications", who)
 		for _, want := range []string{said, "What happens is told where the routes below send it.", "1 event since lapilli serve started went where no route sent it"} {
@@ -146,7 +146,7 @@ func TestRoutesUnknownShown(t *testing.T) {
 		}
 	}
 	_, card, _ := get(t, h, "/manage")
-	if !strings.Contains(card, "<code>--config</code>&#39;s notify: names destinations this replica&#39;s flags don&#39;t give.") || strings.Contains(card, "can&#39;t be used") {
+	if !strings.Contains(card, "<code class=\"nb\">--config</code>&#39;s notify: names destinations this replica&#39;s flags don&#39;t give.") || strings.Contains(card, "can&#39;t be used") {
 		t.Error("/manage doesn't say the routes name a destination not given")
 	}
 	missing.Lock()

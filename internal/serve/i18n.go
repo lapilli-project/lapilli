@@ -197,7 +197,11 @@ func trBDI(lang, msg string, args ...any) template.HTML {
 		case int, int64:
 			set[i] = a
 		case asCode:
-			set[i] = template.HTML("<code><bdi>" + template.HTMLEscapeString(string(a)) + "</bdi></code>")
+			tag := "<code>"
+			if flagAlone.MatchString(string(a)) {
+				tag = `<code class="nb">`
+			}
+			set[i] = template.HTML(tag + "<bdi>" + template.HTMLEscapeString(string(a)) + "</bdi></code>")
 		case setApart:
 			// Each part already in a <bdi> of its own.
 			set[i] = template.HTML(a)
@@ -215,11 +219,15 @@ func trBDI(lang, msg string, args ...any) template.HTML {
 // flagName is a flag's name in a sentence: --impact, --changes-in.
 var flagName = regexp.MustCompile(`(^|[^\w/=-])(--[a-z][a-z0-9-]*)`)
 
+// flagAlone is a text that is a flag's name and no more.
+var flagAlone = regexp.MustCompile(`^--[a-z][a-z0-9-]*$`)
+
 // codeFlags sets each flag's name in an escaped text as code: in the
 // pages' font two hyphens read as one dash, and a flag is typed as it is
-// (docs/design/ui.md).
+// (docs/design/ui.md). It is kept on one line (code.nb): a line ends after a
+// hyphen otherwise, and "--read-" isn't a flag.
 func codeFlags(escaped string) string {
-	return flagName.ReplaceAllString(escaped, "$1<code>$2</code>")
+	return flagName.ReplaceAllString(escaped, `$1<code class="nb">$2</code>`)
 }
 
 // flagsAsCode is a text already said, a refusal or a failure, escaped,

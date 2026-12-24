@@ -399,7 +399,6 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color:
 main { --gutter: var(--sp-6); padding: var(--sp-7) var(--gutter) var(--sp-8); }
 :where(main > :not(.top)) { max-width: 117rem; }
 :where(main p:not(.strip-ends, .row, .primary-next, .rule-actions)) { max-width: 46rem; }
-:where(.empty p) { margin-inline: auto; }
 footer { max-width: 117rem; margin: 0 var(--sp-6); padding: var(--sp-4) 0 var(--sp-8); font-size: var(--fs-s); color: var(--dim); border-top: 1px solid var(--line); }
 a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--line-ui); }
 a:hover { text-decoration-color: currentColor; }
@@ -794,6 +793,8 @@ textarea { width: 100%; padding: var(--sp-2) var(--sp-2); }
 .criteria textarea { font-family: var(--mono); font-size: var(--fs-s); }
 /* Administration pages (design review, admin): a field is a human label with its flag small after it and a line under it; a page with sections has a list of them at the top. */
 code.flag { font-size: var(--fs-xs); color: var(--dim); }
+code.nb, code.flag { white-space: nowrap; } /* a flag, whole: a line would end after its hyphen */
+td.by > bdi { display: inline-block; min-width: 5.25rem; } /* who did it: a short name stays whole, a long one still breaks */
 .criteria .field > label:has(+ code.flag) { display: inline-block; }
 .criteria .field > code.flag + :is(input, select) { display: block; }
 .field-hint { margin: var(--sp-1) 0 0; color: var(--dim); font-size: var(--fs-s); max-width: 46rem; }
@@ -2014,6 +2015,8 @@ a.heap-link:hover { background: var(--panel); box-shadow: 0 0 0 6px var(--panel)
 .bars .pred { fill: none; stroke: var(--line-ui); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .bars .real { fill: var(--viz-caught); }
 @media (max-width: 640px) { .after { grid-template-columns: minmax(0, 1fr); } }
+/* The activity log on a phone: when, the day over the hour, leaves room for what. */
+@media (max-width: 640px) { td.t:has(+ td.by) { white-space: normal; min-width: 6.25rem; } }
 
 /* The rest of the overview, each behind a disclosure. */
 .deeper { margin: 0 0 var(--sp-8); border-top: 1px solid var(--line-strong); }

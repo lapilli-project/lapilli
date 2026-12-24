@@ -272,7 +272,7 @@ func TestDemoServe(t *testing.T) {
 			"✓ caught Checkout errors INC-41 · 2026-11-10 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors",
 			"✓ caught Search timeouts INC-39 · 2026-11-05 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
 			"✓ caught Checkout errors INC-38 · 2026-11-03 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors"},
-		"rules/CheckoutLatencyP99": {"CheckoutLatencyP99", "1m → 5m"},
+		"rules/CheckoutLatencyP99": {"CheckoutLatencyP99", "1m → 5m", "8% ⚠\uFE0E Under 20% 2 of the 26 judged caught something", "24 caught nothing, 2 not judged"},
 	} {
 		code, body := d.get(page, en)
 		text := pageText(body)

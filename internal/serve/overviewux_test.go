@@ -63,7 +63,7 @@ func TestBannerNamesTheSource(t *testing.T) {
 			s.cfg.Prometheus = at
 			s.fail(c.what, c.err)
 			_, body, _ := get(t, s.Handler(), "/")
-			for _, want := range []string{c.want, "<code><bdi>--prometheus</bdi></code>", `<details class="why"><summary>The error</summary><p>` + html.EscapeString(c.what+": "+c.err.Error()), `href="/sources"`} {
+			for _, want := range []string{c.want, "<code class=\"nb\"><bdi>--prometheus</bdi></code>", `<details class="why"><summary>The error</summary><p>` + html.EscapeString(c.what+": "+c.err.Error()), `href="/sources"`} {
 				if !strings.Contains(body, want) {
 					t.Errorf("no %q in the banner", want)
 				}
@@ -156,7 +156,7 @@ func TestBannerAddressForAdmins(t *testing.T) {
 	}
 	for _, who := range []string{"vi@example.com", "ed@example.com"} {
 		_, body := getAs(t, h, "/", who)
-		for _, want := range []string{"Nothing answered at the address given to <code><bdi>--prometheus</bdi></code>", "An admin sees the error.", `href="/sources"`} {
+		for _, want := range []string{"Nothing answered at the address given to <code class=\"nb\"><bdi>--prometheus</bdi></code>", "An admin sees the error.", `href="/sources"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: no %q in the banner", who, want)
 			}

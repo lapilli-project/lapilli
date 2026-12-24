@@ -276,7 +276,7 @@ func TestSourcesRedacted(t *testing.T) {
 			// The page sets the flag as code (flagsAsCode); the API says it as it is.
 			want := "the path given to --rules"
 			if p == "/sources" {
-				want = "the path given to <code>--rules</code>"
+				want = "the path given to <code class=\"nb\">--rules</code>"
 			}
 			if !c.admin && !strings.Contains(body, want) {
 				t.Errorf("%s as %s doesn't say which path: %.500s", p, c.who, body)
