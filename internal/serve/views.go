@@ -106,8 +106,10 @@ type tallies struct {
 	// cut says its counts are those inside a kind of marked window, or
 	// outside it (markedOnly): what isn't counted by kind isn't shown
 	// beside them. ub stays the whole weeks', by which --noisy-by useful
-	// finds a rule noisy.
-	cut bool
+	// finds a rule noisy. uncut is by before it, or before only the rules
+	// with firings during deploys were kept.
+	cut   bool
+	uncut map[int64]map[int64]ledger.Tally
 }
 
 // shown reports whether what was done about the firings is counted and shown
@@ -869,16 +871,16 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 	// Those of its black firings that came after an incident was over,
 	// over the weeks shown: to the end of the last, which holds nothing
 	// past now.
-	late, err := s.lateOf(ctx, s.l.Midnight(recent[0]), s.l.Midnight(recent[len(recent)-1]+7), t.o)
-	if err != nil {
-		return nil, nil, err
-	}
-	hours, err := s.byHours(ctx, t)
-	if err != nil {
-		return nil, nil, err
-	}
-	if t.cut { // of the whole weeks' firings, not of those counted
-		late, hours = ledger.Late{}, nil
+	// Neither they nor the hours are counted by kind of marked window.
+	var late ledger.Late
+	var hours map[int64]map[int64]ledger.HourTally
+	if !t.cut {
+		if late, err = s.lateOf(ctx, s.l.Midnight(recent[0]), s.l.Midnight(recent[len(recent)-1]+7), t.o); err != nil {
+			return nil, nil, err
+		}
+		if hours, err = s.byHours(ctx, t); err != nil {
+			return nil, nil, err
+		}
 	}
 	for _, w := range recent {
 		for id, x := range hours[w] {
@@ -979,7 +981,7 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		// Fired at all in the twelve weeks kept, not only in the n shown.
 		fired := map[string]bool{}
 		for _, w := range t.weeks {
-			for id, x := range t.by[w] {
+			for id, x := range t.fired()[w] {
 				if x.Firings+x.Excused > 0 {
 					fired[t.rules[id].Name] = true
 				}
@@ -1013,8 +1015,10 @@ func (s *Server) ruleLines(ctx context.Context, l string, t *tallies, n int) ([]
 		}
 		slices.Sort(silent)
 	}
-	if err := s.pagedOf(ctx, t, n, out); err != nil {
-		return nil, nil, err
+	if !t.cut { // notifications are the whole weeks'
+		if err := s.pagedOf(ctx, t, n, out); err != nil {
+			return nil, nil, err
+		}
 	}
 	return out, silent, nil
 }
@@ -1279,7 +1283,7 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 	// Inside a kind of marked window, or outside it: the rules' counts
 	// are the kind's, or the rest (docs/design/marked.md).
 	in, out := markedAsked(r.URL.Query())
-	if err := s.markedOnly(r.Context(), t, in, out); err != nil {
+	if err := s.markedOnly(r.Context(), t, n, in, out); err != nil {
 		return rulesData{}, err
 	}
 	lines, silent, err := s.ruleLines(r.Context(), lang(r), t, n)
@@ -1384,7 +1388,7 @@ func (s *Server) rulesOver(r *http.Request, week int64) (rulesData, error) {
 	if v.NoRecord {
 		v.Unkept = 0
 	}
-	if deploys {
+	if deploys && !t.cut {
 		v.Sorts = append(v.Sorts, "deploys")
 	}
 	if v.Responding = t.shown(); v.Responding {

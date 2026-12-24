@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ type cutLine struct {
 	Alone, Incidents, First, Episodes int
 	Noisy                             bool
 	Precision                         string
+	Notifications                     int
 	Responses                         *verdict.RuleResponses
 }
 
@@ -96,7 +98,7 @@ func TestMarkedCutJudged(t *testing.T) {
 			t.Fatal(err)
 		}
 		kinds := map[string][2]string{"during=sale": {"sale", ""}, "outside=sale": {"", "sale"}, "during=deploy": {"deploy", ""}}[path]
-		if err := s.markedOnly(context.Background(), tl, kinds[0], kinds[1]); err != nil {
+		if err := s.markedOnly(context.Background(), tl, weeks, kinds[0], kinds[1]); err != nil {
 			t.Fatal(err)
 		}
 		for _, x := range s.sparkOf("en", tl, tl.id("Hourly")) {
@@ -104,6 +106,59 @@ func TestMarkedCutJudged(t *testing.T) {
 				t.Errorf("%s: a week's bar has %d not judged, %d nothing", path, x.unjudged, x.black)
 			}
 		}
+	}
+}
+
+// Of a rule that fires inside the sale in one week and outside it in
+// another: with --noisy-by useful, it is noisy as over the whole weeks,
+// though too few of its firings are inside. Notifications, of the whole
+// weeks, aren't given beside a part of the firings, nor is an
+// order by deploys.
+func TestMarkedCutOtherWeeks(t *testing.T) {
+	parallel(t)
+	ctx := context.Background()
+	s, _ := server(t, func(c *Config) { c.Impact, c.Incidents, c.Options.NoisyBy = "", "", verdict.NoisyByUseful })
+	mon := time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC)
+	labels := map[string]string{"service": "a"}
+	fired := func(rule string, at time.Time) firing.Firing {
+		return firing.Firing{Rule: rule, Labels: labels, Start: at, End: at.Add(time.Minute)}
+	}
+	var fs []firing.Firing
+	for h := range 4 {
+		fs = append(fs, fired("Two", mon.Add(time.Duration(10+3*h)*time.Hour)))
+	}
+	for h := range 20 {
+		fs = append(fs, fired("Two", mon.Add(8*24*time.Hour+time.Duration(3*h)*time.Hour)))
+	}
+	keep(t, s, mon, mon.Add(14*24*time.Hour), fs)
+	in := incident.Incident{ID: "I-1", Start: mon.Add(time.Hour), End: mon.Add(2 * time.Hour), Labels: incident.Labels{"service": {"b"}}}
+	if _, err := s.l.Put(ctx, in, "ana", s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.l.PutMarked(ctx, ledger.Marked{Kind: "sale", Title: "Sale", Start: mon, End: mon.Add(24 * time.Hour)}, "ana", s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.l.JudgePending(ctx, s.cfg.Options); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.l.Notify(ctx, ledger.Notification{At: mon.Add(9 * 24 * time.Hour), Source: "alertmanager", Receiver: "oncall", Group: "g", Reason: "first",
+		Alerts: []ledger.Alert{{Rule: "Two", Labels: labels, Start: mon.Add(9 * 24 * time.Hour)}}}); err != nil {
+		t.Fatal(err)
+	}
+	all, cut := cutLines(t, s, "/api/v1/rules?weeks=12")["Two"], cutLines(t, s, "/api/v1/rules?weeks=12&during=sale")["Two"]
+	if !all.Noisy || !cut.Noisy || cut.Firings != 4 || all.Firings != 24 {
+		t.Errorf("noisy by what was done: inside %+v, in all %+v", cut, all)
+	}
+	if all.Notifications == 0 || cut.Notifications != 0 {
+		t.Errorf("notifications: %d in all, %d inside", all.Notifications, cut.Notifications)
+	}
+	_, js, _ := get(t, s.Handler(), "/api/v1/rules?weeks=12&during=sale")
+	var v struct{ Sorts []string }
+	if err := json.Unmarshal([]byte(js), &v); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(v.Sorts, "deploys") {
+		t.Errorf("sorts %v", v.Sorts)
 	}
 }
 

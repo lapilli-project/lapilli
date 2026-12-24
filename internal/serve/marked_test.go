@@ -470,7 +470,29 @@ func TestRulesDuringKind(t *testing.T) {
 	if code, body, _ := get(t, h, "/rules?weeks=12&during=sale"); code != 200 || !strings.Contains(body, `<bdi>sale</bdi>`) || !strings.Contains(body, `<option value="during:sale" selected>during sale</option>`) {
 		t.Errorf("the chip and the link of the kind shown: %d", code)
 	}
-	if dep := rows("/rules?weeks=12&during=deploy"); len(dep) != 1 || dep["Flapping"] == "" {
+	// A rule that fired outside the kind alone didn't fire inside it, and
+	// isn't said never to have fired.
+	type lists struct{ Silent, DidntFire []string }
+	listsOf := func(path string) (v lists) {
+		t.Helper()
+		_, js, _ := get(t, h, path)
+		if err := json.Unmarshal([]byte(js), &v); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return v
+	}
+	checked, was := 0, listsOf("/api/v1/rules?weeks=12")
+	for _, q := range []string{"during=sale", "during=launch", "during=deploy", "outside=sale"} {
+		got := listsOf("/api/v1/rules?weeks=12&" + q)
+		if !slices.Equal(got.Silent, was.Silent) {
+			t.Errorf("%s: silent %v, want %v", q, got.Silent, was.Silent)
+		}
+		checked += len(got.DidntFire) - len(was.DidntFire)
+	}
+	if checked == 0 {
+		t.Error("no rule fired outside a kind alone: nothing checked")
+	}
+	if dep := rows("/rules?weeks=12&during=deploy"); len(dep) != 1 || dep["Flapping"] == "" || dep["Flapping"] != all["Flapping"] {
 		t.Errorf("during deploys: %v", dep)
 	}
 	if code, body, _ := get(t, h, "/rules?q=during%3ANo+outside%3Adeploy"); code != 200 || !strings.Contains(body, "during:No") {

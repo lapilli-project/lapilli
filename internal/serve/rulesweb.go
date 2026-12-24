@@ -543,7 +543,8 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	}
 	older := map[string]bool{}
 	for _, name := range d.DidntFire {
-		older[name] = !slices.Contains(d.Silent, name)
+		// Of those that fired outside the kind asked for, when isn't said.
+		older[name] = d.t.uncut == nil && !slices.Contains(d.Silent, name)
 	}
 	for _, name := range d.DidntFire {
 		all = append(all, s.row(s.quietLine(name, d, meta), d, meta, w))
@@ -836,6 +837,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 		b.during, b.outside = "deploy", ""
 		v.Kinds = append(v.Kinds, kindLink{Kind: "deploy", During: b.url(), In: a.during == "deploy"})
 	}
+	v.Deploys = v.Deploys && !d.t.cut // not counted by kind: no column of noughts
 	for _, fc := range v.Facets {
 		for _, x := range p[fc.Param] {
 			if i := slices.IndexFunc(fc.Options, func(o facetOption) bool { return o.Value == x }); i >= 0 {
@@ -1293,6 +1295,9 @@ func (s *Server) ruleMeta(ctx context.Context) (map[string]ruleMeta, error) {
 // which aren't known to be for nothing. It notes on v that notifications
 // are kept, and whether the weeks shown were over before the first came.
 func (s *Server) wokenOver(ctx context.Context, d rulesData, v *rulesList) (woken, unjudged map[string]int, err error) {
+	if d.t.cut { // notifications are the whole weeks'
+		return nil, nil, nil
+	}
 	p, err := s.notified(ctx)
 	if err != nil || !p.any() {
 		return nil, nil, err

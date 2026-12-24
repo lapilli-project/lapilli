@@ -71,8 +71,9 @@ func (s *Server) didntFire(ctx context.Context, t *tallies, lines []ruleLine, si
 	quiet = append(quiet, silent...)
 	older := map[string]bool{}
 	for _, w := range t.weeks {
-		for _, id := range slices.Sorted(maps.Keys(t.by[w])) {
-			x, rr := t.by[w][id], t.rules[id]
+		by := t.fired()[w]
+		for _, id := range slices.Sorted(maps.Keys(by)) {
+			x, rr := by[id], t.rules[id]
 			if x.Firings+x.Excused > 0 && !listed[rr.Name] && !older[rr.Name] && (inEffect[rr.Name] || rr.Source != "") {
 				older[rr.Name] = true
 				quiet = append(quiet, rr.Name)

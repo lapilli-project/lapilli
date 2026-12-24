@@ -271,17 +271,25 @@ func markedAsked(q interface{ Get(string) string }) (during, outside string) {
 // What marked_weeks doesn't count by kind is left out rather than given of
 // the whole weeks: deploys, people's verdicts and what was done about the
 // firings (cut). What a rule adds stays reckoned over the whole weeks.
-// during deploy keeps the rules with firings during deploys, as they are:
-// their column as a filter.
-func (s *Server) markedOnly(ctx context.Context, t *tallies, in, out string) error {
+// during deploy keeps the rules with firings during deploys in the last n
+// weeks, those shown, every week of them as it is: their column as a
+// filter.
+func (s *Server) markedOnly(ctx context.Context, t *tallies, n int, in, out string) error {
 	if in == "" && out == "" {
 		return nil
 	}
 	t.keepEveryone()
+	t.uncut = cloneWeeks(t.by)
 	if in == "deploy" {
-		for _, w := range t.weeks {
+		keep := map[int64]bool{}
+		for _, w := range t.weeks[len(t.weeks)-n:] {
 			for id, x := range t.by[w] {
-				if x.Deploy == 0 {
+				keep[id] = keep[id] || x.Deploy > 0
+			}
+		}
+		for _, w := range t.weeks {
+			for id := range t.by[w] {
+				if !keep[id] {
 					t.drop(w, id)
 				}
 			}
@@ -323,7 +331,9 @@ func (s *Server) markedOnly(ctx context.Context, t *tallies, in, out string) err
 				m, j = minus(x, m), minus(t.jby[w][id], j)
 			}
 			if m.Firings+m.Excused == 0 {
-				t.drop(w, id)
+				// Not of ub, by which it is noisy over the whole weeks.
+				delete(t.by[w], id)
+				delete(t.jby[w], id)
 				continue
 			}
 			t.by[w][id], t.jby[w][id] = counts(w, id, m), counts(w, id, j)

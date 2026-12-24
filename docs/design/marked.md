@@ -232,11 +232,12 @@ and judged in neither ([serve.md](serve.md), "No record").
 - **The rules list**: `during:sale` in the search box, a facet, counts each
   rule's firings inside the kind over the weeks picked, and `outside:sale`
   the rest: a rule's precision during sales, the rules noisiest during
-  them. `during:deploy` is the deploys' column as a filter.
+  them. `during:deploy` is the deploys' column as a filter: the rules with
+  firings during deploys in the weeks picked, each as it is.
   They are judged by the record of their own days, so that inside and outside
   add up to the whole weeks. What isn't kept by kind (deploys, people's
-  verdicts, responses, the hours, firings after an incident was over) is left
-  out of such a list, not given of the whole weeks; what a rule adds to the
+  verdicts, responses, notifications and pages, the hours, firings after an
+  incident was over) is left out of such a list, not given of the whole weeks; what a rule adds to the
   others stays the whole weeks', and so does noisy with `--noisy-by useful`.
 - **A rule's page**: in its numbers, a line for each kind it fired in over
   the weeks shown, inside beside outside.

@@ -62,6 +62,15 @@ func cloneWeeks(by map[int64]map[int64]ledger.Tally) map[int64]map[int64]ledger.
 	return out
 }
 
+// fired are the firings by week and rule that say whether a rule fired at
+// all: by, before only those during a kind of marked window were kept.
+func (t *tallies) fired() map[int64]map[int64]ledger.Tally {
+	if t.uncut != nil {
+		return t.uncut
+	}
+	return t.by
+}
+
 // drop leaves rule id out of week w.
 func (t *tallies) drop(w, id int64) {
 	delete(t.by[w], id)
