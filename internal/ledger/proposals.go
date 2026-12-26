@@ -465,6 +465,18 @@ var ErrMoved = errors.New("this proposal has moved on since: read it again")
 // it, is refused with ErrMoved, in the write itself. Zero takes it as it
 // is, as an approval given outside a form is.
 func (l *Ledger) Approve(ctx context.Context, id int64, by string, need int, shown time.Time) (Proposal, error) {
+	return l.approve(ctx, id, by, need, shown, false)
+}
+
+// ApproveTakingBack is Approve with the box ticked that has the change
+// taken back should it miss an incident (docs/design/rollback.md, step 3):
+// only with the first approval, and only of a change that can be. What is
+// ticked is kept in the same write.
+func (l *Ledger) ApproveTakingBack(ctx context.Context, id int64, by string, need int, shown time.Time) (Proposal, error) {
+	return l.approve(ctx, id, by, need, shown, true)
+}
+
+func (l *Ledger) approve(ctx context.Context, id int64, by string, need int, shown time.Time, takeBack bool) (Proposal, error) {
 	var p Proposal
 	by = FoldName(by)
 	err := l.write(ctx, func(t *txn) error {
@@ -480,7 +492,7 @@ func (l *Ledger) Approve(ctx context.Context, id int64, by string, need int, sho
 		case FoldName(p.MadeBy) == by, p.Via != "" && FoldName(p.Via) == by:
 			return ErrOwnProposal
 		}
-		var had int
+		var had, others int
 		// One person, however the proxy spells them: folded in Go, as SQLite's
 		// lower() folds only ASCII.
 		rows, err := t.QueryContext(t.ctx, "SELECT by FROM approvals WHERE proposal_id = ?", id)
@@ -493,6 +505,7 @@ func (l *Ledger) Approve(ctx context.Context, id int64, by string, need int, sho
 				rows.Close()
 				return err
 			}
+			others++
 			if FoldName(was) == by {
 				had++
 			}
@@ -504,6 +517,13 @@ func (l *Ledger) Approve(ctx context.Context, id int64, by string, need int, sho
 		if had > 0 {
 			return ErrApproved
 		}
+		switch {
+		case !takeBack:
+		case others > 0:
+			return invalid("only the first approval of a change says whether it is taken back")
+		case !takenBackKind(p):
+			return invalid("only a for, a threshold or a rule turned off that Lapilli carries out is taken back")
+		}
 		now := time.Now().Unix()
 		if _, err := t.ExecContext(t.ctx, "INSERT INTO approvals (proposal_id, by, at) VALUES (?, ?, ?)", id, by, now); err != nil {
 			return err
@@ -511,7 +531,14 @@ func (l *Ledger) Approve(ctx context.Context, id int64, by string, need int, sho
 		if p.Approvals, err = l.approvals(t.ctx, t, id); err != nil {
 			return err
 		}
-		if err := change(t, by, fmt.Sprintf("proposal #%d approved", id), nil, map[string]any{"approvals": len(p.Approvals), "need": need}); err != nil {
+		kept := map[string]any{"approvals": len(p.Approvals), "need": need}
+		if takeBack {
+			if err := keepTicked(t, id, Ticked{By: by, At: unix(now)}); err != nil {
+				return err
+			}
+			kept["take_back"] = true
+		}
+		if err := change(t, by, fmt.Sprintf("proposal #%d approved", id), nil, kept); err != nil {
 			return err
 		}
 		if len(p.Approvals) < need {
@@ -935,6 +962,10 @@ func (l *Ledger) BacktestAgain(ctx context.Context, id int64, by string, agent b
 		if _, err := t.ExecContext(t.ctx, "DELETE FROM approvals WHERE proposal_id = ?", id); err != nil {
 			return err
 		}
+		// What was ticked was part of those approvals.
+		if err := dropTicked(t, id); err != nil {
+			return err
+		}
 		// Later than it was, so that an approval form shown before, which is
 		// good for the proposal as it stood then, isn't any more.
 		updated := time.Now().Truncate(time.Second)
@@ -1013,51 +1044,82 @@ func (l *Ledger) FiringAlarm(ctx context.Context, source, id string, fold bool) 
 // for, as the change it undoes was. The applied proposal stays applied
 // until its undo is.
 func (l *Ledger) Undo(ctx context.Context, undo Proposal, by string) (int64, error) {
+	undo, err := undoing(undo)
+	if err != nil {
+		return 0, err
+	}
+	by = FoldName(by)
+	var id int64
+	err = l.write(ctx, func(t *txn) error {
+		if err := undoable(t, undo); err != nil {
+			return err
+		}
+		id, err = l.keepUndo(t, undo, by, []Approval{{By: by, At: undo.Made}}, undo.about())
+		return err
+	})
+	return id, err
+}
+
+// undoing is an undo as it is about to be kept.
+func undoing(undo Proposal) (Proposal, error) {
 	if undo.Follows == 0 {
-		return 0, invalid("an undo follows the change it undoes")
+		return undo, invalid("an undo follows the change it undoes")
 	}
 	if len(undo.Evidence) == 0 {
 		undo.Evidence = json.RawMessage("{}")
 	}
 	now := time.Now().Truncate(time.Second)
-	by = FoldName(by)
+	undo.State, undo.Made, undo.Updated = StateApproved, now, now
+	return undo, nil
+}
+
+// undoable checks, within the write, that the change an undo follows is
+// applied still, and that its rule has no proposal unfinished: one for a
+// rule at a time, an undo as any other.
+func undoable(t *txn, undo Proposal) error {
+	var state string
+	if err := t.QueryRowContext(t.ctx, "SELECT state FROM proposals WHERE id = ?", undo.Follows).Scan(&state); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	if state != StateApplied {
+		return ErrMoved
+	}
+	var n int
+	if err := t.QueryRowContext(t.ctx, `SELECT count(*) FROM proposals WHERE rule = ? AND state IN (`+marks(len(unfinished))+`)`,
+		append([]any{undo.Rule}, anys(unfinished)...)...).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrProposed
+	}
+	return nil
+}
+
+// keepUndo writes an undo, made by by, with its approvals, notes it on the
+// change it undoes, and tells it as approved.
+func (l *Ledger) keepUndo(t *txn, undo Proposal, by string, approvals []Approval, about map[string]any) (int64, error) {
+	undo.MadeBy = by
 	var id int64
-	err := l.write(ctx, func(t *txn) error {
-		var state string
-		if err := t.QueryRowContext(t.ctx, "SELECT state FROM proposals WHERE id = ?", undo.Follows).Scan(&state); errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
-			return err
+	if err := t.QueryRowContext(t.ctx, `INSERT INTO proposals (rule, kind, path, state, made, made_by, agent, source, doc_hash, before, before_hash,
+		after, after_hash, document, diff, evidence, backup, follows, updated) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		undo.Rule, undo.Kind, undo.Path, undo.State, undo.Made.Unix(), by, undo.Source, undo.DocHash, undo.Before, undo.BeforeHash,
+		undo.After, undo.AfterHash, undo.Document, undo.Diff, string(undo.Evidence), undo.Backup, undo.Follows, undo.Made.Unix()).Scan(&id); err != nil {
+		return 0, err
+	}
+	for _, a := range approvals {
+		if _, err := t.ExecContext(t.ctx, "INSERT INTO approvals (proposal_id, by, at) VALUES (?, ?, ?)", id, a.By, a.At.Unix()); err != nil {
+			return 0, err
 		}
-		if state != StateApplied {
-			return ErrMoved
-		}
-		// One unfinished for a rule at a time, an undo as any other.
-		var n int
-		if err := t.QueryRowContext(t.ctx, `SELECT count(*) FROM proposals WHERE rule = ? AND state IN (`+marks(len(unfinished))+`)`,
-			append([]any{undo.Rule}, anys(unfinished)...)...).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return ErrProposed
-		}
-		undo.State, undo.Made, undo.Updated, undo.MadeBy = StateApproved, now, now, by
-		if err := t.QueryRowContext(t.ctx, `INSERT INTO proposals (rule, kind, path, state, made, made_by, agent, source, doc_hash, before, before_hash,
-			after, after_hash, document, diff, evidence, backup, follows, updated) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			undo.Rule, undo.Kind, undo.Path, undo.State, now.Unix(), by, undo.Source, undo.DocHash, undo.Before, undo.BeforeHash,
-			undo.After, undo.AfterHash, undo.Document, undo.Diff, string(undo.Evidence), undo.Backup, undo.Follows, now.Unix()).Scan(&id); err != nil {
-			return err
-		}
-		if _, err := t.ExecContext(t.ctx, "INSERT INTO approvals (proposal_id, by, at) VALUES (?, ?, ?)", id, by, now.Unix()); err != nil {
-			return err
-		}
-		undo.ID = id
-		if err := change(t, by, fmt.Sprintf("proposal #%d asked to be undone, as #%d", undo.Follows, id), nil, undo.summary()); err != nil {
-			return err
-		}
-		return l.tell(t, "proposal.approved", by, undo.about())
-	})
-	return id, err
+	}
+	undo.ID = id
+	if err := change(t, by, fmt.Sprintf("proposal #%d asked to be undone, as #%d", undo.Follows, id), nil, undo.summary()); err != nil {
+		return 0, err
+	}
+	told := about["proposal"].(map[string]any)
+	told["id"], told["made_by"] = id, by
+	return id, l.tell(t, "proposal.approved", by, about)
 }
 
 // ProposalOfTask is the proposal a task was made from, the latest when

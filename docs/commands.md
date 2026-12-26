@@ -1620,7 +1620,9 @@ and proposes; docs/design/changes.md):
   --approvals N       how many people approve each change: 1 (default) or
                       2. An undo of an applied change is the exception: the
                       one approver who asks for it approves it, ticking the
-                      box that they read the change, as an approval does
+                      box that they read the change, as an approval does.
+                      An approver may also approve, with a change, the undo
+                      Lapilli makes if it misses an incident
   --changes-recipe-token-file FILE
                       the change recipes' token, on --jobs-listen: GET
                       /api/v1/changes and PATCH /api/v1/changes/ID, what

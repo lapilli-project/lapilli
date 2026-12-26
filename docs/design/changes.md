@@ -218,7 +218,8 @@ Always a person, in the UI.
   person's, and no one approves their own proposal. An undo of an applied
   change is the exception, as built: it is approved by the one approver
   who asks for it, whatever `--approvals` says, so that a change can be
-  taken back at once (below, "Undo").
+  taken back at once (below, "Undo"). The undo approved in advance with a
+  change carries that change's approvals ([rollback.md](rollback.md)).
 - **What they see.** The diff, the evidence, the stale check's result, and
   who or what proposed it. A proposal an agent made says so at the top. As
   built (docs/design/ui.md), the page shows the change as a diff, unified
@@ -482,7 +483,9 @@ The first step, for v0.22.0, as above, except:
   back with it, which the page says, or made again with its uid when it
   was deleted. The page asks
   for it as "Ask to undo it", and says that asking is the approval: one
-  approver's, whatever `--approvals` asks for of a change. Its page and the
+  approver's, whatever `--approvals` asks for of a change. The one Lapilli
+  makes of a change approved to be taken back is approved by the change's
+  approvers instead ([rollback.md](rollback.md), step 3). Its page and the
   page of the change it undoes link to each other, and each says, in its
   history, what happened to it. It keeps of the change only the edit
   (where it was written, what of the rule it touched): the change's words

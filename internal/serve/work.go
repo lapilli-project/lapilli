@@ -505,6 +505,12 @@ func (s *Server) jobs(ctx context.Context, run bool) {
 				s.fail("checking the changes made against the incidents since", err)
 			}
 		}
+		// And those an approver said to take back that missed one.
+		if s.still(ctx) {
+			if err := s.takeBackMissed(ctx, o); err != nil {
+				s.fail("taking back a change that missed an incident", err)
+			}
+		}
 	}
 	// Those that waited too long closed before any is backtested again, so
 	// that no backtest is spent on one about to close. One someone

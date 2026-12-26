@@ -44,7 +44,7 @@
 <p class="proposal-facts">{{template "proposalbadge" .Badge}} <span aria-hidden="true">·</span> <a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a> <span aria-hidden="true">·</span> {{if .Agent}}<span class="badge agent status-warn"><span aria-hidden="true">⚙&#xFE0E;</span> {{t "an agent"}}</span> {{end}}{{if .ByLapilli}}{{t "made by Lapilli, %s" (at $loc .Made)}}{{else}}{{t "made by %s, %s" (who .MadeBy) (at $loc .Made)}}{{end}} <span aria-hidden="true">·</span> {{template "proposalpath" .Path}}{{with .Team}} <span aria-hidden="true">·</span> {{tbdi "team %s" .}}{{end}}{{with .Evidence.From}} <span aria-hidden="true">·</span> {{t "from %s" (t .)}}{{end}}{{with .Evidence.Incident}} <span aria-hidden="true">·</span> <a href="{{$.Incident .}}"><bdi>{{.}}</bdi></a>{{end}}{{if .Follows}} <span aria-hidden="true">·</span> {{t "after"}} <a href="{{$.Link (printf "/proposals/%d" .Follows)}}">#{{.Follows}}</a>{{end}}</p>
 {{with .Check}}{{if and .Missed (not .Cant)}}<p class="notice status-bad"><span class="sign" aria-hidden="true">✕</span> <a href="#since">{{t "Since it took effect, it missed an incident the rule as it was would have caught."}}</a></p>
 {{end}}{{end}}{{with .Undoes}}<p>{{t "It puts back the rule as it was before the change it undoes:"}} <a href="{{$.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a>.{{if .Agent}} {{t "An agent proposed #%d, for %s." .ID (who .For)}}{{end}}</p>
-{{if eq $v.Path "grafana"}}<p class="hint">{{t "In Grafana, it puts back the whole rule as it was before #%d, its annotations too: whatever was edited in Grafana since is put back with it." .ID}}</p>{{end}}{{end}}
+{{with $v.TookBack}}<p>{{tbdi "Lapilli made it, as #%d missed %s, which the rule as it was would have caught. It was approved in advance by %s." .Change .Incident .By}}</p>{{end}}{{if eq $v.Path "grafana"}}<p class="hint">{{t "In Grafana, it puts back the whole rule as it was before #%d, its annotations too: whatever was edited in Grafana since is put back with it." .ID}}</p>{{end}}{{end}}
 {{template "changesoff" .}}
 {{if .NoRecipe}}<p class="notice status-warn" id="no-recipe"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{tbdi "No recipe is set up to open its pull request: lapilli serve has no --changes-recipe-token-file, so once approved it waits. Make the change from the diff on this page where the rule is kept, or set a recipe up."}} {{template "norecipedoc"}}</p>{{end}}
 {{if .Evidence.Cloud}}{{with .Evidence.Edit}}{{if .Namespace}}<p class="quiet">{{tbdi "A cloud's alarm, read with --alarms %s:" .Namespace}} <code>{{$.View.Source}}</code></p>{{end}}{{end}}
@@ -162,11 +162,14 @@
 <div class="decision">
 <section class="card" id="approval">
 <h2>{{t "Approval"}}</h2>
-<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
+<p>{{if eq .Need 1}}{{t "%d of 1 approval" .Counted}}{{else}}{{t "%d of %d approvals" .Counted .Need}}{{end}}{{if .TookBack}} <span class="quiet">{{t "Given in advance, as the change it undoes was approved."}}</span>{{else if eq .Kind "undo"}} <span class="quiet">{{t "An undo is approved by the approver who asks for it."}}</span>{{end}}</p>
 {{if or .Approvals .Policy}}<ul class="plain">{{range .Approvals}}<li>{{who .By}}, {{at $loc .At}}</li>{{end}}{{if .Policy}}<li>{{t "Approved by Lapilli, by policy"}}, {{at $loc .PolicyAt}}</li>{{end}}</ul>{{end}}
 {{with .MayApprove}}{{template "mayapprove" .}}{{end}}
+{{if .Box.By}}<p>{{tbdi "%s chose, on %s, to have it taken back if, within four weeks, it misses an incident the rule as it was would have caught." (who .Box.By) (at $loc .Box.At)}}</p>{{if not .Check}}{{template "takenback" (on $ $v)}}{{end}}{{end}}
+{{if .Box.Told}}<p>{{t "The first approver chose to have it taken back if, within four weeks, it misses an incident the rule as it was would have caught. Approving approves that too."}}</p>{{else if .Box.NotTold}}<p>{{t "It isn't taken back by itself: the first approver didn't choose that."}}</p>{{end}}
 {{if .CanApprove}}<form method="post" action="/proposals/{{.ID}}/approve"><input type="hidden" name="key" value="{{.Approve}}">
   <p><label><input type="checkbox" name="read" value="1" required> {{t .Read}}</label></p>
+  {{if .Box.Offer}}<p><label><input type="checkbox" name="take_back" value="1"> {{t "Take it back if, within four weeks, it misses an incident the rule as it was would have caught."}}</label></p>{{if .Box.NoIncidents}}<p class="hint">{{t "No incident was written down in the last twelve weeks. Without incidents, it is never taken back."}}</p>{{end}}{{end}}
   <button>{{if eq .Need 2}}{{t "Approve (%d of %d)" .Next .Need}}{{else}}{{t "Approve"}}{{end}}</button>
 </form>{{else}}{{with .ApproveOff}}<p>{{template "off" .}}</p>{{end}}{{end}}
 <div class="row">{{with .Task}}<a href="{{$.Link (printf "/tasks/%d" .ID)}}">{{t "Task #%d" .ID}}</a>{{else}}{{if or (not $ro) $v.CanTask}}<form method="post" action="/proposals/{{$v.ID}}/task"><button class="quiet-button">{{t "Make it a task"}}</button></form>{{else}}{{with $v.TaskOff}}{{template "off" .}}{{end}}{{end}}{{end}}</div>
@@ -177,7 +180,9 @@
 <section class="card" id="history">
 <h2>{{t "History"}}</h2>
 <ol class="steps">{{range .Steps}}<li><span class="t">{{at $loc .At}}</span> {{if eq .Kind "made"}}{{if $v.Agent}}{{tbdi "Made by an agent, for %s" (.Name $.Lang)}}{{else if eq .Who "Lapilli"}}{{t "Made by Lapilli"}}{{else}}{{tbdi "Made by %s" (.Name $.Lang)}}{{end}}
-{{- else if eq .Kind "approved"}}{{tbdi "Approved by %s: %d of %d" (.Name $.Lang) .Of (or .Need $v.Need)}}
+{{- else if eq .Kind "approved"}}{{tbdi "Approved by %s: %d of %d" (.Name $.Lang) .Of (or .Need $v.Need)}}{{if .TakeBack}}<br><span class="quiet">{{t "Chose to have it taken back if it misses an incident the rule as it was would have caught."}}</span>{{end}}
+{{- else if eq .Kind "advance"}}{{tbdi "Approved in advance by %s, as the change it undoes was approved" (.Name $.Lang)}}
+{{- else if eq .Kind "kept"}}{{tbdi "%s chose that it isn't taken back" (.Name $.Lang)}}
 {{- else if eq .Kind "waits"}}{{template "proposalbadge" .Badge}} {{t "waits: it fires now"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
 {{- else if eq .Kind "unread"}}{{template "proposalbadge" .Badge}} {{t "waits: Grafana couldn't be read"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
 {{- else if eq .Kind "unreached"}}{{template "proposalbadge" .Badge}} {{t "waits: where it is written couldn't be read"}}{{with .Reason}}<br><span class="quiet">{{shown (reason .)}}</span>{{end}}
@@ -199,6 +204,7 @@
 {{if not (or .Missed .Covered .Failed)}}{{if eq .Fine 1}}<p class="quiet">{{t "1 incident checked: this change missed none that the rule as it was would have caught."}}</p>{{else if .Fine}}<p class="quiet">{{t "%d incidents checked: this change missed none that the rule as it was would have caught." .Fine}}</p>{{else if .Waiting}}{{else if .Over}}<p class="quiet">{{t "No incident started in the weeks it was checked for."}}</p>{{else if not .Changed}}<p class="quiet">{{t "It has nothing to check until an incident is written down."}}</p>{{end}}{{end}}
 {{if and .Waiting (not .Over) (not .Changed)}}<p class="quiet">{{if eq .Waiting 1}}{{t "1 incident isn't checked yet: one is checked once its hours are in the ledger."}}{{else}}{{t "%d incidents aren't checked yet: one is checked once its hours are in the ledger." .Waiting}}{{end}}</p>{{end}}{{end}}
 {{if .Changed}}<p class="quiet">{{t "The rule changed since, so this change is no longer checked against incidents."}}</p>{{else if not .Cant}}<p class="quiet">{{t "It is checked against incidents that start before %s." (day $loc .Until)}}</p>{{end}}
+{{if $v.Box.By}}{{template "takenback" (on $ $v)}}{{end}}
 </section>{{end}}
 {{if .CanUndo}}<h3>{{t "Undo it"}}</h3>
 <p class="quiet">{{t "Undoing it is a change of its own: a new proposal, which you approve as you ask for it, checked again and carried out the same way, with the rule as it was kept before this one changed it."}}</p>
@@ -212,6 +218,17 @@
 {{template "comments" .Comments}}
 </div>
 {{end}}{{template "bottom" .}}{{end}}
+
+{{/* What became of the box ticked to have a change taken back, and the
+button that withdraws it. */}}
+{{define "takenback"}}{{with .V.Box}}{{if .Undo}}<p>{{tbdi "Lapilli made #%d to take it back, as it missed %s." .Undo .Incident}} <a href="{{$.P.Link (printf "/proposals/%d" .Undo)}}">#{{.Undo}}</a> {{template "proposalbadge" .Badge}}</p>
+{{else if .Over}}<p class="quiet">{{t "The four weeks are over, so it won't be taken back."}}</p>
+{{else if .Changed}}<p class="quiet">{{t "The rule changed since, so it won't be taken back."}}</p>
+{{else if .Cant}}<p class="quiet">{{t "It can't be checked, so it won't be taken back."}}</p>
+{{else if .NoFile}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> {{t "It won't be taken back: the file as it was isn't kept. Revert it in the repository."}}</p>
+{{else if .Unapproved}}<p class="quiet">{{t "It was made by hand before it had the approvals it needs, so it won't be taken back."}}</p>
+{{else if .Waits}}<p class="quiet">{{tbdi "It missed an incident, and is taken back once #%d, another proposal for this rule, is finished with." .Waits}} <a href="{{$.P.Link (printf "/proposals/%d" .Waits)}}">#{{.Waits}}</a></p>
+{{end}}{{if .Keep}}<form method="post" action="/proposals/{{$.V.ID}}/keep"><input type="hidden" name="key" value="{{.Keep}}"><button class="quiet-button">{{t "Don't take it back"}}</button></form>{{end}}{{end}}{{end}}
 
 {{define "ruleproposals"}}{{$ro := .Status.ReadOnly}}{{with .View}}
 <section class="card" id="proposals">

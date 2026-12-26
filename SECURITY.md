@@ -121,7 +121,12 @@ through the ruler's API with its write credential
 API with its write identity (`--changes-aws-role`,
 `--changes-azure-client-id`, `--changes-google-service-account`,
 `--changes-oci-config`, an OCI API key in a file). Lapilli holds no
-repository credentials. Of particular interest:
+repository credentials.
+
+An approver can approve a change's undo in advance, should the change miss an
+incident the rule as it was would have caught. Lapilli then makes that undo
+itself, once. So whoever may write an incident down can bring such a rule back
+as it was, and nothing else. Of particular interest:
 
 - a way to approve a change other than as an approver, on the proposal's
   page, in a browser: through the API, MCP, a token, a page from another

@@ -17,8 +17,8 @@ import (
 // An applied change checked against the incidents since (docs/design/
 // rollback.md, step 2): for checkWeeks after it took effect, an incident
 // the rule as it was would have caught and the rule as changed missed is
-// said on the change's page, beside its undo. No rule is written and
-// nothing is proposed.
+// said on the change's page, beside its undo. The check writes no rule and
+// proposes nothing: the undo approved in advance is takeback.go's.
 
 const (
 	// checkFor is how long after a change took effect an incident may start

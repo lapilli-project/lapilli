@@ -262,6 +262,12 @@ type proposalNotice struct {
 	// whose approvals were withdrawn.
 	ByAgent   bool     `json:"by_agent"`
 	Withdrawn []string `json:"approvals_withdrawn"`
+	// Of an undo Lapilli made: the change it takes back, and the incident
+	// that change missed.
+	TookBack *struct {
+		Change   int64  `json:"change"`
+		Incident string `json:"incident"`
+	} `json:"took_back"`
 }
 
 // page is the page a notice is about, under --external-url.
@@ -451,6 +457,9 @@ func (s *Server) line(n notice) string {
 			}
 			return tr(l, "lapilli: %s proposed #%d, %s for %s", who, p.ID, kind, p.Rule)
 		case "proposal.approved":
+			if x := p.TookBack; x != nil {
+				return tr(l, "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back", x.Change, p.Rule, x.Incident, p.ID)
+			}
 			return tr(l, "lapilli: %s approved #%d, %s for %s", who, p.ID, kind, p.Rule)
 		case "proposal.backtested":
 			withdrawn := strings.Join(p.Withdrawn, ", ")

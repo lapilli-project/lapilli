@@ -8,8 +8,15 @@
   effect, its page says when the rule as it was would have caught an incident
   that the changed rule missed, beside the undo, and whether another rule
   caught it. The incident's page links the change, and
-  `GET /api/v1/proposals/{id}` gives it as `applied_check`. No rule is
-  written and nothing is proposed. It needs `--changes`.
+  `GET /api/v1/proposals/{id}` gives it as `applied_check`. The check writes
+  no rule. It needs `--changes`.
+- The approver of such a change can tick "Take it back if, within four weeks,
+  it misses an incident the rule as it was would have caught" (unticked by
+  default). When it does, Lapilli makes the undo itself, approved in advance
+  by those who approved the change, and carries it out as any approved
+  change, under the same pause, freezes, limits and team boundaries. An
+  approver can withdraw it until then. `GET /api/v1/proposals/{id}` gives it
+  as `take_back`.
 - Datadog monitors on the top groups are replayed, such as
   `avg(last_5m):top(avg:cpu{*} by {host}, 5, 'mean', 'desc') > 90`, `top5_max()`
   and `bottom10()`: of a metric, with `.rollup()` or `.fill()` or none, over up to
