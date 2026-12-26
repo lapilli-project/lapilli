@@ -238,6 +238,12 @@ func TestMonitorTopAsRecorded(t *testing.T) {
 	likeTheAccount(t, "testdata/datadog-top.json", 150)
 }
 
+// The monitors of an account on the top groups of a metric at another time, by
+// each way of ranking, are replayed to the minute.
+func TestMonitorTopShiftedAsRecorded(t *testing.T) {
+	likeTheAccount(t, "testdata/datadog-top-shift.json", 150)
+}
+
 func likeTheAccount(t *testing.T, file string, least int) {
 	b, err := os.ReadFile(file)
 	if err != nil {

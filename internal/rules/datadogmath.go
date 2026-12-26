@@ -27,6 +27,9 @@ type MathStep struct {
 	N   float64 `json:"n,omitempty"`
 	How string  `json:"how,omitempty"`
 	Asc bool    `json:"asc,omitempty"`
+	// Ago is of a top() how long before the time shift around it reads it, which
+	// its metric's is too.
+	Ago time.Duration `json:"ago,omitempty"`
 }
 
 // The bounds on a query's arithmetic.
@@ -223,8 +226,11 @@ func (p *mathParser) shifted(depth int) error {
 		}
 	}
 	for i := range p.steps[first:] {
-		if s := &p.steps[first+i]; s.Op == "of" {
+		switch s := &p.steps[first+i]; s.Op {
+		case "of":
 			s.Of = at[s.Of]
+		case "top":
+			s.Ago += ago
 		}
 	}
 	return nil

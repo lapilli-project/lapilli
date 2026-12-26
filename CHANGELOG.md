@@ -21,9 +21,10 @@
   `avg(last_5m):top(avg:cpu{*} by {host}, 5, 'mean', 'desc') > 90`, `top5_max()`
   and `bottom10()`: of a metric, with `.rollup()` or `.fill()` or none, over up to
   30 minutes (but for 13, 14 and 21 to 24), or an hour by `mean`, with a `.rollup()`
-  or of an `.as_count()`. Its groups are ranked at
-  each evaluation by its window, and one that isn't among them is as one with no
-  data ([docs/design/datadog.md](docs/design/datadog.md#the-top-groups)).
+  or of an `.as_count()`. The metric may be as it was before, over up to 30 minutes:
+  `top(week_before(…), 5, 'mean', 'desc')`, or `week_before(top(…))`. Its groups are
+  ranked at each evaluation, and one that isn't among them is as one with no data
+  ([docs/design/datadog.md](docs/design/datadog.md#the-top-groups)).
 
 ## [0.77.0] - 2026-12-26
 

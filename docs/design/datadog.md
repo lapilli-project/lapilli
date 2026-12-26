@@ -1614,6 +1614,23 @@ What Datadog does:
 - **A group is new when it first comes among them**, whenever its data began: with
   `new_group_delay` it alerts at the first evaluation more than that after. It isn't
   new again when it comes back. That gave the groups in 293 of 300 evaluations.
+- **Of a metric at another time the groups are ranked by more than the window**. On
+  2026-12-26 the account had 514 more monitors, of shifts of a minute to an hour over
+  1 to 30 minutes. A `top(timeshift(Q, -N), …)` ranks by the shifted values from 5
+  minutes before the window to a minute after it, 10 seconds apart whatever the window:
+  that gave the groups in 1,844 of 1,850 evaluations by `mean`, 195 of 195 by `max`,
+  and 59 to 64 of 64 by each other way.
+- A `timeshift(top(Q, …), -N)` ranks by the same stretch, at the window's own interval,
+  where N is a minute or more longer than the window. A shorter one leaves what the
+  window and the time before have in common: from N after the window's start to a minute
+  after its end. That gave 58 to 65 of 64 or 65, the fewest where it leaves a minute
+  alone.
+- With a `.rollup()` that stretch begins on a whole minute, and has the intervals that
+  begin up to a minute after the second of the evaluation: 55 to 64 of 64, and 65 of 65. With
+  `.as_count()` it is the window's total still: 55 to 64 of 64, and 61 to 64 with the
+  window moved by up to 10 seconds.
+- A `top()` beside a shifted metric, such as `top(Q) / week_before(Q)`, ranks as one
+  alone does.
 - `top5()` is `top(…, 5, 'mean', 'desc')`, `bottom5_max()` is `top(…, 5, 'max',
   'asc')`, and `norm` is `l2norm`; 5, 10, 15 and 20 have such names.
 
@@ -1635,7 +1652,11 @@ before a whole ten, which a replay brings them to; those with groups that come t
 the same; those of a 5 minute `.rollup()`, which go by the second of the evaluation
 ("Rollups", above); a few with two groups seconds from changing places; and, with
 the default for missing data, those a group fires in from before the monitor was
-made. `TestMonitorTopEvaluated` works every ranking out again from the points.
+made. `TestMonitorTopEvaluated` works every ranking out again from the points. So are 181 of
+213 of those at another time (`TestMonitorTopShiftedAsRecorded`,
+`TestMonitorTopShiftedEvaluated`). The other 32 had another group in some of their
+evaluations, 68 of the 2,676 of all 213: a second's value, a minute's, or the last
+interval of 20 seconds, went by the second they were evaluated at.
 
 `lapilli verdict`, through the API, had the groups these rules give in all 1,280
 evaluations of twelve forms, worked out on whole minutes, where a replay evaluates.
@@ -1648,8 +1669,10 @@ Refused, each with why:
 - `top()` of arithmetic: ranked by the values from 5 minutes before the window to a
   minute after it, but only 45 to 55 of 55 evaluations came out so, the fewest for a
   division;
-- `top()` of a time shift, or a shift of a `top()`: ranked over the same stretch,
-  which a replay doesn't read;
+- `top()` of a metric at another time where the shift is less than a minute, there is
+  one both in the `top()` and around it, or the window is over 30 minutes, which
+  weren't tried, or for too few evaluations; and with a `.rollup()` that doesn't divide
+  a minute and the shift: of 5 minutes, no stretch gave more than 29 of 64;
 - `change()` of a `top()`: over a minute the groups were those among the top now, but
   over 5 minutes in only 9 of 42;
 - `top()` beside the average of a distribution, itself a sum over a count, which came

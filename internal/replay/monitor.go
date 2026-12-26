@@ -1421,7 +1421,11 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 	e := first
 	if warm && len(pieces) > 0 {
 		// The state at the period's start, from what was read before it.
-		e, _ = monitorEvals(m, pieces[0][0].Add(delay+m.Query.Window), from)
+		reads := pieces[0][0].Add(delay + m.Query.Window)
+		if mr.math != nil && mr.math.topsShifted() {
+			reads = reads.Add(topsBack)
+		}
+		e, _ = monitorEvals(m, reads, from)
 		if e.After(first) {
 			e = first
 		}

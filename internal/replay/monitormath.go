@@ -438,6 +438,9 @@ func (x *mathRun) done(start time.Time) {
 	if x.grid > 0 {
 		start = start.Add(-zeroKeeps)
 	}
+	if x.topsShifted() {
+		start = start.Add(-topsBack)
+	}
 	for _, g := range x.mr.groups {
 		x.seen(g, start)
 	}

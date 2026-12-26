@@ -27,6 +27,24 @@ func TestDatadogTop(t *testing.T) {
 			t.Errorf("%s: %v", q, err)
 		}
 	}
+	for q, want := range map[string][2]time.Duration{
+		"week_before(top5(" + x + "))":                                {7 * 24 * time.Hour, 7 * 24 * time.Hour},
+		"timeshift(hour_before(top5(" + x + ")), -60)":                {61 * time.Minute, 61 * time.Minute},
+		"top5(timeshift(" + x + ", -60))":                             {time.Minute, 0},
+		"top5(day_before(" + x + ".rollup(avg, 20)))":                 {24 * time.Hour, 0},
+		"top5(" + x + ") / week_before(" + x + ")":                    {0, 0},
+		"hour_before(top5(" + x + ") / week_before(avg:b{*} by {n}))": {time.Hour, time.Hour},
+	} {
+		got, err := parseMonitorQuery("avg(last_5m):" + q + " > 5")
+		if err != nil {
+			t.Errorf("%s: %v", q, err)
+			continue
+		}
+		i := slices.IndexFunc(got.Math, func(s MathStep) bool { return s.Op == "top" })
+		if ago := [2]time.Duration{got.Of[got.Math[i-1].Of].Ago, got.Math[i].Ago}; ago != want {
+			t.Errorf("%s: %v, want %v", q, ago, want)
+		}
+	}
 	got, err := parseMonitorQuery("avg(last_5m):100 * top5(" + x + ") / avg:b{*} by {n} > 5")
 	if ops := func() (out []string) {
 		for _, s := range got.Math {
@@ -44,8 +62,11 @@ func TestDatadogTop(t *testing.T) {
 		"avg(last_5m):top5(" + x + ", 5) > 5":                                     "plain form",
 		"avg(last_5m):top5(top10(" + x + ")) > 5":                                 "more than one metric alone",
 		"avg(last_5m):top5(" + x + " * 2) > 5":                                    "more than one metric alone",
-		"avg(last_5m):week_before(top5(" + x + ")) > 5":                           "at another time",
-		"avg(last_5m):top5(week_before(" + x + ")) > 5":                           "at another time",
+		"avg(last_5m):hour_before(top5(week_before(" + x + "))) > 5":              "and another around it",
+		"avg(last_5m):timeshift(top5(" + x + "), -50) > 5":                        "less than a minute before",
+		"avg(last_5m):top5(timeshift(" + x + ".rollup(avg, 300), -600)) > 5":      "doesn't divide a minute",
+		"avg(last_5m):top5(timeshift(" + x + ".rollup(avg, 60), -90)) > 5":        "doesn't divide a minute",
+		"avg(last_1h):top5(week_before(" + x + ")) > 5":                           "over 30 minutes at most",
 		"avg(last_5m):default_zero(top5(" + x + ")) > 5":                          "default_zero()",
 		"change(avg(last_5m),last_5m):top5(" + x + ") > 5":                        "a change of a top",
 		"avg(last_5m):top5(p95:a{*} by {n}) > 5":                                  "a top of percentiles",

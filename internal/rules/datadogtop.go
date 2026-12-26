@@ -84,8 +84,14 @@ func (q *MonitorQuery) topped(of []Measured, steps []MathStep) error {
 		}
 		m := of[steps[i-1].Of]
 		switch {
-		case m.Ago != 0:
-			return errors.New("its top is of a metric at another time, and how Datadog ranks the groups then isn't replayed")
+		case s.Ago != 0 && m.Ago != s.Ago:
+			return errors.New("its top has a time shift in it and another around it, and how Datadog ranks the groups then isn't known")
+		case m.Ago != 0 && m.Ago < time.Minute:
+			return errors.New("its top is of a metric less than a minute before, and how Datadog ranks the groups then isn't known")
+		case m.Ago != 0 && m.Roll != nil && (time.Minute%m.Roll.Every != 0 || m.Ago%m.Roll.Every != 0):
+			return errors.New("its top is of a metric at another time with a .rollup() that doesn't divide a minute and the time shift, and how Datadog ranks the groups then isn't known")
+		case m.Ago != 0 && q.Window > 30*time.Minute:
+			return errors.New("its top is of a metric at another time, and how Datadog ranks the groups then is known over 30 minutes at most")
 		case m.Fill != nil && m.Fill.How == "zero" && m.SpaceAgg != "avg":
 			return errors.New("its top is of a metric with .fill(zero), and what its zeros rank a group by isn't known")
 		}
