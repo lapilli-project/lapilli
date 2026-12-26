@@ -55,6 +55,22 @@ func number(v float64) float64 {
 // atMost reports whether count(v: v<=x) has v: all of the bin x is in.
 func atMost(v, x float64) bool { return number(v) <= number(x) || v <= x }
 
+// countsIt reports whether count(v: v<op>x) has v.
+func countsIt(op string, v, x float64) bool {
+	same := number(v) == number(x)
+	switch op {
+	case "<=":
+		return atMost(v, x)
+	case "<":
+		return atMost(v, x) && !same
+	case ">=":
+		return !atMost(v, x) || same
+	case ">":
+		return !atMost(v, x)
+	}
+	return same
+}
+
 // percentileOf is what an account answers of these values.
 func percentileOf(vs []float64, p float64) float64 {
 	vs = slices.Sorted(slices.Values(vs))
@@ -63,7 +79,7 @@ func percentileOf(vs []float64, p float64) float64 {
 }
 
 var (
-	spreadInner = regexp.MustCompile(`^(?:rollup\()?(count\(v: v<=(-?[0-9.]+)\)|[a-z]+|p[0-9.]+):a\.[a-z]+\{k:(\w+)\}( by \{node\})?((?:\.\w+\([^()]*\))*)`)
+	spreadInner = regexp.MustCompile(`^(?:rollup\()?(count\(v: v([<>=]+)(-?[0-9.]+)\)|[a-z]+|p[0-9.]+):a\.[a-z]+\{k:(\w+)\}( by \{node\})?((?:\.\w+\([^()]*\))*)`)
 	spreadRoll  = regexp.MustCompile(`\.rollup\(\w+, ([0-9]+)\)`)
 	spreadOuter = regexp.MustCompile(`, '(\w+)', ([0-9]+)\)$`)
 )
@@ -83,18 +99,21 @@ func (d *spread) QueryRange(_ context.Context, expr string, start, end time.Time
 	if o := spreadOuter.FindStringSubmatch(expr); o != nil {
 		how = o[1]
 	}
+	// Of a count or a sum, a .rollup(avg) is of its ten seconds'.
+	rolls := regexp.MustCompile(`\.rollup\((\w+), `).FindAllStringSubmatch(expr, -1)
+	last := rolls[len(rolls)-1][1]
 	whole := int(step / time.Second)
 	if start.Unix()%int64(whole) != 0 || how == "" && each != whole {
 		return nil, fmt.Errorf("asked for %s at %s from %s", expr, step, start)
 	}
-	if d.plain && (strings.HasPrefix(m[1], "p") || m[2] != "") {
+	if d.plain && (strings.HasPrefix(m[1], "p") || m[3] != "") {
 		return nil, nil
 	}
-	past, _ := strconv.ParseFloat(m[2], 64)
+	past, _ := strconv.ParseFloat(m[3], 64)
 	var out []prom.Series
 	groups := map[string][]string{}
-	for node := range d.sent[m[3]] {
-		if m[4] == "" {
+	for node := range d.sent[m[4]] {
+		if m[5] == "" {
 			groups[""] = append(groups[""], node)
 		} else {
 			groups[node] = []string{node}
@@ -112,7 +131,7 @@ func (d *spread) QueryRange(_ context.Context, expr string, start, end time.Time
 				var vs []float64
 				for o := b; o < b+each; o += 10 {
 					for _, n := range nodes {
-						vs = append(vs, d.sent[m[3]][n][o]...)
+						vs = append(vs, d.sent[m[4]][n][o]...)
 					}
 				}
 				if len(vs) == 0 {
@@ -120,9 +139,9 @@ func (d *spread) QueryRange(_ context.Context, expr string, start, end time.Time
 				}
 				var v float64
 				switch agg := m[1]; {
-				case m[2] != "":
+				case m[3] != "":
 					for _, x := range vs {
-						if atMost(x, past) {
+						if countsIt(m[2], x, past) {
 							v++
 						}
 					}
@@ -133,6 +152,22 @@ func (d *spread) QueryRange(_ context.Context, expr string, start, end time.Time
 				default:
 					p, _ := strconv.ParseFloat(agg[1:], 64)
 					v = percentileOf(vs, p)
+				}
+				if (m[1] == "count" || m[1] == "sum") && last != "sum" {
+					var of []float64
+					for o := b; o < b+each; o += 10 {
+						var vs []float64
+						for _, node := range nodes {
+							vs = append(vs, d.sent[m[4]][node][o]...)
+						}
+						if len(vs) > 0 {
+							of = append(of, aggregated(m[1], vs))
+						}
+					}
+					v = aggregated(last, of)
+				}
+				if strings.Contains(m[6], ".as_rate()") {
+					v /= float64(each)
 				}
 				points = append(points, v)
 			}
@@ -456,11 +491,16 @@ func TestMonitorDistributionAsPlanned(t *testing.T) {
 		"avg(last_5m):p95:a.distribution{k:x} by {node} > 1",
 		"avg(last_5m):avg:a.distribution{k:x} by {node} + max:a.distribution{k:x} by {node} > 1",
 		"avg(last_5m):avg:a.distribution{k:x} by {node}.rollup(avg, 60) > 1",
+		"avg(last_1h):sum:a.distribution{k:x} by {node} > 1",
+		"avg(last_1h):count:a.distribution{k:x} by {node} > 1",
+		"avg(last_1d):sum:a.distribution{k:x} by {node} > 1",
+		"sum(last_5m):max:a.distribution{k:x} by {node}.as_rate() > 1",
+		"sum(last_5m):sum:a.distribution{k:x} by {node}.as_count().fill(zero) > 1",
 	} {
 		d := &spread{sent: map[string]map[string]map[int][]float64{"x": {"a": at}}}
 		r := monitor(t, query, map[string]any{"thresholds": map[string]any{"critical": 1}})
 		var planned []string
-		for _, a := range monitorRanges(r, ddT0, ddT0.Add(time.Hour)) {
+		for _, a := range monitorRanges(typed(context.Background(), WithDatadog(noHistory{}, d), r), ddT0, ddT0.Add(time.Hour)) {
 			planned = append(planned, a.expr)
 		}
 		if got, err := Condition(context.Background(), WithDatadog(noHistory{}, d), r, ddT0, ddT0.Add(time.Hour), time.Minute); err != nil || len(got) != 1 {

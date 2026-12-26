@@ -156,6 +156,7 @@ func TestDatadogReasonsMatched(t *testing.T) {
 	got = append(got, sourceReasons(t, "../rules/datadogmath.go", func(string) bool { return true })...)
 	got = append(got, sourceReasons(t, "../rules/datadogpercentile.go", func(string) bool { return true })...)
 	got = append(got, sourceReasons(t, "../rules/datadogtop.go", func(string) bool { return true })...)
+	got = append(got, sourceReasons(t, "../rules/datadogcount.go", func(string) bool { return true })...)
 	got = append(got, sourceReasons(t, "../replay/monitorpercentile.go", func(string) bool { return true })...)
 	got = append(got, sourceReasons(t, "../rules/datadogcomposite.go", func(string) bool { return true })...)
 	got = append(got, sourceReasons(t, "../replay/monitorcomposite.go", func(string) bool { return true })...)

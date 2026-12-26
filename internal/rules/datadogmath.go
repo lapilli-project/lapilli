@@ -88,6 +88,9 @@ func (p *mathParser) value(depth int) error {
 		return errors.New("its arithmetic is nested too deep")
 	}
 	c := p.next()
+	if _, _, ok := countOf(p.rest); ok {
+		return p.measured()
+	}
 	switch {
 	case c == '-':
 		p.rest = p.rest[1:]
@@ -241,13 +244,15 @@ func (p *mathParser) shifted(depth int) error {
 // round. Of several .fill()s an account went by the last.
 func (p *mathParser) measured() error {
 	var m Measured
-	sp := monitorSpace.FindStringSubmatch(p.rest)
-	if sp == nil {
+	rest := p.rest
+	if agg, n, ok := countOf(rest); ok {
+		m.SpaceAgg, rest = agg, rest[n:]
+	} else if sp := monitorSpace.FindStringSubmatch(rest); sp != nil {
+		m.SpaceAgg, rest = sp[1], rest[len(sp[0]):]
+	} else {
 		return errNotPlain
 	}
-	m.SpaceAgg = sp[1]
-	m.Own = m.percentile()
-	rest := p.rest[len(sp[0]):]
+	m.Own = m.distributed()
 	m.Metric = monitorMetric.FindString(rest)
 	if m.Metric == "" || len(m.Metric) > maxMetricName {
 		return errNotPlain
@@ -305,6 +310,9 @@ func (p *mathParser) measured() error {
 			if r.Every, err = rollupDefault(p.window); err != nil {
 				return err
 			}
+		}
+		if m.counts() && m.SpaceAgg != "count" {
+			r.How = "sum" // whichever it says
 		}
 		m.Roll = r
 		rest = rest[len(roll[0]):]

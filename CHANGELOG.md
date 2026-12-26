@@ -25,6 +25,26 @@
   `top(week_before(…), 5, 'mean', 'desc')`, or `week_before(top(…))`. Its groups are
   ranked at each evaluation, and one that isn't among them is as one with no data
   ([docs/design/datadog.md](docs/design/datadog.md#the-top-groups)).
+- Datadog monitors on how many values a distribution had are replayed: `count:` and
+  `count(v: v<=0.3):` with any of `<=`, `<`, `>`, `>=` and `==`, such as the share of
+  requests over a target, `sum(last_5m):count(v: v>0.3):latency{*}.as_count() /
+  count:latency{*}.as_count() > 0.01`
+  ([docs/design/datadog.md](docs/design/datadog.md#counts-of-a-distribution)).
+
+### Fixed
+
+- A Datadog monitor on a distribution was replayed on other values than Datadog's:
+  - with `.as_rate()` over up to 24 minutes, a rate 2 to 10 times too low;
+  - over 50 minutes or more, on points every 10 seconds, where Datadog has one every
+    20 seconds to 5 minutes, so that `avg(last_1h):sum:…` was half of what it is. A
+    window whose interval isn't known (49 minutes, 71 to 74, 131 to 149, 271 to 299,
+    between 12 and 14 hours, over a day) is refused, but with `.as_count()` or a
+    `.rollup()`, and so are over 50 minutes or more a distribution beside another kind
+    of metric and one compared with a time that isn't a whole number of its points
+    before. Percentiles have their own rules, as before;
+  - with `.fill(zero)`, which fills nothing in for one; with `on_missing_data:
+    default`, by which a `sum:` with no values is 0; and with `.as_rate()` on an `avg:`,
+    `min:` or `max:`, which it leaves as it is.
 
 ## [0.77.0] - 2026-12-26
 

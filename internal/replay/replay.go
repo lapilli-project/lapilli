@@ -254,7 +254,7 @@ func RunEach(ctx context.Context, h History, sets [][]Version, from, to time.Tim
 				break
 			}
 			lo, hi := st.span(step)
-			for uid, rs := range queries(st.Rule, lo, hi, step, st.warm(j)) {
+			for uid, rs := range queries(typed(ctx, target, st.Rule), lo, hi, step, st.warm(j)) {
 				if uid == "" {
 					reqs = append(reqs, rs...)
 					for _, r := range rs {

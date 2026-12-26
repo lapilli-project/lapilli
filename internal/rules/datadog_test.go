@@ -96,7 +96,7 @@ func TestMonitorQuery(t *testing.T) {
 		"avg(last_5m):p95:a.b{*}.fill(last, 60) > 1":                                                "a percentile with .as_count()",
 		"avg(last_5m):p100:a.b{*} > 1":                                                              "plain form",
 		"avg(last_5m):p0:a.b{*} > 1":                                                                "plain form",
-		"avg(last_5m):count(v: v<=10):a.b{*} > 1":                                                   "the function count",
+		"avg(last_5m):count_nonzero(a.b{*}) > 1":                                                    "the function count_nonzero",
 		"avg(last_5m):sum:a.b{*}.as_count() > 1":                                                    "as_count with the time aggregation sum",
 		"sum(last_5m):sum:a.b{*}.as_count().as_rate() > 1":                                          "plain form",
 		"avg(last_5m):moving_rollup(avg:a.b{*}, 60, 'sum') > 1":                                     "the function moving_rollup",
