@@ -148,7 +148,7 @@ be as it was before, with `timeshift()`, `hour_before()`, `day_before()`,
 0.9`. A percentile of the window's values,
 `percentile(last_5m):p95:latency{*} > 0.5`, is replayed against a number alone
 ([what of percentiles is](design/datadog.md#percentiles)). So are `top(…, 5, 'mean', 'desc')`,
-`top5_max(…)`, `bottom10(…)` and such of one metric
+`top5_max(…)`, `bottom10(…)` and such of one metric, also as it was before
 ([over which windows](design/datadog.md#the-top-groups)): **a group that is no longer among
 them has no data**, so unless `on_missing_data` is `resolve` its firing goes on. Formulas (`variables`), `1mo_ago`, anomaly, outlier and forecast monitors, `moving_rollup()`, SLO
 monitors and drafts are listed with why, not replayed. A composite, such as

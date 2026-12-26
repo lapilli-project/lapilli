@@ -31,6 +31,7 @@ func (x *mathRun) among(s *topRun, e, start, end time.Time) map[string]bool {
 		v   float64
 	}
 	q := x.of[s.of]
+	start, end = s.stretch(q, start, end)
 	var all []ranked
 	for k, g := range q.groups {
 		g.bring(q, e)
@@ -50,6 +51,40 @@ func (x *mathRun) among(s *topRun, e, start, end time.Time) map[string]bool {
 		s.in[r.key] = true
 	}
 	return s.in
+}
+
+// topsBack and topsOn are how much more than its window a top() of a metric at
+// another time ranks the groups by: Datadog reads that much more of it, and
+// ranks them before it cuts it to the window.
+const (
+	topsBack = 5 * time.Minute
+	topsOn   = time.Minute
+)
+
+// stretch is what of the window from start to end, or about it, the groups are
+// ranked by: of an .as_count() the window. Where the time shift is around the
+// top(), and what it reads for the window comes up to what it reads for the
+// time before, a group is ranked by what the two have in common.
+func (s *topRun) stretch(q *measuredRun, start, end time.Time) (time.Time, time.Time) {
+	if q.Ago == 0 || q.Mod == "as_count" {
+		return start, end
+	}
+	if s.Ago > 0 && s.Ago < end.Sub(start)+topsOn {
+		start = start.Add(s.Ago)
+	} else {
+		start = start.Add(-topsBack)
+	}
+	if q.Roll != nil {
+		// From a minute's start, to a minute after the second an account
+		// evaluates it at.
+		return start, end.Add(knowsRolled)
+	}
+	return start, end.Add(topsOn)
+}
+
+// topsShifted reports whether a top() may rank by what is before its window.
+func (x *mathRun) topsShifted() bool {
+	return slices.ContainsFunc(x.tops, func(s *topRun) bool { return x.of[s.of].Ago > 0 })
 }
 
 // ranks is what g is ranked by, and whether it has a value in the window: of
@@ -81,7 +116,7 @@ func (x *mathRun) ranks(s *topRun, q *measuredRun, g *measuredGroup, start, end 
 			to = end
 		}
 		part := rankedPart{from, ranking{how: s.How}}
-		x.rank(&part.ranking, q, g, from, to)
+		x.rank(&part.ranking, s, q, g, from, to)
 		r.join(part.ranking)
 		if i == len(kept) && to.Sub(from) == time.Minute && g.settled(q, from, to) {
 			kept, i = append(kept, part), i+1
@@ -114,7 +149,7 @@ func (g *measuredGroup) settled(q *measuredRun, from, to time.Time) bool {
 // that begin there come to, of a metric nothing is filled in of its own points,
 // and else those of the line between them, at the interval Datadog has for the
 // window.
-func (x *mathRun) rank(r *ranking, q *measuredRun, g *measuredGroup, start, end time.Time) {
+func (x *mathRun) rank(r *ranking, s *topRun, q *measuredRun, g *measuredGroup, start, end time.Time) {
 	if q.Roll != nil {
 		for t := onClock(start.Add(q.Roll.Every-1), q.Roll.Every); t.Before(end); t = t.Add(q.Roll.Every) {
 			if v, ok := g.value(q, t); ok {
@@ -133,6 +168,9 @@ func (x *mathRun) rank(r *ranking, q *measuredRun, g *measuredGroup, start, end 
 		return
 	}
 	every := x.mr.m.Query.TopGrid()
+	if q.Ago > s.Ago {
+		every = rules.Finest // read by itself, and not at the window's interval
+	}
 	t := onClock(start.Add(every-1), every)
 	a := onClock(t, rules.Finest)
 	v, on := g.value(q, a)

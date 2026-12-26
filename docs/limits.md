@@ -283,7 +283,8 @@
   `default_zero()` of such metrics and numbers, `change()`, `pct_change()`
   and time shifts such as `week_before()` up to 31 days back, `top()` and its kin of one
   metric over up to 30 minutes (but for 13, 14 and 21 to 24), or an hour by `mean`,
-  with a `.rollup()` or of an `.as_count()`, and percentiles of
+  with a `.rollup()` or of an `.as_count()` (with a time shift, of a minute or more and
+  over 30 minutes at most), and percentiles of
   distributions (a `percentile()` against a number alone, with no sweep, near
   misses or room; a `calendar_shift()` is read as
   24 hours a day, an hour off for a while after a time zone's clocks change); and composites of such
