@@ -255,7 +255,7 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 		}
 		ask := func(a askedRange) ([]prom.Series, error) {
 			got, err := h.QueryRange(ctx, a.expr, a.start, a.end, a.step)
-			return later(got, q.Ago), err
+			return times(later(got, q.Ago), q.Per()), err
 		}
 		got, err := ask(values)
 		if err != nil {

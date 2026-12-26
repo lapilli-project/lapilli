@@ -236,7 +236,7 @@ func (q MonitorQuery) Unfilled() bool {
 }
 
 func (m Measured) unfilled() bool {
-	if m.Own && (m.Fill == nil || m.Fill.How != "zero") {
+	if m.Own {
 		return true
 	}
 	if m.Fill == nil {
@@ -1089,7 +1089,7 @@ func unreplayed(s string) error {
 		if i == 0 && strings.HasPrefix(out, m[2]+"(") {
 			continue // the window's own aggregation
 		}
-		if m[2] != "by" && m[2] != "default_zero" && !shifts(m[2]) && !monitorTop.MatchString(m[2]+"(") {
+		if m[2] != "by" && m[2] != "count" && m[2] != "default_zero" && !shifts(m[2]) && !monitorTop.MatchString(m[2]+"(") {
 			return fmt.Errorf("the function %.40s isn't replayed", m[2])
 		}
 	}

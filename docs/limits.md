@@ -287,7 +287,10 @@
   over 30 minutes at most), and percentiles of
   distributions (a `percentile()` against a number alone, with no sweep, near
   misses or room; a `calendar_shift()` is read as
-  24 hours a day, an hour off for a while after a time zone's clocks change); and composites of such
+  24 hours a day, an hour off for a while after a time zone's clocks change), and how many
+  values one had, `count:` and `count(v: v<=0.3):` (a distribution without `.as_count()` or a
+  `.rollup()` not over 49, 71 to 74, 131 to 149 or 271 to 299 minutes, between 12 and 14
+  hours, or over a day); and composites of such
   monitors, read together, whose firings may be two minutes apart from Datadog's, and which don't fire
   while one of those monitors has had no data for a day, as Datadog's don't. Each
   monitor is evaluated at a second of the minute that Datadog doesn't say, and

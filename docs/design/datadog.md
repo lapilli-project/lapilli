@@ -173,7 +173,8 @@ metric ("Rollups", below), and `change()` or `pct_change()` of any of these
 around arithmetic ("Fills and zeros", below), and `timeshift()`, `week_before()`
 and such around any of these ("Time shifts", below). A percentile, such as
 `p95:`, is a `space_aggr` too, and `percentile` a `time_aggr` of one
-("Percentiles", below), and `top()` and its short names take one metric ("The top
+("Percentiles", below), as are `count:` and `count(v: v<=10):` ("Counts of a
+distribution", below), and `top()` and its short names take one metric ("The top
 groups", below).
 
 Refused in step 1, each with its reason as the rule's `Unsupported`:
@@ -974,8 +975,9 @@ and rates", below), arithmetic ("Arithmetic", below), `.rollup()`
 ("Rollups", below), `change` and `pct_change` ("Changes", below), and `fill` and
 `default_zero` ("Fills and zeros", below), composites of replayed monitors
 ("Composites", below), time shifts ("Time shifts", below), percentiles
-("Percentiles", below), and `top` ("The top groups", below). Left: `count:` and `count(v: v<=10):` of a
-distribution. Formulas (`variables`) aren't: a metric monitor's
+("Percentiles", below), `top` ("The top groups", below), and `count:` and
+`count(v: v<=10):` of a distribution ("Counts of a distribution", below). Formulas
+(`variables`) aren't: a metric monitor's
 are documented with a relative threshold alone, the trial account's API refused
 the documentation's own example, and a ratio made in Datadog's editor is stored
 as the plain form in its examples. Each comes with what `--check-replay` on a real account
@@ -1589,8 +1591,80 @@ Refused, each with why:
 - `default_zero()` around a distribution without `.as_count()`: the account had
   groups at 0 before their first point and long after their last.
 
-Not tried: a `.fill(zero)` on a distribution, and `avg:` of one over a long window,
-which is read as of its ten seconds' averages.
+### Counts of a distribution
+
+On 2026-12-26 the account had 964 monitors on distributions: on `count:`, how many
+values there were, on `count(v: v<=10):`, how many of them were at most 10, and on
+`sum:`, `avg:`, `min:` and `max:`, over nearly 80 lengths of window. The values were of
+seven nodes with up to 46 each ten seconds, one of which stops, one begins, one
+reports every two minutes, and one has none at most 10 for minutes.
+
+What Datadog does:
+
+- **Both are what each ten seconds had**, added up over a group's sources.
+  `count(v: ...)` is 0 where there were values and none of them counts, and neither
+  has a value where there were none.
+- The API takes `<=`, `<`, `>`, `>=`, `==` and `=` with a number on either side of `v`,
+  and not `!=`, two conditions, a unit, or a number that begins with its point.
+- **The points are further apart over a longer window**, and `.as_rate()` divides by
+  how far apart Datadog reads them, whatever that is. No metadata says how often a
+  distribution's values come, as it does of a count:
+
+  | Window | A point each | `.as_rate()` divides by |
+  | --- | --- | --- |
+  | 1 to 4 minutes | 10 seconds | 1 second |
+  | 5 to 12 minutes | 10 seconds | 2 seconds |
+  | 13 to 24 minutes | 10 seconds | 5 seconds |
+  | 25 to 48 minutes | 10 seconds | 10 seconds |
+  | 50 to 70 minutes | 20 seconds | 20 seconds |
+  | 75 to 130 minutes | 30 seconds | 30 seconds |
+  | 150 to 270 minutes | a minute | a minute |
+  | 5 to 12 hours | 2 minutes | 2 minutes |
+  | 14 to 24 hours | 5 minutes | 5 minutes |
+
+  So a steady 24 values each ten seconds are 24 a second to
+  `avg(last_1m):count:....as_rate()`, 12 to that of 5 minutes and 2.4 to that of
+  half an hour; and `avg(last_1h):count:...` is 48. The intervals are on the clock,
+  and a point is all of its interval's values: added up, or the most, the least or
+  the average of them.
+- **`.as_rate()` leaves an `avg:`, `min:` or `max:` as it is.**
+- With `.rollup()`, `count:` and `sum:` are aggregated from their ten seconds'
+  points, so `.rollup(avg, 60)` is a sixth of `.rollup(sum, 60)`. **A `count(v: ...)`
+  is added up whatever the `.rollup()` says**, `max` and `count` too.
+- **`.fill(zero)` fills nothing in**, as no other `.fill()` does, of any aggregation.
+- With `on_missing_data: default` a window with no values is 0 for `count:`,
+  `count(v: ...)` and `sum:`, as a count's is, and leaves an `avg:`, `min:` or `max:` as
+  it was.
+
+What the replay does with it: a metric that is a distribution is asked with a
+`.rollup()` of its window's interval where that is over 10 seconds, and its rate read
+by ten seconds is multiplied by ten over what Datadog divides by.
+
+Of the monitors, 360 are replayed to the minute from the values sent
+(`TestMonitorCountOfValuesAsRecorded`), and `TestMonitorCountOfValuesEvaluated` works
+every evaluation out again. Left out are 61 that did nothing, two without groups,
+those made only to read a value off, eight of a `.rollup(sum, 300)`, whose last
+interval goes by the second of the evaluation, the two refused below, and 44 that
+differed: by a minute, or a firing or a gap of a minute or so at a value about its
+threshold, or in the first two minutes. Through the API, `lapilli verdict` had the
+firings of 1,532 of 1,661 groups of the counts within a minute of the account's, and
+of 499 of 513 of the windows of 50 minutes and more and the rates, of which 248 of
+469 were before.
+
+Refused, each with why:
+
+- a window between those above, or over a day, without `.as_count()` or a `.rollup()`;
+- over 50 minutes and more, without `.as_count()`, a distribution beside a metric
+  that isn't one or that has a `.rollup()` of its own, and one compared with a time
+  that isn't a whole number of its points before, neither of which was tried;
+- `count:` and `count(v: ...)` of a metric that isn't a distribution, which wasn't tried;
+- `top()` of a `count(v: ...)` without `.as_count()`: which groups were among the top
+  followed no rule that was found. That of `count:` did, as a distribution's `max:`.
+
+Seen, and not done here: a count sent with no interval has its `.as_rate()` divided
+as a distribution's is, and over 50 minutes and more the points of any count or
+gauge are as far apart as these, so that one that reports less often than they are
+is replayed otherwise than Datadog has it.
 
 ### The top groups
 

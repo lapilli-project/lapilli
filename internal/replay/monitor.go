@@ -107,6 +107,64 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 	return every, pieces
 }
 
+// ofKinds is r with its query's metrics' types said (MonitorQuery.OfKinds).
+func ofKinds(r rules.Rule, kinds []string) rules.Rule {
+	m := *r.Monitor
+	m.Query = m.Query.OfKinds(kinds)
+	r.Monitor = &m
+	return r
+}
+
+// typed is r as it will ask h, where that goes by its metrics' types: told
+// beforehand, so that monitors of one query share its answer. A type that can't
+// be had is left for the replay to say so. The client keeps each, so none is asked
+// twice.
+func typed(ctx context.Context, h History, r rules.Rule) rules.Rule {
+	if r.Monitor == nil {
+		return r
+	}
+	dd, ok := datadogOf(h)
+	if !ok {
+		return r
+	}
+	if c := r.Monitor.Composite; c != nil {
+		m, of := *r.Monitor, *c
+		of.Of = slices.Clone(c.Of)
+		for i := range of.Of {
+			of.Of[i] = typed(ctx, h, of.Of[i])
+		}
+		m.Composite, r.Monitor = &of, &m
+		return r
+	}
+	if !r.Monitor.Query.Typed() {
+		return r
+	}
+	var kinds []string
+	for _, q := range r.Monitor.Query.Metrics() {
+		kind, err := dd.MetricType(ctx, q.Metric)
+		if err != nil {
+			return r
+		}
+		kinds = append(kinds, kind)
+	}
+	return ofKinds(r, kinds)
+}
+
+// times is series with each value so many times itself.
+func times(series []prom.Series, by float64) []prom.Series {
+	if by == 1 {
+		return series
+	}
+	out := make([]prom.Series, len(series))
+	for i, s := range series {
+		out[i] = prom.Series{Labels: s.Labels, Samples: slices.Clone(s.Samples)}
+		for j := range out[i].Samples {
+			out[i].Samples[j].V *= by
+		}
+	}
+	return out
+}
+
 // monitorRanges are what a replay of r's evaluations in [from, to] asks.
 func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 	if c := r.Monitor.Composite; c != nil {
@@ -125,6 +183,7 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 		}
 		return out
 	}
+	r = ofKinds(r, nil)
 	every, pieces := monitorPieces(r, from, to)
 	if q := r.Monitor.Query; len(q.Math) > 0 {
 		var out []askedRange
@@ -132,13 +191,16 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 		for _, m := range q.Metrics() {
 			var to time.Time
 			for _, p := range pieces {
-				if p = mathRange(m, p, delay); p[0].Before(to) {
+				if p = mathRange(m.Planned(), p, delay); p[0].Before(to) {
 					p[0] = to
 				}
 				if to = p[1]; !p[0].Before(p[1]) {
 					continue
 				}
-				values, own, within, level := mathAsks(m, p, every)
+				values, own, within, level := mathAsks(m.Planned(), p, every)
+				if own != nil && m.Unfilled() {
+					values, own, level = *own, nil, nil // as mathRun.read
+				}
 				out = append(out, values)
 				if own != nil {
 					out = append(out, *own)
@@ -1393,17 +1455,19 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 		rank = newRankRun(r)
 		r = rank.rule
 	}
+	r = ofKinds(r, kinds)
+	own := len(r.Monitor.Query.Math) == 0 && kinds[0] == rules.Distribution
+	for i, q := range metrics {
+		if q.Adds(kinds[i]) {
+			kinds[i] = "count" // 0 where there are none
+		}
+	}
 	m = r.Monitor
 	every, pieces := monitorPieces(r, from, to)
-	if len(m.Query.Math) > 0 {
-		own := *m
-		own.Query = m.Query.OfKinds(kinds)
-		m = &own
-	}
 	delay, _ := m.Delay(r.Late)
 	first, last := monitorEvals(m, from, to)
 	mr := &monitorRun{m: m, every: every, delay: delay, values: values, rank: rank,
-		own:    len(m.Query.Math) == 0 && kinds[0] == rules.Distribution,
+		own:    own,
 		zero:   m.OnMissing == "default" && (m.Query.Mod != "" || kinds[0] == "count"),
 		groups: map[string]*monitorGroup{}, maxHeld: dd.MaxSamples()}
 	if trails {
@@ -1438,7 +1502,7 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 	if warm && !values && len(pieces) > 0 {
 		mr.holdFiring(r, firingOf(ctx, r.Name), pieces[0][0], e, first)
 	}
-	expr := m.Query.Inner(every)
+	expr, per := m.Query.Inner(every), m.Query.Per()
 	for _, p := range pieces {
 		var series []prom.Series
 		var parts [][2]time.Time
@@ -1448,6 +1512,7 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 				series, err = rank.read(ctx, target, p)
 			} else {
 				series, err = target.QueryRange(ctx, expr, p[0], p[1], every)
+				series = times(series, per)
 			}
 			if err != nil {
 				return nil, err

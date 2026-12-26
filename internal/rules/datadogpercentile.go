@@ -24,6 +24,9 @@ func (q MonitorQuery) Ranked() bool { return q.TimeAgg == ranked }
 // percentile reports whether m is a percentile of a distribution (p95:).
 func (m Measured) percentile() bool { return strings.HasPrefix(m.SpaceAgg, "p") }
 
+// distributed reports whether m is of what a distribution alone has.
+func (m Measured) distributed() bool { return m.percentile() || m.counts() }
+
 // longestPoints is the longest window known to be of a percentile's points at
 // the finest interval, or of what comes to the same.
 const longestPoints = 10 * time.Minute
@@ -61,20 +64,10 @@ func (q *MonitorQuery) percentiles(of []Measured, steps []MathStep) error {
 	return nil
 }
 
-// OfKinds is arithmetic with its metrics' types, in the order of Metrics, said: a
-// distribution's groups have their own points alone.
-func (q MonitorQuery) OfKinds(kinds []string) MonitorQuery {
-	q.Of = slices.Clone(q.Of)
-	for i := range q.Of {
-		q.Of[i].Own = q.Of[i].Own || kinds[i] == Distribution
-	}
-	return q
-}
-
 // Planned is one of Metrics as it is read from the query alone, with nothing
 // known of its type.
 func (q MonitorQuery) Planned() MonitorQuery {
-	q.Own = q.first().percentile()
+	q.Own = q.first().distributed()
 	return q
 }
 
@@ -90,15 +83,21 @@ func (q MonitorQuery) ByKinds(kinds []string) error {
 		switch {
 		case m.first().percentile() && kinds[i] != "" && kinds[i] != Distribution:
 			return errors.New("a percentile of a metric that isn't a distribution isn't replayed")
-		case kinds[i] == Distribution && m.Mod != "as_count" && q.Zeroed():
+		case m.first().counts() && kinds[i] != "" && kinds[i] != Distribution:
+			return errCountKind
+		case (kinds[i] == Distribution || m.first().counts()) && m.unpaced():
+			return errPace
+		case (kinds[i] == Distribution || m.first().counts()) && m.Mod != "as_count" && q.Zeroed():
 			return errDistributionZero
+		case m.first().counts() && m.SpaceAgg != "count" && m.Mod != "as_count" && q.Tops():
+			return errTopCountOf
 		case kinds[i] == Distribution && m.SpaceAgg == "avg" && q.Tops():
 			return errTopDistribution
-		case kinds[i] == "count" && m.Mod == "" && q.Tops() && len(q.Math) > 2:
+		case (kinds[i] == "count" || m.Adds(kinds[i])) && m.Mod == "" && q.Tops() && len(q.Math) > 2:
 			return errTopCounts
 		}
 	}
-	return nil
+	return q.paces(kinds)
 }
 
 // Thresholds are the numbers the monitor's value is compared with, in order,
