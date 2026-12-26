@@ -5031,7 +5031,7 @@
  "this change can't be taken back by itself: approve it without that box, as its page offers it": "이 변경은 자동으로 되돌릴 수 없어요. 페이지에 나온 대로 그 항목을 선택하지 않고 승인해 주세요",
  "only the first approval of a change says whether it is taken back": "되돌릴지는 변경의 첫 번째 승인에서만 정해요",
  "only a for, a threshold or a rule turned off that Lapilli carries out is taken back": "Lapilli가 반영하는 for, 임곗값, 규칙 끄기만 되돌릴 수 있어요",
- "an undo made in advance names the incident missed": "미리 승인된 되돌리기에는 잡지 못한 장애가 있어야 해요",
+ "an undo made in advance names the incident missed": "미리 승인된 되돌리기에는 미탐인 인시던트가 있어야 해요",
  "taking back a change that missed an incident": "인시던트가 미탐인 변경 되돌리기",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: %[2]s 규칙의 #%[1]d 변경을 되돌려요. 바꾸기 전 규칙이 탐지했을 %[3]s 인시던트가 미탐이었어요: #%[4]d이(가) 규칙을 복원해요",
  "proposal #%d won't be taken back": "제안 #%d은(는) 되돌리지 않아요"
