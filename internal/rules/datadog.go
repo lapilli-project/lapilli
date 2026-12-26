@@ -960,7 +960,7 @@ var (
 	functionCall  = regexp.MustCompile(`(^|[:(, ])([a-z_0-9]+)\(`)
 )
 
-var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate(), .rollup() or .fill() or none, or arithmetic, default_zero() or a time shift such as week_before() of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
+var errNotPlain = errors.New("its query isn't of the plain form time_aggr(last_N):space_aggr:metric{tags} [by {keys}] operator number, with .as_count(), .as_rate(), .rollup() or .fill() or none, or arithmetic, default_zero(), top() or a time shift such as week_before() of such metrics, or change() or pct_change() of one of these, which is all that is replayed")
 
 // parseMonitorQuery parses the plain form of a metric monitor's query and
 // nothing else (docs/design/datadog.md). Its error says why another query
@@ -1089,7 +1089,7 @@ func unreplayed(s string) error {
 		if i == 0 && strings.HasPrefix(out, m[2]+"(") {
 			continue // the window's own aggregation
 		}
-		if m[2] != "by" && m[2] != "default_zero" && !shifts(m[2]) {
+		if m[2] != "by" && m[2] != "default_zero" && !shifts(m[2]) && !monitorTop.MatchString(m[2]+"(") {
 			return fmt.Errorf("the function %.40s isn't replayed", m[2])
 		}
 	}

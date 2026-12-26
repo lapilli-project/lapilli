@@ -10,6 +10,13 @@
   caught it. The incident's page links the change, and
   `GET /api/v1/proposals/{id}` gives it as `applied_check`. No rule is
   written and nothing is proposed. It needs `--changes`.
+- Datadog monitors on the top groups are replayed, such as
+  `avg(last_5m):top(avg:cpu{*} by {host}, 5, 'mean', 'desc') > 90`, `top5_max()`
+  and `bottom10()`: of a metric, with `.rollup()` or `.fill()` or none, over up to
+  30 minutes (but for 13, 14 and 21 to 24), or an hour by `mean`, with a `.rollup()`
+  or of an `.as_count()`. Its groups are ranked at
+  each evaluation by its window, and one that isn't among them is as one with no
+  data ([docs/design/datadog.md](docs/design/datadog.md#the-top-groups)).
 
 ## [0.77.0] - 2026-12-26
 

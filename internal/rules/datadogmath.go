@@ -19,10 +19,14 @@ import (
 type MathStep struct {
 	// Op is "of" for the metric at Of, "n" for the number N, "neg" for the
 	// negative of the last value, "zero" for 0 where it has none
-	// (default_zero()), or +, -, * or / of the last two.
-	Op string  `json:"op"`
-	Of int     `json:"of,omitempty"`
-	N  float64 `json:"n,omitempty"`
+	// (default_zero()), "top" for the last value where its group is among the
+	// first N by How, the least first with Asc (top()), or +, -, * or / of the
+	// last two.
+	Op  string  `json:"op"`
+	Of  int     `json:"of,omitempty"`
+	N   float64 `json:"n,omitempty"`
+	How string  `json:"how,omitempty"`
+	Asc bool    `json:"asc,omitempty"`
 }
 
 // The bounds on a query's arithmetic.
@@ -110,6 +114,8 @@ func (p *mathParser) value(depth int) error {
 		p.rest = p.rest[1:]
 		p.steps = append(p.steps, MathStep{Op: "zero"})
 		return nil
+	case monitorTop.MatchString(p.rest):
+		return p.topped(depth)
 	case monitorCall.MatchString(p.rest):
 		return p.shifted(depth)
 	case '0' <= c && c <= '9':
@@ -415,7 +421,7 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 	}
 	most := of[0]
 	for _, m := range of {
-		if m.Mod == "as_count" && q.TimeAgg != "sum" && len(steps) == 1 {
+		if m.Mod == "as_count" && q.TimeAgg != "sum" && (len(steps) == 1 || tops(steps)) {
 			return errors.New("Datadog takes as_count with the time aggregation sum alone")
 		}
 		if len(m.By) > len(most.By) {
@@ -431,6 +437,9 @@ func (q *MonitorQuery) measure(of []Measured, steps []MathStep) error {
 	}
 	if len(steps) == 1 && of[0].Roll == nil && of[0].Fill == nil && of[0].Ago == 0 && q.Change == nil {
 		return nil
+	}
+	if err := q.topped(of, steps); err != nil {
+		return err
 	}
 	if err := q.zeroed(of, steps); err != nil {
 		return err
