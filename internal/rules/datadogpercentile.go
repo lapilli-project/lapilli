@@ -77,16 +77,14 @@ const Distribution = "distribution"
 var errDistributionZero = errors.New("a default_zero() of a distribution, but for its .as_count(), isn't replayed: an account had its groups at 0 at times no rule is known for")
 
 // ByKinds reports why the query isn't replayed, of metrics of these types, in
-// the order of Metrics.
-func (q MonitorQuery) ByKinds(kinds []string) error {
+// the order of Metrics, each sent so often by its metadata, 0 where it doesn't say.
+func (q MonitorQuery) ByKinds(kinds []string, sent []time.Duration) error {
 	for i, m := range q.Metrics() {
 		switch {
 		case m.first().percentile() && kinds[i] != "" && kinds[i] != Distribution:
 			return errors.New("a percentile of a metric that isn't a distribution isn't replayed")
 		case m.first().counts() && kinds[i] != "" && kinds[i] != Distribution:
 			return errCountKind
-		case (kinds[i] == Distribution || m.first().counts()) && m.unpaced():
-			return errPace
 		case (kinds[i] == Distribution || m.first().counts()) && m.Mod != "as_count" && q.Zeroed():
 			return errDistributionZero
 		case m.first().counts() && m.SpaceAgg != "count" && m.Mod != "as_count" && q.Tops():
@@ -97,7 +95,7 @@ func (q MonitorQuery) ByKinds(kinds []string) error {
 			return errTopCounts
 		}
 	}
-	return q.paces(kinds)
+	return q.paces(kinds, sent)
 }
 
 // Thresholds are the numbers the monitor's value is compared with, in order,

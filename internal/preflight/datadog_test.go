@@ -130,7 +130,7 @@ func TestAllowDatadogClient(t *testing.T) {
 		if _, err := dd.Monitors(ctx); err != nil {
 			t.Error(err)
 		}
-		if _, err := dd.MetricType(ctx, "a.b"); err != nil {
+		if _, _, err := dd.MetricType(ctx, "a.b"); err != nil {
 			t.Error(err)
 		}
 		// Too coarse for a minute: whether it is, is asked too.

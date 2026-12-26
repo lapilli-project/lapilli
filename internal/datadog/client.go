@@ -107,8 +107,9 @@ type kept struct {
 
 // metricType is a type Datadog answered, and when.
 type metricType struct {
-	typ string
-	at  time.Time
+	typ  string
+	sent time.Duration
+	at   time.Time
 }
 
 // askedType is a metric's type being asked for, which others wanting it
@@ -118,6 +119,7 @@ type metricType struct {
 type askedType struct {
 	done chan struct{}
 	typ  string
+	sent time.Duration
 	err  error
 	own  bool
 }
@@ -351,17 +353,18 @@ func (c *Client) wait(ctx context.Context) error {
 
 // MetricType is the type Datadog's metadata gives a metric (gauge, rate,
 // count, ...). An answer is kept a day; an error isn't, so that the metric
-// is asked for again.
-func (c *Client) MetricType(ctx context.Context, metric string) (string, error) {
+// is asked for again. Sent is how often it is sent, where the metadata says: a
+// count's or rate's interval.
+func (c *Client) MetricType(ctx context.Context, metric string) (typ string, sent time.Duration, err error) {
 	// A metric's name is part of the path: none that would leave it.
 	if metric == "" || metric == "." || metric == ".." {
-		return "", fmt.Errorf("no metric is named %q", metric)
+		return "", 0, fmt.Errorf("no metric is named %q", metric)
 	}
 	for {
 		c.mu.Lock()
 		if t, ok := c.types[metric]; ok && c.now().Sub(t.at) < typeFor {
 			c.mu.Unlock()
-			return t.typ, nil
+			return t.typ, t.sent, nil
 		}
 		a, waits := c.asking[metric]
 		if !waits {
@@ -370,47 +373,52 @@ func (c *Client) MetricType(ctx context.Context, metric string) (string, error) 
 		}
 		c.mu.Unlock()
 		if !waits {
-			a.typ, a.err = c.askType(ctx, metric)
+			a.typ, a.sent, a.err = c.askType(ctx, metric)
 			a.own = a.err != nil && (ctx.Err() != nil || errors.Is(a.err, prom.ErrPastDeadline) || prom.IsYielded(a.err))
 			c.mu.Lock()
 			delete(c.asking, metric)
 			if a.err == nil {
 				room(c.types, metric)
-				c.types[metric] = metricType{a.typ, c.now()}
+				c.types[metric] = metricType{a.typ, a.sent, c.now()}
 			}
 			c.mu.Unlock()
 			close(a.done)
-			return a.typ, a.err
+			return a.typ, a.sent, a.err
 		}
 		select {
 		case <-a.done:
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", 0, ctx.Err()
 		}
 		if !a.own {
-			return a.typ, a.err
+			return a.typ, a.sent, a.err
 		}
 	}
 }
 
-func (c *Client) askType(ctx context.Context, metric string) (string, error) {
+func (c *Client) askType(ctx context.Context, metric string) (string, time.Duration, error) {
 	if err := c.wait(ctx); err != nil {
-		return "", err
+		return "", 0, err
 	}
 	b, err := c.api.Get(ctx, "/api/v1/metrics/"+url.PathEscape(metric), 64<<10)
 	if err != nil {
-		return "", fmt.Errorf("the type of metric %s: %w", metric, err)
+		return "", 0, fmt.Errorf("the type of metric %s: %w", metric, err)
 	}
 	var meta struct {
-		Type *string `json:"type"`
+		Type     *string  `json:"type"`
+		Interval *float64 `json:"statsd_interval"`
 	}
 	if err := json.Unmarshal(b, &meta); err != nil {
-		return "", fmt.Errorf("the type of metric %s: an answer that isn't its metadata", metric)
+		return "", 0, fmt.Errorf("the type of metric %s: an answer that isn't its metadata", metric)
+	}
+	var sent time.Duration
+	if n := meta.Interval; n != nil && *n >= 1 && *n <= 86400 {
+		sent = time.Duration(*n) * time.Second
 	}
 	if meta.Type == nil {
-		return "", nil
+		return "", sent, nil
 	}
-	return *meta.Type, nil
+	return *meta.Type, sent, nil
 }
 
 // QueryRange is the points of expr, a monitor's inner query, at every step

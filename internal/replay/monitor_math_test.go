@@ -21,7 +21,7 @@ import (
 )
 
 // several stands in for Datadog with several metrics, each a filled of its
-// own: a.gauge and a.count, told apart by a tag k, of which each has groups by
+// own: a.gauge, a.count and a.bare, told apart by a tag k, of which each has groups by
 // node.
 type several struct {
 	sent  map[string]map[string]map[int]float64 // by k and node, seconds after ddT0
@@ -30,8 +30,11 @@ type several struct {
 	asked []string
 }
 
-func (*several) MetricType(_ context.Context, m string) (string, error) {
-	return strings.TrimPrefix(m, "a."), nil
+func (*several) MetricType(_ context.Context, m string) (string, time.Duration, error) {
+	if m == "a.bare" {
+		return "count", 0, nil // sent with no interval
+	}
+	return strings.TrimPrefix(m, "a."), rules.Finest, nil
 }
 
 func (d *several) MaxSamples() int { return d.max }
@@ -832,12 +835,12 @@ func (x *worked) at(node string, e, delay int) (float64, bool) {
 			began = min(began, p[0])
 		}
 	}
+	if began >= end {
+		return 0, false
+	}
 	all := map[int]float64{}
 next:
 	for _, t := range ts {
-		if t < began {
-			continue
-		}
 		for i := range x.of {
 			v, ok := of[i][t]
 			if !ok && gauge && !gone[i] {

@@ -31,11 +31,11 @@ type ddPoints struct {
 	asked  []string
 }
 
-func (d *ddPoints) MetricType(context.Context, string) (string, error) {
+func (d *ddPoints) MetricType(context.Context, string) (string, time.Duration, error) {
 	if d.kind == "" {
-		return "gauge", nil
+		return "gauge", 0, nil
 	}
-	return d.kind, nil
+	return d.kind, rules.Finest, nil
 }
 
 func (d *ddPoints) MaxSamples() int { return d.max }

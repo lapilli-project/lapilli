@@ -124,7 +124,19 @@ func topWindow(window time.Duration, how string, m Measured) bool {
 	case whole:
 		return window <= 30*time.Minute
 	}
-	return window <= 30*time.Minute && zeroGrid(window, []Measured{{}}, nil) > 0
+	return window <= 30*time.Minute && topGrid(window) > 0
+}
+
+// topGrid is the interval a top() was seen to rank by over a window, 0 for one it
+// wasn't.
+func topGrid(window time.Duration) time.Duration {
+	switch m := time.Minute; {
+	case window <= 12*m, 15*m <= window && window <= 20*m:
+		return pace(window)
+	case 25*m <= window && window <= 4*time.Hour:
+		return Finest
+	}
+	return 0
 }
 
 // TopGrid is the interval of the values a top() ranks a group by, of a metric
@@ -132,5 +144,5 @@ func topWindow(window time.Duration, how string, m Measured) bool {
 // default_zero() has a value at. Over an hour an account had averages of 20
 // seconds of it, which the values each 10 seconds have the same mean as.
 func (q MonitorQuery) TopGrid() time.Duration {
-	return max(zeroGrid(q.Window, []Measured{{}}, nil), Finest/10)
+	return max(topGrid(q.Window), Finest/10)
 }

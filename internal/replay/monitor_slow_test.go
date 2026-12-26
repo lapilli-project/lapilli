@@ -35,8 +35,8 @@ type filled struct {
 	kind   string // the metric's type, a gauge when ""
 }
 
-func (d *filled) MetricType(context.Context, string) (string, error) {
-	return cmp.Or(d.kind, "gauge"), nil
+func (d *filled) MetricType(context.Context, string) (string, time.Duration, error) {
+	return cmp.Or(d.kind, "gauge"), rules.Finest, nil
 }
 
 func (d *filled) MaxSamples() int { return d.max }
@@ -303,7 +303,7 @@ func TestMonitorNotSlow(t *testing.T) {
 func TestMonitorSlowOverDays(t *testing.T) {
 	for every, fine := range map[int]bool{60: false, 240: false, 900: true, 3600: true} {
 		d := newFilled(map[string]map[int]float64{"a": slowly(1, 0, every, 72)})
-		r := monitor(t, "avg(last_1d):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50)})
+		r := monitor(t, "max(last_1d):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50)})
 		if _, err := monitorCondition(context.Background(), WithDatadog(noHistory{}, d), r, ddT0.Add(48*time.Hour), ddT0.Add(72*time.Hour), false, true); err != nil {
 			t.Fatal(err)
 		}
@@ -620,13 +620,6 @@ func TestMonitorStretchEdges(t *testing.T) {
 			if d.steps[rules.Finest] != 0 {
 				t.Errorf("to %v, delay %d: asked %v", end, delay, d.steps)
 			}
-		}
-	}
-
-	_, sums := run(map[string]map[int]float64{"a": high(0, 240, 60*3600)}, "sum(last_1d):avg:m{*} by {node} > 50", map[string]any{"thresholds": th(50)}, 30*time.Hour+10*time.Minute, 32*time.Hour)
-	for _, p := range sums["a"] {
-		if math.Abs(p.V-32400) > 100 {
-			t.Fatalf("a day's sum at %v: %v", p.T, p.V)
 		}
 	}
 

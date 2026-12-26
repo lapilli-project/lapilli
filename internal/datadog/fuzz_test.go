@@ -29,7 +29,9 @@ func (b read) QueryRange(_ context.Context, _ string, start, end time.Time, step
 	return a.over(start, end)
 }
 
-func (read) MetricType(context.Context, string) (string, error) { return "gauge", nil }
+func (read) MetricType(context.Context, string) (string, time.Duration, error) {
+	return "gauge", 0, nil
+}
 
 func (read) MaxSamples() int { return 100000 }
 

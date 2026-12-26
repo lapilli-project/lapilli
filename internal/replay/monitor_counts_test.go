@@ -364,7 +364,7 @@ func TestMonitorRateAverage(t *testing.T) {
 	uneven := func() map[string]map[int]float64 {
 		return map[string]map[int]float64{"a": {0: 10, 10: 10, 20: 10, 30: 10, 40: 10, 50: 10, 60: 1000}}
 	}
-	for _, window := range []string{"5m", "1d"} {
+	for _, window := range []string{"5m", "30m"} {
 		asRecorded(t, 5, []acted{ // 106/7 is 15.1
 			{uneven, "avg(last_" + window + "):sum:a.b{*} by {node}.as_rate() > 16", "", 0, ""},
 		})

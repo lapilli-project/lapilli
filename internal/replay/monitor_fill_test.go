@@ -16,8 +16,10 @@ import (
 // sourced answers for one group of sources, each filled in by itself.
 type sourced struct{ sources []*filled }
 
-func (sourced) MetricType(context.Context, string) (string, error) { return "gauge", nil }
-func (sourced) MaxSamples() int                                    { return 0 }
+func (sourced) MetricType(context.Context, string) (string, time.Duration, error) {
+	return "gauge", 0, nil
+}
+func (sourced) MaxSamples() int { return 0 }
 
 func (d sourced) QueryRange(_ context.Context, expr string, start, end time.Time, _ time.Duration) ([]prom.Series, error) {
 	n, beside := prom.Series{Labels: map[string]string{"node": "n"}}, prom.Series{Labels: map[string]string{"node": "beside"}}

@@ -240,7 +240,7 @@ func TestMetricTypeKept(t *testing.T) {
 		return answerWith(200, fmt.Sprintf(`{"type":"t%d"}`, n)), nil
 	})
 	ctx := context.Background()
-	if _, err := c.MetricType(ctx, "a.b"); err == nil {
+	if _, _, err := c.MetricType(ctx, "a.b"); err == nil {
 		t.Fatal("no error")
 	}
 	for _, x := range []struct {
@@ -248,7 +248,7 @@ func TestMetricTypeKept(t *testing.T) {
 		want  string
 	}{{0, "t2"}, {23 * time.Hour, "t2"}, {24 * time.Hour, "t3"}} {
 		at = now.Add(x.after)
-		if typ, err := c.MetricType(ctx, "a.b"); err != nil || typ != x.want {
+		if typ, _, err := c.MetricType(ctx, "a.b"); err != nil || typ != x.want {
 			t.Errorf("after %s: %q %v", x.after, typ, err)
 		}
 	}
@@ -290,21 +290,21 @@ func TestMetricTypeCallerGone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	first := make(chan error)
 	go func() {
-		_, err := c.MetricType(ctx, "a.b")
+		_, _, err := c.MetricType(ctx, "a.b")
 		first <- err
 	}()
 	<-began
 
 	gone, leave := context.WithCancel(context.Background())
 	leave()
-	if _, err := c.MetricType(gone, "a.b"); err == nil {
+	if _, _, err := c.MetricType(gone, "a.b"); err == nil {
 		t.Error("one gone waited for an answer")
 	}
 
 	other := watched(context.Background())
 	second := make(chan string)
 	go func() {
-		typ, err := c.MetricType(other, "a.b")
+		typ, _, err := c.MetricType(other, "a.b")
 		if err != nil {
 			typ = err.Error()
 		}
@@ -324,9 +324,9 @@ func TestMetricTypeCallerGone(t *testing.T) {
 func TestCacheBounded(t *testing.T) {
 	c := clientOf(t, fixed, func(*http.Request) (*http.Response, error) { return answerWith(200, `{"type":"gauge"}`), nil })
 	for i := range maxCached {
-		c.types["m"+strconv.Itoa(i)] = metricType{"gauge", now}
+		c.types["m"+strconv.Itoa(i)] = metricType{typ: "gauge", at: now}
 	}
-	if _, err := c.MetricType(context.Background(), "one.more"); err != nil {
+	if _, _, err := c.MetricType(context.Background(), "one.more"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := c.types["one.more"]; !ok || len(c.types) != maxCached {

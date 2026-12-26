@@ -108,7 +108,7 @@ func TestDatadogTopByKinds(t *testing.T) {
 		if err != nil {
 			t.Fatal(c.query, err)
 		}
-		if err := q.ByKinds(c.kinds); (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+		if err := q.ByKinds(c.kinds, make([]time.Duration, len(c.kinds))); (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s of %v: %v, want %q", c.query, c.kinds, err, c.want)
 		}
 	}

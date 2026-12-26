@@ -439,18 +439,20 @@ func TestRetention(t *testing.T) {
 
 func TestMetricType(t *testing.T) {
 	s := &stand{}
-	s.answer = func(query) *http.Response { return answerWith(200, `{"type":"count","unit":null}`) }
+	s.answer = func(query) *http.Response {
+		return answerWith(200, `{"type":"count","unit":null,"statsd_interval":60}`)
+	}
 	c := client(t, s)
 	for range 2 {
-		if typ, err := c.MetricType(context.Background(), "checkout.errors"); err != nil || typ != "count" {
-			t.Fatal(typ, err)
+		if typ, sent, err := c.MetricType(context.Background(), "checkout.errors"); err != nil || typ != "count" || sent != time.Minute {
+			t.Fatal(typ, sent, err)
 		}
 	}
 	if len(s.paths) != 1 || s.paths[0] != "GET https://api.datadoghq.eu/api/v1/metrics/checkout.errors" {
 		t.Errorf("paths %v", s.paths)
 	}
 	for _, name := range []string{"", ".", ".."} {
-		if _, err := c.MetricType(context.Background(), name); err == nil {
+		if _, _, err := c.MetricType(context.Background(), name); err == nil {
 			t.Errorf("%q: asked", name)
 		}
 	}

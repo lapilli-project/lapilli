@@ -36,15 +36,28 @@
 - A Datadog monitor on a distribution was replayed on other values than Datadog's:
   - with `.as_rate()` over up to 24 minutes, a rate 2 to 10 times too low;
   - over 50 minutes or more, on points every 10 seconds, where Datadog has one every
-    20 seconds to 5 minutes, so that `avg(last_1h):sum:…` was half of what it is. A
-    window whose interval isn't known (49 minutes, 71 to 74, 131 to 149, 271 to 299,
-    between 12 and 14 hours, over a day) is refused, but with `.as_count()` or a
-    `.rollup()`, and so are over 50 minutes or more a distribution beside another kind
-    of metric and one compared with a time that isn't a whole number of its points
-    before. Percentiles have their own rules, as before;
+    20 seconds to 10 minutes, so that `avg(last_1h):sum:…` was half of what it is;
   - with `.fill(zero)`, which fills nothing in for one; with `on_missing_data:
     default`, by which a `sum:` with no values is 0; and with `.as_rate()` on an `avg:`,
     `min:` or `max:`, which it leaves as it is.
+- A Datadog monitor on an `.as_rate()`, or over 50 minutes or more, was replayed on
+  other values than Datadog's, which goes by an interval it picks for the window (20
+  seconds over an hour, 5 minutes over a day):
+  - the rate of a count whose metadata gives no interval, over up to 24 minutes, 2 to
+    10 times too low;
+  - the `sum` of a rate over 50 minutes or more, too high, and its `min` and `max` too
+    far apart;
+  - the `sum` of a gauge or a plain count over 50 minutes or more, too high for a group
+    that reports less often than every 10 seconds, and its `avg` a few percent off;
+  - arithmetic, `.fill()`, `change()` and `timeshift()` of those the same way;
+  - `.as_rate()` of a gauge without what is filled in: Datadog leaves it as it is.
+- Counts or rates in arithmetic, such as `a.as_rate() + b.as_rate()`, are 0 for a group
+  that has just begun at the times before it too, as Datadog has them.
+- A Datadog monitor on a distribution or an `.as_rate()` over a window whose interval
+  isn't known (over 36 hours, 731 to 749 or 1,442 to 1,499 minutes) is refused, with
+  why, as is one beside a metric read at another interval. `.as_count()`, or a
+  `.rollup()` on each metric, has them replayed. Percentiles have their own rules, as
+  before.
 
 ## [0.77.0] - 2026-12-26
 
