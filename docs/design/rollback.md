@@ -1,7 +1,7 @@
 # Taking a change back when it misses an incident
 
 Status: accepted 2026-12-24, with the questions at the end answered as
-recommended. Steps 1 and 2 are built; the box is not.
+recommended. All three steps are built.
 
 ## Why
 
@@ -95,8 +95,29 @@ change. It waits, and says so.
      latest 100 before the change. When none of them holds it, the page says
      the change can't be checked.
    - A rule replayed by searching isn't checked yet.
-3. The box, and the undo made by it. The schema gains what was ticked, by
-   whom, and what became of it.
+3. The box, and the undo made by it. As built:
+   - The box is on the approval form of a `for`, a threshold or a rule turned
+     off that Lapilli carries out, with rules replayed; not of a rule replayed
+     by searching, which isn't checked. The first approver ticks it or
+     doesn't. A second is told which, and approves the change with it.
+   - A backtest run again withdraws the approvals, and the box with them.
+   - An approver can take the box back from the change's page, until an undo
+     is made by it. Nobody can tick it after the approval.
+   - Each round, after the check, a change with the box ticked that missed an
+     incident, as the ledger says then, gets its undo: made by Lapilli,
+     approved by those who approved the box, when they did. It is carried out
+     as any undo is, held by the pause, a freeze, the hourly limit and the
+     team's boundaries.
+   - The undo keeps the teams the change was approved for. When the rule has
+     moved to another team since, it is refused, and a person undoes it.
+   - One undo is made by a box. Refused, failed or dropped, it isn't made
+     again. While another proposal for the rule is unfinished it waits, and
+     the page says so.
+   - Whoever may write an incident down can so bring back a rule as it was:
+     only a rule that was in effect, once, where an approver ticked the box.
+   - What was ticked, by whom and when is kept in the ledger's `meta`, written
+     with the approval. The schema is as it was, so this needs no minor
+     release, and an earlier Lapilli ignores the box.
 
 Each step is a release's worth, and the second shows how often the third
 would act before it can.
@@ -118,5 +139,8 @@ would act before it can.
    Yes, and it says so there in a sentence, once step 3 is built.
 2. Should the change be kept when another rule caught the incident?
    Yes. Nobody went untold, and the change may be why there is less noise.
+   Looked at again before step 3: a noisy rule may catch an incident by luck,
+   and still counts. Telling luck from a catch would be a guess, and a guess
+   never writes a rule. The page names what caught it, and a person decides.
 3. Four weeks, or a number an operator sets? Four weeks, as the Outcomes
    page measures, with no setting until someone needs one.

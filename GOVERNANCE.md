@@ -11,7 +11,10 @@ written down in its pull request:
   and applies one only once a person with the role for it has approved it:
   as a pull request to where the rule is kept, or, for a rule kept nowhere
   else, through the API that holds it, with the rule as it was kept so the
-  change can be undone. It never silences an alert, writes to Prometheus or
+  change can be undone. An approver may approve that undo in advance, for
+  one condition: that within four weeks the change misses an incident the
+  rule as it was would have caught
+  ([docs/design/rollback.md](docs/design/rollback.md)). It never silences an alert, writes to Prometheus or
   a cluster beyond the rules it was told it may change, or applies what an
   agent proposes without a person's approval
   ([docs/design/changes.md](docs/design/changes.md)).
