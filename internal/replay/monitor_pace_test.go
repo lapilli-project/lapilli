@@ -8,6 +8,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,8 +67,9 @@ func TestMonitorPaceEvaluated(t *testing.T) {
 	const minutes = 60
 	rnd := rand.New(rand.NewPCG(7, 8))
 	nodes := map[string]map[int]float64{}
-	for node, every := range map[string]int{"each": 10, "half": 20, "minute": 60, "slow": 180} {
-		at := map[int]float64{}
+	every := map[string]int{"each": 10, "half": 20, "minute": 60, "slow": 180}
+	for _, node := range slices.Sorted(maps.Keys(every)) { // the same values each time
+		at, every := map[int]float64{}, every[node]
 		for o := -2 * 24 * 3600; o < (minutes+5)*60; o += every {
 			at[o] = float64(1 + rnd.IntN(100))
 		}
