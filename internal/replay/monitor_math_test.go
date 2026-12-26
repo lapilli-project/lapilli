@@ -244,6 +244,12 @@ func TestMonitorTopShiftedAsRecorded(t *testing.T) {
 	likeTheAccount(t, "testdata/datadog-top-shift.json", 150)
 }
 
+// The monitors of an account on what a metric was a week, or 28 days, before are
+// replayed to the minute.
+func TestMonitorWeekBeforeAsRecorded(t *testing.T) {
+	likeTheAccount(t, "testdata/datadog-week.json", 50)
+}
+
 func likeTheAccount(t *testing.T, file string, least int) {
 	b, err := os.ReadFile(file)
 	if err != nil {

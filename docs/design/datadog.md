@@ -1476,8 +1476,8 @@ What Datadog does:
 - **`timeshift(Q, -300)` is Q as it was 300 seconds before**, `hour_before()` an
   hour and `day_before()` 24 hours, and so is a `calendar_shift()` of `"-1d"` in
   UTC, Seoul and New York on days whose clocks don't change: the same values at
-  times so much later. `week_before()` is documented as 7 days and
-  `month_before()` as 28. Shifts in one another add up.
+  times so much later. `week_before()` and a `calendar_shift()` of `"-1w"` are 7 days
+  and `month_before()` is 28, as documented (below). Shifts in one another add up.
 - **`Q - timeshift(Q)` is `change()`, and `Q / timeshift(Q)` the ratio
   `pct_change()` is of**, in all of "Changes": a count that wasn't there is 0, a
   gauge needs both but where no group at all was there before, and a shift that
@@ -1507,8 +1507,17 @@ went to No Data, which ends no firing here ("No data", above). With
 `new_group_delay` the account alerted at the second evaluation after the delay, a
 minute after the replay.
 
-Not tried: `week_before()`, `month_before()` and a `calendar_shift()` of weeks on
-history that old, which are as documented; and a `calendar_shift()` over a change of
+On 2026-12-26 it had 117 more on `week_before()`, `month_before()`, `calendar_shift()`
+of `"-1w"` and `"-7d"`, and `timeshift()` as long, of a metric and a count given values
+of 7 and 28 days before by Datadog's historical metrics ingestion. All 735 values its
+plain ones alerted and recovered with are those of just so long before, and none of
+the forms was refused in a replay. `lapilli verdict` had the firings of 599 of 646
+groups within a minute of the account's, the others mostly of values that cross their
+threshold within it, and 52 of 53 of the monitors evaluated near a whole ten seconds
+are replayed to the minute (`TestMonitorWeekBeforeAsRecorded`; the other's value was at
+its threshold).
+
+Not tried: a `calendar_shift()` over a change of
 clocks, which a replay reads as 24 hours a day. In a time zone that has one, it
 may be an hour off for as many days after it as the shift is long.
 
