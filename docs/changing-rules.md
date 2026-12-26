@@ -348,6 +348,23 @@ error of its own (5xx), nothing is sent: the change waits, approved and not
 counted against the limits, is tried again each round, and its page says so.
 When it turns Lapilli away (401, 403), the change fails, saying why.
 
+### Checking a change against later incidents
+
+For four weeks after a `for`, a threshold or turning a rule off takes effect,
+Lapilli checks it against each incident that starts in those weeks: one rule,
+as it was and as it is, over the incident's hours. When the rule as it was
+would have caught one that the changed rule missed, the change's page says so,
+beside its undo, and the incident's page links the change. When other rules
+caught it, the page names them: the change needn't be undone for it. Nothing
+is written and nothing is proposed; undoing is still a person's.
+
+An incident written down up to a week after the four is still checked, and one
+edited is checked again. An impact window isn't checked until someone says it
+was real. A check whose replay fails is tried again, and the page says why it
+failed. A rule changed since, one whose earlier version the ledger no longer
+has, and one replayed by searching aren't checked, and the page says which.
+It needs `--changes`. See [design/rollback.md](design/rollback.md).
+
 ## Limits and pausing
 
 At most five deletions a day and twenty changes an hour are carried out

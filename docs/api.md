@@ -394,7 +394,7 @@ The schedules, the sections and the destinations are in
 | Route | Role | Takes | Gives |
 |---|---|---|---|
 | `GET /api/v1/proposals` | viewer | `rule`, `state` (comma-separated) | `proposals`, 200 at most, each with its `diff`, `evidence`, `approvals`, and, when it is stale, `stale`, why; `changes` (whether `--changes` is on) and `paused` |
-| `GET /api/v1/proposals/{id}` | viewer | | the proposal, with the `document` as changed; of a new rule (kind `add`), its `evidence.add` (where it goes, the rule as Lapilli wrote it, each expectation's `items`), `held` (why no one may approve it yet) and `expectations` and `tests`, what it is held to |
+| `GET /api/v1/proposals/{id}` | viewer | | the proposal, with the `document` as changed; of a new rule (kind `add`), its `evidence.add` (where it goes, the rule as Lapilli wrote it, each expectation's `items`), `held` (why no one may approve it yet) and `expectations` and `tests`, what it is held to; of an applied change of a `for`, a threshold or a rule turned off, with `--changes` and rules replayed, `applied_check`, [what the incidents since say of it](changing-rules.md#checking-a-change-against-later-incidents): `until` (incidents that start before it are checked), `over`, `rule_changed`, `cant` (`norule`: the rule as it was isn't kept; `searched`), `waiting` (how many aren't checked yet) and `incidents`, each with its `id`, `outcome` (`missed`, `covered`, `caught`, `same` or `failed`), `other_rules`, `delay_ns` (how soon the rule as it was catches it), `checked`, `tries` and `reason` |
 
 None of the API makes, approves or applies a proposal: a person proposes
 on a rule's page (`POST /proposals`), or a new rule on its form

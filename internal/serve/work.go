@@ -499,6 +499,12 @@ func (s *Server) jobs(ctx context.Context, run bool) {
 				s.fail("proposing changes to the rules", err)
 			}
 		}
+		// The changes in effect against the incidents since.
+		if s.still(ctx) {
+			if err := s.checkApplied(ctx, o); err != nil {
+				s.fail("checking the changes made against the incidents since", err)
+			}
+		}
 	}
 	// Those that waited too long closed before any is backtested again, so
 	// that no backtest is spent on one about to close. One someone

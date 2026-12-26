@@ -51,7 +51,8 @@ change that would have caught it. */}}
 <p class="lede">{{at $loc .Start}} → {{if .End.IsZero}}{{t "no end written down"}}{{else}}{{atDay $loc .End (day $loc .Start)}}{{end}}{{with .Long}} · {{t "lasted %s" .}}{{end}}{{if $labels.Names}} · {{template "labelnames" $labels}}{{end}}{{with .Kinds}}<br>{{t "During"}}:{{range .}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{end}}</p>
 {{template "labelsall" $labels}}
 {{template "verdictcard" $}}
-{{if and (not .Mine) (eq .Origin "impact")}}<section class="decide">
+{{range .MissedBy}}<p class="notice status-warn"><span class="sign" aria-hidden="true">⚠&#xFE0E;</span> <a href="{{$.Link (printf "/proposals/%d" .ID)}}">#{{.ID}}</a> {{tbdi "changed %s: as it was, the rule would have caught this." .Rule}}</p>
+{{end}}{{if and (not .Mine) (eq .Origin "impact")}}<section class="decide">
 {{if not $ro}}<h2>{{t "Was it real?"}}</h2>
 {{if eq .State ""}}
 <form method="post" action="/incidents/{{path .ID}}/decide" class="grid">

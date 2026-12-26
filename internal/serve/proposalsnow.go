@@ -1108,6 +1108,9 @@ type proposalJSON struct {
 	CantTell     bool              `json:"cant_tell,omitempty"`
 	Expectations string            `json:"expectations,omitempty"`
 	Tests        map[string]string `json:"tests,omitempty"`
+	// AppliedCheck is, of a change in effect read by itself, what the
+	// incidents since say of it (changescheck.go).
+	AppliedCheck *checkView `json:"applied_check,omitempty"`
 }
 
 func proposalJSONOf(l proposalLine) proposalJSON {

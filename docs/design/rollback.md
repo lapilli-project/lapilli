@@ -1,7 +1,7 @@
 # Taking a change back when it misses an incident
 
 Status: accepted 2026-12-24, with the questions at the end answered as
-recommended. Step 1 is built; the check and the box are not.
+recommended. Steps 1 and 2 are built; the box is not.
 
 ## Why
 
@@ -73,7 +73,28 @@ change. It waits, and says so.
    in it.
 2. The check alone: for four weeks after any change, its page says when the
    rule as it was would have caught an incident that it missed, and offers
-   the undo. Nothing is written.
+   the undo. Nothing is written. As built:
+   - A change is checked once applied: a `for`, a threshold or a rule turned
+     off, with `--changes` on and rules replayed. An incident counts when it
+     starts after the change took effect and within four weeks of that, and
+     is looked for a week longer, so that one written down late is seen. An
+     impact window nobody has decided doesn't count. A rule changed since is
+     no longer checked.
+   - An incident is checked once the runs are past its end by as long as the
+     rules take to fire, and `--settle`. One the rule itself caught is done.
+     Otherwise that one rule is replayed over the incident's hours, as it was
+     and as it is. When only the rule as it was catches it, the incident is
+     missed, or covered when other rules caught it, as the ledger says when
+     the page is read.
+   - A replay that fails or is cut short decides nothing. It is tried again
+     after an hour, then two, then four, up to a day.
+   - A round replays three incidents at most and waits for any other
+     comparison to end. It keeps what it found in the ledger's `meta`, one
+     value for each change, of 100 incidents at most. The schema is as it was.
+   - The rule as it was is read from the ledger's versions of the rules, the
+     latest 100 before the change. When none of them holds it, the page says
+     the change can't be checked.
+   - A rule replayed by searching isn't checked yet.
 3. The box, and the undo made by it. The schema gains what was ticked, by
    whom, and what became of it.
 
