@@ -1111,6 +1111,9 @@ type proposalJSON struct {
 	// AppliedCheck is, of a change in effect read by itself, what the
 	// incidents since say of it (changescheck.go).
 	AppliedCheck *checkView `json:"applied_check,omitempty"`
+	// TakeBack is, of a change read by itself, what was ticked to have it
+	// taken back (takeback.go).
+	TakeBack *takeBackJSON `json:"take_back,omitempty"`
 }
 
 func proposalJSONOf(l proposalLine) proposalJSON {

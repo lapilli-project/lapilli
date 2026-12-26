@@ -83,6 +83,13 @@ Nothing is changed until a person approves it, on its page, in a browser:
   who asks for it approves it, whatever `--approvals` says. Name two people
   or a group: with one approver alone, what they propose, no one approves,
   and `lapilli preflight` says so.
+- A `for`, a threshold or turning a rule off has one more box, unticked and
+  not required: "Take it back if, within four weeks, it misses an incident
+  the rule as it was would have caught." Ticking it approves that undo in
+  advance ([below](#checking-a-change-against-later-incidents)). The first
+  approver chooses; with `--approvals 2` the second is told the choice, and
+  approving approves that too. The box is offered for a change Lapilli can
+  check later: one it carries out, whose backtest replayed the rule.
 - The form is signed for the person and the proposal as it stood, and comes
   from the page itself (`Sec-Fetch-Site: same-origin`). The API, MCP and
   every token can't approve.
@@ -355,8 +362,23 @@ Lapilli checks it against each incident that starts in those weeks: one rule,
 as it was and as it is, over the incident's hours. When the rule as it was
 would have caught one that the changed rule missed, the change's page says so,
 beside its undo, and the incident's page links the change. When other rules
-caught it, the page names them: the change needn't be undone for it. Nothing
-is written and nothing is proposed; undoing is still a person's.
+caught it, the page names them: the change needn't be undone for it. The
+check itself writes no rule and proposes nothing.
+
+A change approved with the box that takes it back is undone by Lapilli when
+such an incident is found, as the ledger has its incidents then. The undo is
+a proposal of its own, made by Lapilli and approved by those who approved the
+change, with the time each did. It is carried out as any approved change is:
+by pull request or through the API, held by the pause, a freeze and the
+limits, and refused if the rule or its team changed since. It is made once
+for a change: refused or dropped, it isn't made again. While another proposal
+for the rule is unfinished, it waits for it. Nothing is made for an incident
+another rule caught, one that isn't counted or isn't confirmed, once the four
+weeks and the week after are over, once the rule changed, or for a change
+made by hand before it had the approvals it needed. Until the undo is made,
+an approver can withdraw the box from the change's page ("Don't take it
+back"). With no incident written down, it is never taken back, and the page
+says so when none began in the last twelve weeks.
 
 An incident written down up to a week after the four is still checked, and one
 edited is checked again. An impact window isn't checked until someone says it

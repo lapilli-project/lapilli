@@ -37,6 +37,7 @@ func (s *Server) changesRoutes(mux *http.ServeMux, page func(string, func(*http.
 	mux.HandleFunc("POST /proposals", s.teamWrite(s.postProposal)) // a team's editors, of its rules (bounds.go)
 	mux.HandleFunc("POST /proposals/{id}/approve", s.person(s.postApprove))
 	mux.HandleFunc("POST /proposals/{id}/undo", s.person(s.postUndo))
+	mux.HandleFunc("POST /proposals/{id}/keep", s.person(s.postKeep))
 	mux.HandleFunc("POST /proposals/{id}/drop", s.need(viewer, s.postDrop)) // an approver need not be an editor
 	mux.HandleFunc("POST /proposals/{id}/task", s.teamWrite(s.postProposalTask))
 	// An editor's, as proposing is: the same role, site and tries an hour.
@@ -578,6 +579,11 @@ type proposalView struct {
 	// Check is, of a change in effect, what the incidents since say of it
 	// (changescheck.go).
 	Check *checkView
+	// Box is what the page says of the box that has a change taken back,
+	// and TookBack, of an undo Lapilli made, what it made it for
+	// (takeback.go).
+	Box      takeBackView
+	TookBack *tookBackView
 	// What its team's boundaries say of it now (bounds.go).
 	proposalBounds
 }
@@ -608,6 +614,10 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	}
 	if p.Kind == ledger.KindUndo {
 		v.Need = 1 // approved by whoever asked for it
+		// Lapilli's own, by those who approved the box.
+		if v.Evidence.TakenBack != nil {
+			v.Need = len(p.Approvals)
+		}
 	}
 	user := s.user(r)
 	if id, ok := whoOf(r); ok && id.by == byBearer {
@@ -720,6 +730,9 @@ func (s *Server) proposalPage(r *http.Request) (any, error) {
 	if v.Check, err = s.checkOf(ctx, p); err != nil {
 		return nil, err
 	}
+	if err := s.takeBackShown(r, p, &v); err != nil {
+		return nil, err
+	}
 	return v, nil
 }
 
@@ -797,6 +810,14 @@ func (s *Server) prBody(l proposalLine) string {
 		// what it did: an undo made before kept them.
 		ev = undoEvidence(ev)
 		fmt.Fprintf(&b, "It puts back the rule as it was before Lapilli proposal %d changed it.\n\n", p.Follows)
+		if x := ev.TakenBack; x != nil {
+			by := make([]string, 0, len(p.Approvals))
+			for _, a := range p.Approvals {
+				by = append(by, fmt.Sprintf("%s on %s", mdCode(a.By), a.At.UTC().Format("2006-01-02 15:04 MST")))
+			}
+			fmt.Fprintf(&b, "Lapilli takes the change back: proposal %d missed the incident %s, which the rule as it was would have caught. Approved in advance, with that change, by %s.\n\n",
+				p.Follows, mdIDs([]string{x.Incident}), strings.Join(by, " and "))
+		}
 	}
 	if p.Agent {
 		b.WriteString("Proposed by an agent, for a person to check.\n\n")
@@ -1068,9 +1089,23 @@ func (s *Server) postApprove(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, errCantTell)
 		return
 	}
+	// Ticked to be taken back: only where its page offers the box.
+	approve := s.l.Approve
+	if r.PostFormValue("take_back") == "1" {
+		ok, err := s.tickable(r.Context(), p)
+		if err != nil {
+			s.oops(w, r, err)
+			return
+		}
+		if !ok || len(p.Approvals) > 0 {
+			s.oops(w, r, errNotTickable)
+			return
+		}
+		approve = s.l.ApproveTakingBack
+	}
 	// As it was shown, and read here: backtested again meanwhile, it
 	// moved, and the ledger refuses it.
-	if _, err := s.l.Approve(r.Context(), p.ID, s.user(r), s.approvals(), p.Updated); err != nil {
+	if _, err := approve(r.Context(), p.ID, s.user(r), s.approvals(), p.Updated); err != nil {
 		s.oops(w, r, err)
 		return
 	}
@@ -1107,10 +1142,30 @@ func (s *Server) postUndo(w http.ResponseWriter, r *http.Request) {
 		s.oops(w, r, err)
 		return
 	}
-	ev, err := json.Marshal(uev)
+	u, err := s.undoProposal(p, uev)
 	if err != nil {
 		s.oops(w, r, err)
 		return
+	}
+	id, err := s.l.Undo(r.Context(), u, s.user(r))
+	if err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	s.poke()
+	back(w, r, fmt.Sprintf("/proposals/%d", id))
+}
+
+// errNoFileKept is a change by pull request whose file as it was isn't
+// kept, so no undo of it can be written.
+var errNoFileKept = bad("the file as it was isn't kept, so the change can't be undone here: revert it in the repository")
+
+// undoProposal is the undo of p, an applied change, with its evidence uev:
+// a person's, and Lapilli's own (takeback.go).
+func (s *Server) undoProposal(p ledger.Proposal, uev evidence) (ledger.Proposal, error) {
+	ev, err := json.Marshal(uev)
+	if err != nil {
+		return ledger.Proposal{}, err
 	}
 	u := ledger.Proposal{Rule: p.Rule, Kind: ledger.KindUndo, Path: p.Path, Follows: p.ID, Source: p.Source,
 		Before: p.After, BeforeHash: p.AfterHash, After: p.Before, Backup: p.Backup, Evidence: ev}
@@ -1131,19 +1186,12 @@ func (s *Server) postUndo(w http.ResponseWriter, r *http.Request) {
 		// The file as the change left it, back as it was.
 		u.DocHash, u.Document, u.Diff = rules.Hash([]byte(p.Document)), p.Backup, rules.Diff(s.docName(p.Source), []byte(p.Document), []byte(p.Backup))
 		if p.Backup == "" {
-			s.oops(w, r, bad("the file as it was isn't kept, so the change can't be undone here: revert it in the repository"))
-			return
+			return u, errNoFileKept
 		}
 	default:
 		u.Diff = rules.Diff(p.Rule, []byte(p.After), []byte(p.Before))
 	}
-	id, err := s.l.Undo(r.Context(), u, s.user(r))
-	if err != nil {
-		s.oops(w, r, err)
-		return
-	}
-	s.poke()
-	back(w, r, fmt.Sprintf("/proposals/%d", id))
+	return u, nil
 }
 
 // droppable are the states of a proposal the reader may drop: an editor's,
@@ -1441,6 +1489,10 @@ func (s *Server) apiProposal(w http.ResponseWriter, r *http.Request) {
 		out.Expectations, out.Tests = x.Text, x.Tests
 	}
 	if out.AppliedCheck, err = s.checkOf(r.Context(), p); err != nil {
+		s.oops(w, r, err)
+		return
+	}
+	if out.TakeBack, err = s.takeBackJSONOf(r.Context(), p.ID); err != nil {
 		s.oops(w, r, err)
 		return
 	}

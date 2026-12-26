@@ -474,6 +474,7 @@ var whatPhrases = func() []struct {
 	for _, v := range []string{"made", "approved", "ready", "applying", "opened", "merged", "applied", "refused", "failed", "undone", "dropped", "amended", "expired", "backtested again"} {
 		add(`proposal #(\d+) `+v, "proposal #%d "+v, true)
 	}
+	add(`proposal #(\d+) won't be taken back`, "proposal #%d won't be taken back", true)
 	add(`role given to (.+)`, "role given to %s", false)
 	add(`role taken from (.+)`, "role taken from %s", false)
 	add(`service account (\S+) made`, "service account %s made", false)

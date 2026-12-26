@@ -586,6 +586,9 @@ type evidence struct {
 	Written  *writtenInto `json:"written,omitempty"`
 	// Back is, of an undo, the for or the threshold it puts back.
 	Back *putBack `json:"back,omitempty"`
+	// TakenBack is, of an undo Lapilli made, what it was made for and who
+	// approved it in advance (takeback.go).
+	TakenBack *takenBack `json:"taken_back,omitempty"`
 	// ownedBy is who owned its rule as it was proposed (bounds.go).
 	ownedBy
 }
@@ -1615,7 +1618,7 @@ func proposalEvidence(p ledger.Proposal) evidence {
 // did, not what undoing it does: its page reads them from the change.
 // Where a recipe wrote the undo is its own.
 func undoEvidence(ev evidence) evidence {
-	return evidence{Edit: ev.Edit, Rendered: ev.Rendered, Back: ev.Back, Written: ev.Written}
+	return evidence{Edit: ev.Edit, Rendered: ev.Rendered, Back: ev.Back, Written: ev.Written, TakenBack: ev.TakenBack}
 }
 
 // formKey is what an approval form carries: good for one proposal as it

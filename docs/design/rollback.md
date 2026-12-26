@@ -105,7 +105,8 @@ change. It waits, and says so.
      is made by it. Nobody can tick it after the approval.
    - Each round, after the check, a change with the box ticked that missed an
      incident, as the ledger says then, gets its undo: made by Lapilli,
-     approved by those who approved the box, when they did. It is carried out
+     approved by those who approved the box, when they did. A change made by
+     hand before it had the approvals it needed gets none. It is carried out
      as any undo is, held by the pause, a freeze, the hourly limit and the
      team's boundaries.
    - The undo keeps the teams the change was approved for. When the rule has

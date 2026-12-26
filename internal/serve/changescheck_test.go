@@ -94,17 +94,27 @@ const alsoRule = `      - alert: Also
 // now, and only then has h answer for the history.
 func appliedChange(t *testing.T, ruleText string, form url.Values) *changed {
 	t.Helper()
+	return appliedWith(t, ruleText, form, nil, func(c *changed) { approve(c.t, c.s.Handler(), c.id, cy) })
+}
+
+// appliedWith is appliedChange with the server set up first by setup, when
+// given, and the change approved as approved does.
+func appliedWith(t *testing.T, ruleText string, form url.Values, setup func(*Server), approved func(*changed)) *changed {
+	t.Helper()
 	ctx := context.Background()
 	s, dir := changesServer(t, nil)
 	c := &changed{t: t, s: s, h: &checkHistory{spans: map[string][]heldSpan{}}, file: filepath.Join(dir, "shop.yaml")}
 	reads(t, s, c.file, ruleText)
+	if setup != nil {
+		setup(s)
+	}
 	h := s.Handler()
 	code, body, hd := ui(t, h, http.MethodPost, "/proposals", ana, "same-origin", form)
 	if code != http.StatusSeeOther {
 		t.Fatalf("proposing: %d %s", code, body)
 	}
 	c.id = locID(hd)
-	approve(t, h, c.id, cy)
+	approved(c)
 	s.jobs(ctx, false)
 	p := state(t, s, c.id)
 	if p.State != ledger.StateReady {

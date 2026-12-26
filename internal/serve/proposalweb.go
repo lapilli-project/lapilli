@@ -465,6 +465,8 @@ type proposalStep struct {
 	Tries int
 	// NoRecipe is the proposal's (proposalLine.NoRecipe).
 	NoRecipe bool
+	// TakeBack is, of an approval, that it ticked the box.
+	TakeBack bool
 }
 
 // stepsMost is how many of a proposal's steps its page reads, the latest.
@@ -487,6 +489,8 @@ type stepFields struct {
 	Version   string    `json:"version"`
 	Agent     bool      `json:"agent"`
 	Withdrawn []string  `json:"approvals_withdrawn"`
+	// An approval's, ticked to have the change taken back.
+	TakeBack bool `json:"take_back"`
 }
 
 // stepsOf are what happened to a proposal, in order: its making and its
@@ -538,7 +542,7 @@ func (s *Server) stepsOf(r *http.Request, p ledger.Proposal) (steps []proposalSt
 				continue // nothing kept says how many
 			}
 			approved = true
-			st.Kind, st.Of = "approved", *after.Approvals
+			st.Kind, st.Of, st.TakeBack = "approved", *after.Approvals, after.TakeBack
 			if after.Need != nil {
 				st.Need = *after.Need
 			}
@@ -546,6 +550,8 @@ func (s *Server) stepsOf(r *http.Request, p ledger.Proposal) (steps []proposalSt
 			st.Kind = "promoted"
 		case strings.HasPrefix(what, "waits for approval again"):
 			st.Kind = "demoted"
+		case what == "won't be taken back":
+			st.Kind = "kept"
 		case strings.HasPrefix(what, "asked to be undone, as #"):
 			st.Kind = "undo"
 			st.Undo, _ = strconv.ParseInt(strings.TrimPrefix(what, "asked to be undone, as #"), 10, 64)
@@ -579,8 +585,17 @@ func (s *Server) stepsOf(r *http.Request, p ledger.Proposal) (steps []proposalSt
 	}
 	// An undo is approved as it is asked for: by whoever asked, then. Its
 	// approval is kept with the step of the change it undoes, before any of
-	// its own.
-	if p.Kind == ledger.KindUndo && !approved && len(p.Approvals) > 0 {
+	// its own. Lapilli's own was approved before it was made, with the
+	// change, and is said so.
+	switch {
+	case p.Kind != ledger.KindUndo || approved:
+	case proposalEvidence(p).TakenBack != nil:
+		var before []proposalStep
+		for _, a := range p.Approvals {
+			before = append(before, proposalStep{At: a.At, By: a.By, Kind: "advance"})
+		}
+		steps = slices.Insert(steps, 0, before...)
+	case len(p.Approvals) > 0:
 		steps = slices.Insert(steps, 1, proposalStep{At: p.Approvals[0].At, By: p.Approvals[0].By, Kind: "approved", Of: 1, Need: 1})
 	}
 	// An undo is made by its asking, kept as a step of the change it
