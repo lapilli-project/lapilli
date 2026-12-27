@@ -303,7 +303,10 @@
   beside one trial account's monitors, on metrics made for it, on 2026-12-22
   ([design](design/datadog.md#checked-on-an-account)). What points an
   evaluation reads isn't documented, so `avg` over a window is approximated, as
-  is `new_host_delay`. Downtimes, mutes and a person resolving a group aren't
+  is `new_host_delay`. The `sum` over a day of a group that pauses goes by which of its
+  intervals Datadog's API still says were filled in
+  ([design](design/datadog.md#the-interval-of-a-window)), and may be one too high for a
+  pause where it no longer does. Downtimes, mutes and a person resolving a group aren't
   replayed (**a monitor under a downtime writes no events, so what the replay
   fires then isn't in its history**), and a group that stops reporting while
   firing stays firing unless its `on_missing_data` ends it, and the report says

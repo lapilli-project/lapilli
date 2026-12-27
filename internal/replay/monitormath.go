@@ -60,8 +60,11 @@ type measuredRun struct {
 	// fill and fillFor are how its groups are filled in, and for how long.
 	fill    string
 	fillFor time.Duration
-	groups  map[string]*measuredGroup
-	to      time.Time // read up to
+	// keeps says an interval is filled in while it is recent, and is then as Datadog
+	// kept it (kept): lapses, that it kept none of those.
+	keeps, lapses bool
+	groups        map[string]*measuredGroup
+	to            time.Time // read up to
 	// starts are, of one with a .rollup(), when its intervals with a value in
 	// any group begin.
 	starts []time.Time
@@ -91,6 +94,8 @@ type measuredGroup struct {
 	own   []time.Time
 	known time.Time
 	at    time.Time // the evaluation it was brought to
+	// recent is, of a metric that keeps its intervals, from when on they are filled in.
+	recent time.Time
 	// win is, where each metric's window is aggregated by itself, that of its
 	// values before fed.
 	win window
@@ -143,6 +148,7 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 		q.whole = q.whole && (!q.before || x.zero || onGrid(mr.m.Query))
 		q.fill, q.fillFor = q.Filled()
 		q.step, q.ahead = unfinished(q.MonitorQuery, apart(mr.m))
+		q.keeps, q.lapses = kept(q.MonitorQuery, mr.m.Frequency())
 	}
 	for i, s := range mr.m.Query.Math {
 		if s.Op == "top" {
@@ -244,6 +250,23 @@ func unfinished(q rules.MonitorQuery, apart time.Duration) (step, ahead time.Dur
 		return rules.Finest, knowsRolled
 	}
 	return 0, knowsRolled
+}
+
+// staysFilled is how far back from an evaluation, wherever its window ends, Datadog works
+// intervals out again. Those before are as they were kept, piece by piece.
+const staysFilled = time.Hour
+
+// kept reports whether q's intervals are filled in for staysFilled alone, and then as
+// Datadog kept them: those as long as what is filled in. One is filled in from the
+// interval before it, which has to be in the piece it is kept with, and a piece is what
+// came to be that old between two evaluations. Evaluated each minute, every, it is one
+// interval: none stays filled in. Over a day, evaluated every 10 minutes, it is two, and
+// which of them goes by the minute an account evaluates the monitor at. The API answers
+// the monitor's query with what was kept for it, or fills them all in where it isn't.
+func kept(q rules.MonitorQuery, every time.Duration) (keeps, lapses bool) {
+	_, after := q.Filled()
+	keeps = !q.Unfilled() && q.Roll != nil && q.Roll.Every == rules.FillFor && after == rules.FillFor
+	return keeps, keeps && every <= q.Roll.Every
 }
 
 // gcd is the greatest time both are a whole number of; that of 0 is the other.
@@ -543,6 +566,9 @@ func (g *measuredGroup) bring(q *measuredRun, e time.Time) {
 		return
 	}
 	g.at = e
+	if q.keeps {
+		g.recent = onClock(e.Add(-q.Ago), q.Roll.Every).Add(q.Ago - staysFilled)
+	}
 	if q.Roll != nil {
 		over := e.Add(q.ahead - q.Roll.Every)
 		g.known = over
@@ -624,6 +650,15 @@ func (p *measuredGroup) newest(q *measuredRun, g *monitorGroup, t time.Time) {
 // final is until when g's values are what they will be at every evaluation
 // after the one it was brought to.
 func (g *measuredGroup) final(q *measuredRun) time.Time {
+	t := g.knownTo(q)
+	if q.keeps && !t.Before(g.recent) {
+		return g.recent.Add(-1) // what is filled in from there on won't be later
+	}
+	return t
+}
+
+// knownTo is final by what is known of its points alone.
+func (g *measuredGroup) knownTo(q *measuredRun) time.Time {
 	if q.Roll == nil {
 		return g.known
 	}
@@ -717,6 +752,11 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	}
 	switch {
 	case t.Sub(last) > q.fillFor:
+		return 0, false
+	case !on && q.keeps && t.Before(g.recent):
+		if i := after(g.points, t); !q.lapses && i < len(g.points) && g.points[i].T.Equal(t) {
+			return g.points[i].V, true
+		}
 		return 0, false
 	case t.After(last) && q.fill == "zero":
 		return 0, true

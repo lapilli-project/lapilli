@@ -50,7 +50,10 @@
   - the `sum` of a gauge or a plain count over 50 minutes or more, too high for a group
     that reports less often than every 10 seconds, and its `avg` a few percent off;
   - arithmetic, `.fill()`, `change()` and `timeshift()` of those the same way;
-  - `.as_rate()` of a gauge without what is filled in: Datadog leaves it as it is.
+  - `.as_rate()` of a gauge without what is filled in: Datadog leaves it as it is;
+  - the `sum` and `avg` over 12.5 hours to a day, or with a `.rollup()` of 5 minutes,
+    of a group that pauses: Datadog fills one interval of a pause in for an hour, and
+    afterwards leaves it out over less than a day, and over a day as its API answers.
 - Counts or rates in arithmetic, such as `a.as_rate() + b.as_rate()`, are 0 for a group
   that has just begun at the times before it too, as Datadog has them.
 - A Datadog monitor on a distribution or an `.as_rate()` beside a metric read at another

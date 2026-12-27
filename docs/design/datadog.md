@@ -1679,9 +1679,37 @@ a count, a gauge and a distribution over a day to 25 days, with a `.fill()`, a
 `default_zero()` and beside one another. **An interval of 10 minutes or more isn't filled
 in**, as it begins over 300 seconds after the one before: all 2,754 values of those
 windows are what that makes of the points sent. Over a day, whose intervals are those 300
-seconds, 47 of 459 differ: one interval of a silence was filled in at one time and not
-a few minutes later. A replay fills it in, so a `sum` over a day of a group that pauses may
-be an interval's worth too high for each pause.
+seconds, 47 of 459 differed: one interval of a silence was filled in at one time and not
+a few minutes later.
+
+So on 2026-12-28 146 groups fell silent once, at every fifth minute, for 5 minutes to an
+hour or for good, under some 600 monitors made at different times over ten hours.
+
+- **An interval of 5 minutes stays filled in for an hour**: where it began an hour before
+  the one the evaluation is in, or later, as each works those out again. The hour is
+  counted from the evaluation, not from the end of a window that ends before, by an
+  `evaluation_delay` or a `timeshift()` of 15 minutes to an hour. It is the same
+  for a count and a gauge, with `.fill(last)`, a `default_zero()`, arithmetic, and a
+  `.rollup()` of 5 minutes over any window. Intervals of a minute or two stay filled in,
+  over a day too.
+- **What is older is as it was kept**, by the query, a piece at a time: what came to be an
+  hour old between two evaluations. An interval is filled in there from the one before it,
+  if that is in the same piece. Over less than a day a piece is one interval, and none
+  stays filled in. Over a day, evaluated every 10 minutes, it is two, and every other one
+  does: which goes by the minute the monitor is evaluated at. A query asked for the first
+  time has them all filled in, but for one or two where a piece of some hours begins.
+- **The API answers what was kept** for a monitor's query: the same intervals, for each of
+  three monitors that differed in the minute they were made.
+
+So a replay fills in the last hour's; over less than a day none before that, and over a
+day those the API answers with. Of 952 comparisons of which groups were over a threshold,
+through the API, 914 were as the account's, from 209. The others are of an evaluation
+within 40 seconds of an interval's end, which may be read as one before it, and of an
+`avg` on the line between two intervals of unlike numbers of points. How long the API
+keeps those intervals after the window isn't known: it filled them all in for a query it
+had none for, and a replay then has a `sum` over a day an interval's worth too high for
+about half of the pauses. A `.fill()` with a limit of its own isn't covered by this: with
+900 seconds an older pause had two or three intervals filled in.
 
 - **`.as_rate()` of a count or a rate** is, of each interval, all that was sent in it
   over the interval. The interval is the window's, or the one in the metric's metadata
