@@ -27,27 +27,27 @@ func TestMonitorQuery(t *testing.T) {
 		inner string
 	}{
 		{"avg(last_5m):avg:system.cpu.user{env:prod} by {host} > 90",
-			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"avg", 5 * m, "m", "avg", "system.cpu.user", "env:prod", []string{"host"}, ">", 90, "", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(avg:system.cpu.user{env:prod} by {host}.rollup(avg, 10), 'avg', 60)"},
 		{"max(last_1h):sum:checkout.errors{*} >= 1.5",
-			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"max", h, "h", "sum", "checkout.errors", "*", nil, ">=", 1.5, "", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(sum:checkout.errors{*}.rollup(avg, 10), 'max', 60)"},
 		{"min(last_1d):min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device} < -2e3",
-			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"min", d, "d", "min", "disk.free", "service:checkout AND env IN (prod,stage)", []string{"host", "device"}, "<", -2000, "", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(min:disk.free{service:checkout AND env IN (prod,stage)} by {host,device}.rollup(avg, 10), 'min', 60)"},
 		{"sum(last_1w):max:queue.depth{team:a,!env:dev} != 0",
-			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"sum", 7 * d, "w", "max", "queue.depth", "team:a,!env:dev", nil, "!=", 0, "", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(max:queue.depth{team:a,!env:dev}.rollup(avg, 10), 'sum', 60)"},
 		// A tag's value may look like a function: it is the scope's, sent as
 		// it is.
 		{"sum(last_5m):sum:checkout.errors{env:prod} by {service}.as_count() > 20",
-			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"sum", 5 * m, "m", "sum", "checkout.errors", "env:prod", []string{"service"}, ">", 20, "as_count", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(sum:checkout.errors{env:prod} by {service}.as_count().fill(null).rollup(sum, 10), 'sum', 60)"},
 		{"avg(last_5m):sum:checkout.errors{*}.as_rate() > 0.5",
-			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"avg", 5 * m, "m", "sum", "checkout.errors", "*", nil, ">", 0.5, "as_rate", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(sum:checkout.errors{*}.as_rate().fill(null).rollup(avg, 10), 'avg', 60)"},
 		{"avg(last_15m):avg:a.b{path:/x.rollup(1)} == 1",
-			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil, nil, nil, 0, nil, false},
+			MonitorQuery{"avg", 15 * m, "m", "avg", "a.b", "path:/x.rollup(1)", nil, "==", 1, "", nil, nil, nil, nil, 0, nil, false, 0},
 			"rollup(avg:a.b{path:/x.rollup(1)}.rollup(avg, 10), 'avg', 60)"},
 	} {
 		got, err := parseMonitorQuery(c.query)
@@ -327,18 +327,21 @@ func TestMonitorFill(t *testing.T) {
 		"avg(last_4m):default_zero(" + a + ")":                                              time.Second,
 		"sum(last_5m):default_zero(" + a + ")":                                              2 * time.Second,
 		"sum(last_20m):default_zero(" + a + ")":                                             5 * time.Second,
-		"sum(last_4h):default_zero(" + a + ".fill(null))":                                   10 * time.Second,
-		"avg(last_1d):default_zero(" + a + ")":                                              10 * time.Second,
-		"sum(last_1d):default_zero(" + a + ")":                                              0,
-		"avg(last_13m):default_zero(" + a + ".fill(null))":                                  0,
-		"avg(last_1d):default_zero(" + a + " / " + b + ")":                                  0,
+		"sum(last_4h):default_zero(" + a + ".fill(null))":                                   time.Minute,
+		"avg(last_1d):default_zero(" + a + ")":                                              5 * time.Minute,
+		"sum(last_1d):default_zero(" + a + ")":                                              5 * time.Minute,
+		"avg(last_735m):default_zero(" + a + ")":                                            10 * time.Second,
+		"sum(last_735m):default_zero(" + a + ")":                                            0,
+		"avg(last_13m):default_zero(" + a + ".fill(null))":                                  5 * time.Second,
+		"avg(last_1d):default_zero(" + a + " / " + b + ")":                                  5 * time.Minute,
+		"avg(last_735m):default_zero(" + a + " / " + b + ")":                                0,
 		"sum(last_1d):default_zero(" + b + ".as_rate())":                                    10 * time.Second,
 		"sum(last_1d):default_zero(" + a + ".rollup(avg, 300))":                             5 * time.Minute,
 		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b:                       2 * time.Second,
 		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b + ".as_rate()":        0,
 		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b + ".rollup(avg, 300)": 0,
 		"sum(last_5m):default_zero(" + b + ".as_count()) + " + a:                            0,
-		"sum(last_1d):default_zero(" + b + ".as_count() / sum:e{*}.as_count())":             10 * time.Second,
+		"sum(last_1d):default_zero(" + b + ".as_count() / sum:e{*}.as_count())":             5 * time.Minute,
 		"change(avg(last_5m),10m_ago):default_zero(" + a + ".rollup(avg, 300))":             5 * time.Minute,
 		"change(avg(last_5m),1m_ago):default_zero(" + a + ".rollup(avg, 300))":              0,
 		"avg(last_5m):default_zero(" + a + ", 5)":                                           0,
@@ -350,8 +353,12 @@ func TestMonitorFill(t *testing.T) {
 		"avg(last_5m):" + a + ".default_zero()":                                             0,
 	} {
 		q, err := parseMonitorQuery(query + " > 1")
-		if (err != nil) != (want == 0) || err == nil && q.Grid() != want {
-			t.Errorf("%s: every %s, %v; want %s", query, q.Grid(), err, want)
+		if err != nil || want == 0 {
+			if err == nil || want != 0 {
+				t.Errorf("%s: %v; want %s", query, err, want)
+			}
+		} else if q.Grid() != want {
+			t.Errorf("%s: every %s, want %s", query, q.Grid(), want)
 		}
 	}
 }

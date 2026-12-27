@@ -32,8 +32,8 @@ type spread struct {
 	asked []string
 }
 
-func (*spread) MetricType(_ context.Context, m string) (string, error) {
-	return strings.TrimPrefix(m, "a."), nil
+func (*spread) MetricType(_ context.Context, m string) (string, time.Duration, error) {
+	return strings.TrimPrefix(m, "a."), 0, nil
 }
 
 func (*spread) MaxSamples() int { return 0 }

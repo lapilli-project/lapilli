@@ -148,8 +148,10 @@ type MonitorQuery struct {
 	Ago  time.Duration `json:"-"`
 	// Fill is the .fill() of one of Metrics.
 	Fill *Fill `json:"-"`
-	// Own says the metric is a distribution, as Measured's does.
-	Own bool `json:"-"`
+	// Own says the metric is a distribution, and Over what its .as_rate() is
+	// divided by, as Measured's do.
+	Own  bool          `json:"-"`
+	Over time.Duration `json:"-"`
 }
 
 // Change is a comparison with the same window so long before.
@@ -175,6 +177,8 @@ type Measured struct {
 	// percentile it is known from the query, and of any other metric once
 	// Datadog says its type (OfKinds).
 	Own bool `json:"-"`
+	// Over is what Datadog divides its .as_rate() by, once its type is known.
+	Over time.Duration `json:"-"`
 }
 
 // Fill is a metric's .fill(How, For): what a group has where others have a
@@ -194,6 +198,9 @@ const FillFor = 5 * time.Minute
 type Rollup struct {
 	How   string        `json:"how"`
 	Every time.Duration `json:"every"`
+	// Picked says the query has none, and Every is what Datadog picks for its
+	// window: a group is filled in wherever any metric beside it has a point.
+	Picked bool `json:"-"`
 }
 
 // Finest is the interval a gauge's points are read at before the window's
@@ -293,7 +300,7 @@ func (q MonitorQuery) rolled(fill, agg string, every time.Duration) string {
 
 // first is the query's metric, of one with no arithmetic.
 func (q MonitorQuery) first() Measured {
-	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll, Fill: q.Fill, Own: q.Own}
+	return Measured{SpaceAgg: q.SpaceAgg, Metric: q.Metric, Scope: q.Scope, By: q.By, Mod: q.Mod, Roll: q.Roll, Fill: q.Fill, Own: q.Own, Over: q.Over}
 }
 
 // finest is the metric at the finest interval, its group's sources brought

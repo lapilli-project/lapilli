@@ -480,7 +480,7 @@ func (q MonitorQuery) Metrics() []MonitorQuery {
 	for i, m := range q.Of {
 		x := q
 		x.Math, x.Of, x.Change = nil, nil, nil
-		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill, x.Ago, x.Own = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill, m.Ago, m.Own
+		x.SpaceAgg, x.Metric, x.Scope, x.By, x.Mod, x.Roll, x.Fill, x.Ago, x.Own, x.Over = m.SpaceAgg, m.Metric, m.Scope, m.By, m.Mod, m.Roll, m.Fill, m.Ago, m.Own, m.Over
 		out[i] = x
 	}
 	if q.Change != nil {
@@ -530,6 +530,8 @@ func (q MonitorQuery) math(of []float64) float64 {
 	return st[0]
 }
 
+var errZeroAgo = errors.New("its default_zero() is of a rollup compared with a time that isn't a whole number of its intervals before")
+
 // zeroed reports why arithmetic with a default_zero() in it isn't replayed.
 func (q *MonitorQuery) zeroed(of []Measured, steps []MathStep) error {
 	if !slices.ContainsFunc(steps, func(s MathStep) bool { return s.Op == "zero" }) {
@@ -549,7 +551,7 @@ func (q *MonitorQuery) zeroed(of []Measured, steps []MathStep) error {
 	}
 	for _, m := range of {
 		if m.Roll != nil && (m.Ago%m.Roll.Every != 0 || q.Change != nil && q.Change.Ago%m.Roll.Every != 0) {
-			return errors.New("its default_zero() is of a rollup compared with a time that isn't a whole number of its intervals before")
+			return errZeroAgo
 		}
 	}
 	g := zeroGrid(q.Window, of, steps)
@@ -595,15 +597,8 @@ func zeroGrid(window time.Duration, of []Measured, steps []MathStep) time.Durati
 	case rates+rolls == len(of):
 		return 0
 	}
-	switch m := time.Minute; {
-	case window <= 4*m:
-		return time.Second
-	case 5*m <= window && window <= 12*m:
-		return 2 * time.Second
-	case 15*m <= window && window <= 20*m:
-		return 5 * time.Second
-	case 25*m <= window && window <= 4*time.Hour:
-		return 10 * time.Second
+	if g := pace(window); g > 0 {
+		return g
 	}
 	// The average of values on a line is the same at any interval, but not of
 	// what isn't one.

@@ -26,8 +26,9 @@ import (
 // series labelled by their group's tags.
 type Datadog interface {
 	History
-	// MetricType is the type Datadog's metadata gives a metric.
-	MetricType(ctx context.Context, metric string) (string, error)
+	// MetricType is the type Datadog's metadata gives a metric, and how often it
+	// is sent, 0 where it doesn't say.
+	MetricType(ctx context.Context, metric string) (typ string, sent time.Duration, err error)
 	MaxSamples() int
 }
 
@@ -108,9 +109,9 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 }
 
 // ofKinds is r with its query's metrics' types said (MonitorQuery.OfKinds).
-func ofKinds(r rules.Rule, kinds []string) rules.Rule {
+func ofKinds(r rules.Rule, kinds []string, sent []time.Duration) rules.Rule {
 	m := *r.Monitor
-	m.Query = m.Query.OfKinds(kinds)
+	m.Query = m.Query.OfKinds(kinds, sent)
 	r.Monitor = &m
 	return r
 }
@@ -140,14 +141,15 @@ func typed(ctx context.Context, h History, r rules.Rule) rules.Rule {
 		return r
 	}
 	var kinds []string
+	var sent []time.Duration
 	for _, q := range r.Monitor.Query.Metrics() {
-		kind, err := dd.MetricType(ctx, q.Metric)
+		kind, each, err := dd.MetricType(ctx, q.Metric)
 		if err != nil {
 			return r
 		}
-		kinds = append(kinds, kind)
+		kinds, sent = append(kinds, kind), append(sent, each)
 	}
-	return ofKinds(r, kinds)
+	return ofKinds(r, kinds, sent)
 }
 
 // times is series with each value so many times itself.
@@ -183,7 +185,7 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 		}
 		return out
 	}
-	r = ofKinds(r, nil)
+	r = ofKinds(r, nil, nil)
 	every, pieces := monitorPieces(r, from, to)
 	if q := r.Monitor.Query; len(q.Math) > 0 {
 		var out []askedRange
@@ -1438,13 +1440,13 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 	}
 	m := r.Monitor
 	metrics := m.Query.Metrics()
-	kinds := make([]string, len(metrics))
+	kinds, sent := make([]string, len(metrics)), make([]time.Duration, len(metrics))
 	for i, q := range metrics {
-		if kinds[i], err = dd.MetricType(ctx, q.Metric); err != nil {
+		if kinds[i], sent[i], err = dd.MetricType(ctx, q.Metric); err != nil {
 			return nil, err
 		}
 	}
-	if err := m.Query.ByKinds(kinds); err != nil {
+	if err := m.Query.ByKinds(kinds, sent); err != nil {
 		return nil, &notReplayed{err.Error()}
 	}
 	var rank *rankRun
@@ -1455,7 +1457,7 @@ func replayMonitor(ctx context.Context, h History, r rules.Rule, from, to time.T
 		rank = newRankRun(r)
 		r = rank.rule
 	}
-	r = ofKinds(r, kinds)
+	r = ofKinds(r, kinds, sent)
 	own := len(r.Monitor.Query.Math) == 0 && kinds[0] == rules.Distribution
 	for i, q := range metrics {
 		if q.Adds(kinds[i]) {

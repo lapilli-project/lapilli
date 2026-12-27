@@ -15,8 +15,10 @@ type named struct{ name string }
 func (*named) QueryRange(context.Context, string, time.Time, time.Time, time.Duration) ([]prom.Series, error) {
 	return nil, nil
 }
-func (*named) MetricType(context.Context, string) (string, error) { return "gauge", nil }
-func (*named) MaxSamples() int                                    { return 0 }
+func (*named) MetricType(context.Context, string) (string, time.Duration, error) {
+	return "gauge", 0, nil
+}
+func (*named) MaxSamples() int { return 0 }
 
 // promOnly is a history that isn't a Datadog.
 type promOnly struct{ History }

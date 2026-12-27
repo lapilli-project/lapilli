@@ -1192,8 +1192,8 @@ What the replay takes from it: a query's `.as_count()` or `.as_rate()` is asked
 with `.fill(null)`, with no counts of points before it; the firings of groups
 alike under `notify_by` are one's; and near misses and room take, of such
 groups, the value nearest to firing at each evaluation. An `avg` of
-`.as_rate()` is asked at 10 seconds, whatever its window and `--datadog-step`,
-as minutes with fewer points would weigh as much as others: more points against
+`.as_rate()` is asked at 10 seconds, or the interval of its window where that is
+longer ("The interval of a window", below), whatever `--datadog-step`, as minutes with fewer points would weigh as much as others: more points against
 `--max-samples`. A firing the runs before
 found on is gone on with by whichever of its groups hasn't recovered: one
 silent for longer than a run reads isn't known.
@@ -1419,11 +1419,11 @@ And with `default_zero()`:
 - **It has a value at every interval, 0 where what is in it has none**: after the
   five minutes a gauge is filled in for, at once for a rate, before a group's
   first point, and where it divides by zero.
-- **The interval goes by the window**: a second to 4 minutes, 2 from 5 to 12, 5 at
-  15 and 20, and 10 from 25 minutes to 4 hours. So the `sum` of a gauge at 50 over
+- **The interval goes by the window** ("The interval of a window", below): a second to
+  4 minutes, 2 from 5 to 12, 5 to 24, 10 to 49, and longer from 50 on. So the `sum` of a gauge at 50 over
   5 minutes is 7,500, not 1,500, and `default_zero(avg:….fill(null))` of points
   every 10 seconds averages a fifth of them. Where all of it is of rates it is 10
-  seconds, and where all has a `.rollup()` that one's; beside a metric with
+  seconds at least, and where all has a `.rollup()` that one's; beside a metric with
   neither, a rate or a `.rollup()` has a value at its own times alone.
 - **A group is there while it has a value, filled in or not, from five minutes
   before its window**, and then is gone: a gauge with `avg(last_5m)` is 0 from 10
@@ -1457,8 +1457,8 @@ alerts weren't seen, and groups gone before the monitor was made.
 Refused, each with why: a limit of over 600 seconds, the most documented;
 `fill(…, last)` as a function, which the API refuses too; `default_zero()` of a
 metric with `.as_count()` beside one without; and one whose value goes by an
-interval that isn't known, as that of a `sum` over a day, of a window of 13
-minutes with a division, or of two different `.rollup()`s; and one of a
+interval that isn't known, as that of a `sum` or a division over 735 minutes, or of
+two different `.rollup()`s; and one of a
 `.rollup()` in a `change()` that isn't a whole number of its intervals back, which
 wasn't tried.
 
@@ -1607,26 +1607,11 @@ What Datadog does:
 - The API takes `<=`, `<`, `>`, `>=`, `==` and `=` with a number on either side of `v`,
   and not `!=`, two conditions, a unit, or a number that begins with its point.
 - **The points are further apart over a longer window**, and `.as_rate()` divides by
-  how far apart Datadog reads them, whatever that is. No metadata says how often a
-  distribution's values come, as it does of a count:
-
-  | Window | A point each | `.as_rate()` divides by |
-  | --- | --- | --- |
-  | 1 to 4 minutes | 10 seconds | 1 second |
-  | 5 to 12 minutes | 10 seconds | 2 seconds |
-  | 13 to 24 minutes | 10 seconds | 5 seconds |
-  | 25 to 48 minutes | 10 seconds | 10 seconds |
-  | 50 to 70 minutes | 20 seconds | 20 seconds |
-  | 75 to 130 minutes | 30 seconds | 30 seconds |
-  | 150 to 270 minutes | a minute | a minute |
-  | 5 to 12 hours | 2 minutes | 2 minutes |
-  | 14 to 24 hours | 5 minutes | 5 minutes |
-
-  So a steady 24 values each ten seconds are 24 a second to
-  `avg(last_1m):count:....as_rate()`, 12 to that of 5 minutes and 2.4 to that of
-  half an hour; and `avg(last_1h):count:...` is 48. The intervals are on the clock,
-  and a point is all of its interval's values: added up, or the most, the least or
-  the average of them.
+  how far apart Datadog reads them ("The interval of a window", below). So a steady 24
+  values each ten seconds are 24 a second to `avg(last_1m):count:....as_rate()`, 12 to
+  that of 5 minutes and 2.4 to that of half an hour; and `avg(last_1h):count:...` is 48.
+  A point is all of its interval's values: added up, or the most, the least or the
+  average of them.
 - **`.as_rate()` leaves an `avg:`, `min:` or `max:` as it is.**
 - With `.rollup()`, `count:` and `sum:` are aggregated from their ten seconds'
   points, so `.rollup(avg, 60)` is a sixth of `.rollup(sum, 60)`. **A `count(v: ...)`
@@ -1653,18 +1638,108 @@ of 499 of 513 of the windows of 50 minutes and more and the rates, of which 248 
 
 Refused, each with why:
 
-- a window between those above, or over a day, without `.as_count()` or a `.rollup()`;
-- over 50 minutes and more, without `.as_count()`, a distribution beside a metric
-  that isn't one or that has a `.rollup()` of its own, and one compared with a time
-  that isn't a whole number of its points before, neither of which was tried;
+- what "The interval of a window" (below) has refused;
 - `count:` and `count(v: ...)` of a metric that isn't a distribution, which wasn't tried;
 - `top()` of a `count(v: ...)` without `.as_count()`: which groups were among the top
   followed no rule that was found. That of `count:` did, as a distribution's `max:`.
 
-Seen, and not done here: a count sent with no interval has its `.as_rate()` divided
-as a distribution's is, and over 50 minutes and more the points of any count or
-gauge are as far apart as these, so that one that reports less often than they are
-is replayed otherwise than Datadog has it.
+### The interval of a window
+
+On 2026-12-26 the account had some 1,300 more monitors, on counts, rates and gauges whose
+metadata gives an interval of 10 to 300 seconds, or none, over 5 minutes to 36 hours.
+Their nodes reported every ten seconds to every two minutes, or now and then, and one
+of them began and one paused.
+
+**Datadog picks an interval for each window**, counted on the clock:
+
+| Window | Interval |
+| --- | --- |
+| 1 to 4 minutes | 1 second |
+| 5 to 12 minutes | 2 seconds |
+| 13 to 24 minutes | 5 seconds |
+| 25 to 49 minutes | 10 seconds |
+| 50 to 74 minutes | 20 seconds |
+| 75 to 149 minutes | 30 seconds |
+| 150 to 299 minutes | a minute |
+| 300 to 730 minutes | 2 minutes |
+| 750 to 1,441 minutes | 5 minutes |
+| 1,500 to 2,160 minutes | 10 minutes |
+
+Between those, and over 36 hours, it wasn't seen: a monitor of two days or more hadn't
+been evaluated after an hour.
+
+- **`.as_rate()` of a count or a rate** is, of each interval, all that was sent in it
+  over the interval. The interval is the window's, or the one in the metric's metadata
+  (`statsd_interval`) where that is longer; a point is of ten seconds at least, and is
+  still divided by the interval. So a count sent with no interval, 24 each ten seconds,
+  is 24 a second over a minute, 12 over 5 minutes and 2.4 over half an hour, and one
+  whose metadata says 10 is 2.4 over each. The interval that isn't over is over as much
+  of it as has passed.
+- **With a `.fill()`** a rate is filled in once for each of those intervals.
+- **A rate whose metadata gives no interval** is the average of each interval, filled
+  in as a gauge is.
+- **`.as_rate()` leaves a gauge as it is**, filled in too.
+- **Any other query of a count, a rate or a gauge** has a point for each interval, of
+  the group's own in it by the window's aggregator: their average for an `avg`, their
+  sum for a `sum`. **One point is filled in for each interval it has none in** and
+  another group has. So the `sum` over an hour of a gauge that reports each minute is
+  of 180 points, not of 360, and the `avg` over 4 hours weighs each minute the same
+  however many points it has.
+- **Arithmetic is of those points**, each metric brought to the interval first: an
+  `avg` of `a / b` is the average of each interval's average of `a` over that of `b`. A
+  distribution there, and a rate, is each interval's sum whatever the aggregator. A
+  group is filled in where any group of any metric of the query has a point.
+- **Counts and rates alone are 0 where a group has none**, in every interval any group
+  of any of them is there: for a group that has just begun, in those before it too.
+- **A `timeshift()` or a `change()` moves the intervals**, counted on the clock where
+  they were. Where that isn't by a whole number of them the two have no interval in
+  common: counts and rates are 0 beside each other, and a gauge has no data.
+- **A `default_zero()`** is 0 in each interval without a value, the one that isn't over
+  among them.
+
+What the replay does with it: the metric's metadata, which it asked for its type, says
+the interval. Where it is over 10 seconds a metric is asked with a `.rollup()` of it,
+and replayed as one that has it in its query; a rate where it isn't is asked at 10
+seconds and multiplied by ten over what Datadog divides by. The `max` and `min` of a
+metric alone come to the same without, but for what is filled in as the window begins,
+and are asked at 10 seconds as before. So is a query with a `.rollup()` of its own on
+one metric and none on another. Over 750 minutes or more the interval that isn't over
+is read at 10 seconds for all of the period: a day's `sum` of a month takes more
+requests than an hour's.
+
+Of 300 monitors on a count, one with no interval and a gauge, 262 are replayed to the
+minute from the values sent (`TestMonitorPaceAsRecorded`), and `TestMonitorPaceEvaluated`
+works every evaluation out again. The other 38 are of 5 hours, whose two minutes on the
+clock can't be moved to the second of an evaluation, or differ by a minute in when a
+group that had just begun first fired. 258 more were made hours after the last of the
+values, so that what each came to doesn't go by when it was evaluated: with a `.fill()`,
+a `default_zero()`, a `timeshift()`, a `change()`, times 1, and beside another metric.
+The replay is within 0.3% of the account for all of the values of those over 3 and 6
+hours (`TestMonitorPaceCameTo`), but for two groups of a gauge's `avg` over 6 hours,
+which the test's Datadog fills in otherwise than the API, whose own answer is the
+account's. What 144 monitors on a `.fill()` and on a rate with no interval alerted with
+first is, by the rules above, 1,146 of 1,152 values. Through the API, `lapilli verdict`
+had the firings of 3,756 of 3,806 groups within a minute of the account's where the
+metadata gave 10 seconds or nothing, and before 3,466 of 3,854; of longer intervals
+1,088 of 1,118, and before 496 of 649.
+
+One monitor recorded before ("Time shifts") was replayed a minute late with this, and is
+left out of its test: over a minute, 0.16 a second against 0.2, where the account had
+the interval that had begun 7 seconds before as 1.14 a second and not 0.8.
+
+Refused, each with why:
+
+- a distribution or an `.as_rate()` over a window that isn't in the table, without
+  `.as_count()` or a `.rollup()`;
+- an `.as_rate()` of a metric sent less often than its window is long;
+- without `.as_count()`, metrics that are read at different intervals, where one is over
+  10 seconds: two rates whose metadata differ, or a distribution beside a `.rollup()`;
+- a `default_zero()` of what was a time before that isn't a whole number of intervals.
+
+A metric whose metadata says more than 10 seconds is refused where it has to be asked at
+a finer interval than that, as Datadog answers it no finer: but for its `.as_rate()`, over
+windows whose interval is shorter, and any query over 750 minutes or more. An
+`.as_rate()` of one sent each 3 minutes or less often is refused so too.
 
 ### The top groups
 

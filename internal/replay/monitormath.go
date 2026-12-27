@@ -72,6 +72,9 @@ type measuredRun struct {
 	// at: every group then has 0.
 	none bool
 	at   time.Time
+	// beside are the metrics of the query, itself among them, whose intervals the
+	// window picked.
+	beside []*measuredRun
 	// always says a default_zero() has its intervals be there with no point in
 	// any group.
 	always bool
@@ -133,6 +136,7 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 		}
 	}
 	for _, q := range x.of {
+		q.beside = x.of
 		q.before = q.Ago > now
 		q.whole = q.whole && (!q.before || x.zero || onGrid(mr.m.Query))
 		q.fill, q.fillFor = q.Filled()
@@ -535,6 +539,15 @@ func (g *measuredGroup) sofar(t time.Time) []prom.Sample {
 	return g.within[a:max(a, b)]
 }
 
+// meets reports whether q may have a value at t: where any of its groups is there,
+// or, at intervals picked by the window, any of a metric's whose are as its own.
+func (q *measuredRun) meets(t, e time.Time) bool {
+	if !q.Roll.Picked {
+		return q.there(t, e)
+	}
+	return onClock(t.Add(-q.Ago), q.Roll.Every).Equal(t.Add(-q.Ago)) && slices.ContainsFunc(q.beside, func(o *measuredRun) bool { return o.there(t, e) })
+}
+
 // there reports whether any group has a point in the interval of a .rollup()
 // that begins at t, by what the evaluation at e knows.
 func (q *measuredRun) there(t, e time.Time) bool {
@@ -628,7 +641,7 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	if g == nil {
 		return 0, false
 	}
-	if q.Roll != nil && (q.always && !onClock(t, q.Roll.Every).Equal(t) || !q.always && !q.there(t, g.at)) {
+	if q.Roll != nil && (q.always && !onClock(t, q.Roll.Every).Equal(t) || !q.always && !q.meets(t, g.at)) {
 		return 0, false
 	}
 	if partial(q.MonitorQuery) && t.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
@@ -938,6 +951,9 @@ func (x *mathRun) last(q *measuredRun, g *measuredGroup, start, end time.Time) (
 // there is none. With zero a group is there from its first point until 24 hours
 // after its last, as an account had one that stopped at 0.
 func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, start, end time.Time) {
+	if w.empty && g.last.IsZero() {
+		return // not there yet: once it is, it is 0 at the times before too
+	}
 	var gone uint64
 	till := end // from here on not all is known
 	for i, q := range x.of {
@@ -979,7 +995,7 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 					of[i].newest(q, g, t)
 				}
 			}
-		} else if g.last.IsZero() || t.Before(g.since) || t.Sub(g.last) >= newGroupAfter {
+		} else if !g.last.IsZero() && t.Sub(g.last) >= newGroupAfter {
 			return 0, false
 		}
 		v := x.mr.m.Query.Value(x.vals)

@@ -522,8 +522,8 @@ func (p *run) planned() replay.History {
 // nothingDatadog is the Datadog replay.Plan is given, asked nothing.
 type nothingDatadog struct{ nothing }
 
-func (nothingDatadog) MetricType(context.Context, string) (string, error) {
-	return "", fmt.Errorf("not asked")
+func (nothingDatadog) MetricType(context.Context, string) (string, time.Duration, error) {
+	return "", 0, fmt.Errorf("not asked")
 }
 
 func (nothingDatadog) MaxSamples() int { return 0 }

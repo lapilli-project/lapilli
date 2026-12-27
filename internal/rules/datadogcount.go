@@ -37,20 +37,21 @@ func countOf(s string) (agg string, n int, ok bool) {
 	return "count", len(c[0]), true
 }
 
-// pace is the interval Datadog reads a distribution at over a window, and divides
-// a rate of it by, as an account had it; 0 over a window it wasn't seen for. No
-// metadata says how often a distribution's values come, as it does of a count.
+// pace is the interval Datadog picks for the points of a window, as an account
+// had it; 0 for one it wasn't seen for. A distribution, and an .as_rate(), are read
+// at it, and any other query has a group filled in once in each it has no point in.
 func pace(window time.Duration) time.Duration {
 	for _, p := range []struct{ from, to, every time.Duration }{
 		{1 * time.Minute, 4 * time.Minute, time.Second},
 		{5 * time.Minute, 12 * time.Minute, 2 * time.Second},
 		{13 * time.Minute, 24 * time.Minute, 5 * time.Second},
-		{25 * time.Minute, 48 * time.Minute, 10 * time.Second},
-		{50 * time.Minute, 70 * time.Minute, 20 * time.Second},
-		{75 * time.Minute, 130 * time.Minute, 30 * time.Second},
-		{150 * time.Minute, 270 * time.Minute, time.Minute},
-		{5 * time.Hour, 12 * time.Hour, 2 * time.Minute},
-		{14 * time.Hour, 24 * time.Hour, 5 * time.Minute},
+		{25 * time.Minute, 49 * time.Minute, 10 * time.Second},
+		{50 * time.Minute, 74 * time.Minute, 20 * time.Second},
+		{75 * time.Minute, 149 * time.Minute, 30 * time.Second},
+		{150 * time.Minute, 299 * time.Minute, time.Minute},
+		{300 * time.Minute, 730 * time.Minute, 2 * time.Minute},
+		{750 * time.Minute, 1441 * time.Minute, 5 * time.Minute},
+		{1500 * time.Minute, 2160 * time.Minute, 10 * time.Minute},
 	} {
 		if p.from <= window && window <= p.to {
 			return p.every
@@ -59,83 +60,116 @@ func pace(window time.Duration) time.Duration {
 	return 0
 }
 
-var errPace = errors.New("a distribution over this window isn't replayed without .as_count() or a .rollup(): it goes by the interval Datadog picks for its points, which isn't known")
-
-// paced reports whether m, of a distribution, goes by pace.
-func (m Measured) paced() bool {
-	return m.Own && m.Roll == nil && m.Mod != "as_count" && !m.percentile()
-}
-
-// unpaced reports whether q, of a distribution, goes by a pace that isn't known.
-func (q MonitorQuery) unpaced() bool {
-	m := q.first()
-	m.Own = true
-	return m.paced() && pace(q.Window) == 0
-}
-
 var (
-	errPaceBeside = errors.New("a distribution over this window beside a metric that isn't one, or with a .rollup() of its own, isn't replayed without .as_count(): Datadog reads it at an interval of its own, and what the other comes to at each isn't known")
-	errPaceAgo    = errors.New("a distribution over this window compared with a time that isn't a whole number of its points before isn't replayed: Datadog reads it at an interval of its own, and what it is compared with then isn't known")
+	errPace       = errors.New("a distribution, or an .as_rate(), over this window isn't replayed without .as_count() or a .rollup(): it goes by the interval Datadog picks for its points, which isn't known")
+	errPaceSent   = errors.New("an .as_rate() of a metric sent less often than its window is long isn't replayed: what it comes to isn't known")
+	errPaceBeside = errors.New("metrics that Datadog reads at different intervals over this window aren't replayed together without .as_count(): what one comes to at the other's isn't known")
 )
 
-// paces reports why a query with a distribution that is given the .rollup() of
-// its window's interval isn't replayed: only one whose metrics all have it, and
-// at whole numbers of it before, is known.
-func (q MonitorQuery) paces(kinds []string) error {
-	every, paced, beside := pace(q.Window), false, false
-	if every <= Finest || q.Ranked() {
+// paced reports whether m, of a metric of this type, is read at the interval of its
+// window's points: a distribution, and the .as_rate() of what adds up.
+func (m Measured) paced(kind string) bool {
+	switch {
+	case m.Roll != nil || m.Mod == "as_count" || m.percentile():
+		return false
+	case m.Own || kind == Distribution:
+		return true
+	}
+	return m.Mod == "as_rate" && kind != "gauge"
+}
+
+// points is how far apart the points of m, one that is paced, are, and what its
+// .as_rate() is divided by, of a metric whose metadata says it is sent each sent,
+// 0 where it doesn't. Both are 0 where they aren't known.
+func (q MonitorQuery) points(sent time.Duration) (every, over time.Duration) {
+	over = pace(q.Window)
+	if over == 0 {
+		return 0, 0
+	}
+	over = max(over, sent)
+	return max(over, Finest), over
+}
+
+// paces reports why the query isn't replayed, of metrics of these types sent so
+// often: one read at intervals of its own is known where every metric is read at
+// the same.
+func (q MonitorQuery) paces(kinds []string, sent []time.Duration) error {
+	if q.Ranked() {
 		return nil
 	}
 	ms := q.Metrics()
+	at := make([]time.Duration, len(ms))
 	for i, x := range ms {
 		m := x.first()
-		m.Own = m.Own || kinds[i] == Distribution
-		if m.paced() {
-			paced = true
-		} else {
-			beside = true
+		if m.counts() {
+			m.Own = true
+		}
+		if !m.paced(kinds[i]) {
+			if q.picks(m) {
+				at[i] = pace(q.Window)
+			}
+			continue
+		}
+		if at[i], _ = q.points(sent[i]); at[i] == 0 {
+			return errPace
+		}
+		if m.Mod == "as_rate" && sent[i] > q.Window {
+			return errPaceSent
 		}
 	}
+	most := slices.Max(at)
 	switch {
-	case !paced:
+	case most <= Finest:
 		return nil
-	case beside && !q.Counted():
+	case slices.Min(at) != most && !q.Counted():
 		return errPaceBeside
-	case slices.ContainsFunc(ms, func(x MonitorQuery) bool { return x.Ago%every != 0 }):
-		return errPaceAgo
+	}
+	for i, x := range ms {
+		if q.Zeroed() && at[i] > 0 && x.Ago%at[i] != 0 {
+			return errZeroAgo
+		}
 	}
 	return nil
 }
 
-// Typed reports whether what is asked of the query goes by its metrics' types:
-// of a distribution it is then other than of any other metric.
+// picks reports whether m, not paced, is read at the interval Datadog picks for the
+// window: a point of each, by the window's own aggregation. The most or the least
+// of a metric alone comes to the same without, but for what is filled in where the
+// window begins. Beside a .rollup() of the query's own that wasn't seen, and a top() by mean
+// comes to the same without.
+func (q MonitorQuery) picks(m Measured) bool {
+	return (len(q.Math) > 0 || q.TimeAgg == "avg" || q.TimeAgg == "sum") && pace(q.Window) > Finest && m.Roll == nil && !q.Counted() && !m.percentile() &&
+		!slices.ContainsFunc(q.Of, func(m Measured) bool { return m.Roll != nil && !m.Roll.Picked }) &&
+		!slices.ContainsFunc(q.Math, func(s MathStep) bool { return s.Op == "top" })
+}
+
+// Typed reports whether what is asked of the query goes by its metrics' types, and
+// by how often they are sent.
 func (q MonitorQuery) Typed() bool {
 	if q.Ranked() {
 		return false
 	}
 	return slices.ContainsFunc(q.Metrics(), func(x MonitorQuery) bool {
 		m := x.first()
-		m.Own = true
-		return m.paced() && pace(q.Window) > Finest || m.Mod == "as_rate" && !m.adds() || m.Fill != nil && m.Fill.How == "zero"
+		return m.paced(Distribution) && (m.Mod == "as_rate" || pace(q.Window) > Finest) || m.Fill != nil && m.Fill.How == "zero"
 	})
 }
 
 // Per is what a rate read by the finest interval is to be multiplied by, to be by
-// the one Datadog divides a distribution's by.
+// the one Datadog divides it by.
 func (q MonitorQuery) Per() float64 {
-	if m := q.first(); m.Mod == "as_rate" && m.paced() {
-		if every := pace(q.Window); every > 0 {
-			return float64(Finest) / float64(every)
-		}
+	if q.Over > 0 && q.Roll == nil {
+		return float64(Finest) / float64(q.Over)
 	}
 	return 1
 }
 
-// OfKinds is the query with its metrics' types, in the order of Metrics, said: a
-// distribution's groups have their own points alone, and over a window whose
-// points are further apart than the finest, a .rollup() of that interval. With no
-// kinds it is what the query alone says.
-func (q MonitorQuery) OfKinds(kinds []string) MonitorQuery {
+// OfKinds is the query with its metrics' types, and how often each is sent, in the
+// order of Metrics, said: a distribution's groups have their own points alone, and
+// one read at intervals longer than the finest (points) has a .rollup() of them.
+// With no kinds it is what the query alone says, for as many requests as it makes
+// of metrics sent every ten seconds.
+func (q MonitorQuery) OfKinds(kinds []string, sent []time.Duration) MonitorQuery {
 	if q.Ranked() {
 		return q
 	}
@@ -143,33 +177,57 @@ func (q MonitorQuery) OfKinds(kinds []string) MonitorQuery {
 	if len(q.Math) == 0 {
 		of = []Measured{q.first()}
 	}
-	every, rolled := pace(q.Window), false
+	rolled := false
 	for i := range of {
-		m := &of[i]
-		m.Own = m.Own || m.distributed() || kinds != nil && kinds[i] == Distribution
-		if m.Own && m.Mod == "as_rate" && !m.adds() {
+		m, kind, each := &of[i], "", time.Duration(0)
+		if kinds != nil {
+			kind, each = kinds[i], sent[i]
+		}
+		m.Own = m.Own || m.distributed() || kind == Distribution
+		if m.Mod == "as_rate" && (m.Own && !m.adds() || kind == "gauge") {
 			m.Mod = "" // changes nothing
 		}
-		if every <= Finest || !m.paced() {
+		if !m.paced(kind) {
+			if q.picks(*m) {
+				m.Roll, rolled = &Rollup{How: q.TimeAgg, Every: pace(q.Window), Picked: true}, true
+			}
+			continue
+		}
+		every, over := q.points(each)
+		// A rate that nothing says the interval of is as a gauge is, but for being
+		// the average of each of the window's intervals.
+		steady := m.Mod == "as_rate" && kind == "rate" && each == 0
+		if steady {
+			m.Mod = ""
+		}
+		if m.Mod == "as_rate" && kinds != nil {
+			m.Over = over
+		}
+		if every <= Finest {
 			continue
 		}
 		how := m.SpaceAgg
-		if m.counts() {
+		switch {
+		case steady:
+			how = "avg"
+		case m.counts() || m.Mod == "as_rate":
 			how = "sum"
 		}
-		m.Roll, rolled = &Rollup{How: how, Every: every}, true
+		m.Roll, rolled = &Rollup{How: how, Every: every, Picked: true}, true
 	}
 	switch {
 	case len(q.Math) > 0:
 		q.Of = of
 	case rolled:
 		q.Of, q.Math = of, []MathStep{{Op: "of"}}
-	case of[0].Mod == "":
-		q.Mod = ""
 	default:
-		// Of any other, its requests are planned before its type is known, and
-		// what they answer says how often each group had a point.
-		q.Own = of[0].Own
+		// Of any but one with an .as_rate() dropped, its requests are planned before
+		// its type is known, and what they answer says how often each group had a
+		// point.
+		q.Mod, q.Over = of[0].Mod, of[0].Over
+		if q.Mod != "" {
+			q.Own = of[0].Own
+		}
 	}
 	return q
 }

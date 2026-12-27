@@ -142,9 +142,9 @@ What is replayed is the plain form
 `.rollup(avg, 60)` and `.fill(last, 60)` after the metric, or arithmetic of
 such metrics and numbers with `+`, `-`, `*`, `/`, `default_zero()` and parentheses, such as an error rate, `sum(last_5m):sum:errors{*}.as_count() /
 sum:hits{*}.as_count() * 100 > 5`, and `change()` or `pct_change()` of either,
-such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. A distribution over some
-long windows takes `.as_count()` or a `.rollup()`
-([which](design/datadog.md#counts-of-a-distribution)). Any of it may
+such as `pct_change(avg(last_5m),1h_ago):avg:latency{*} > 50`. A distribution, or an `.as_rate()`,
+over some long windows takes `.as_count()` or a `.rollup()`
+([which](design/datadog.md#the-interval-of-a-window)). Any of it may
 be as it was before, with `timeshift()`, `hour_before()`, `day_before()`,
 `week_before()`, `month_before()` or a `calendar_shift()` of days or weeks, such as
 `sum(last_10m):sum:hits{*}.as_count() / week_before(sum:hits{*}.as_count()) <
