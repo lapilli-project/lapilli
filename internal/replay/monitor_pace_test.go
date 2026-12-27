@@ -473,6 +473,60 @@ func TestMonitorPaceGapsCameTo(t *testing.T) {
 	}
 }
 
+// A full window is counted in buckets of 10 minutes from an hour on, written in minutes
+// too, and of a minute under it, three of them empty at most, and without the intervals
+// that are no longer filled in: which groups had one on an account.
+func TestMonitorPaceFullWindow(t *testing.T) {
+	b, err := os.ReadFile("testdata/datadog-pace-full.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Minutes  int
+		Silent   map[string][2]int
+		Monitors []struct {
+			Query     string
+			Delay, At int // seconds
+			Full      []string
+		}
+	}
+	if err := json.Unmarshal(b, &rec); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Monitors) < 19 {
+		t.Errorf("only %d monitors", len(rec.Monitors))
+	}
+	t0 := onClock(ddT0, time.Hour).Add(time.Hour)
+	d := &several{sent: map[string]map[string]map[int]float64{"x": {}}}
+	for node, s := range rec.Silent {
+		at := map[int]float64{}
+		for m := range rec.Minutes {
+			if m < s[0] || m >= s[0]+s[1] {
+				at[int(t0.Sub(ddT0)/time.Second)+m*60] = 7
+			}
+		}
+		d.sent["x"][node] = at
+	}
+	for _, c := range rec.Monitors {
+		at := t0.Add(time.Duration(c.At) * time.Second)
+		r := monitor(t, c.Query+" > 1", map[string]any{"thresholds": th(1), "on_missing_data": "resolve", "evaluation_delay": c.Delay, "require_full_window": true})
+		// Just made, as the account's were: a window that isn't full leaves the state before.
+		got, err := condition(context.Background(), WithDatadog(noHistory{}, d), r, at, at.Add(time.Minute), time.Minute, false, false)
+		if err != nil {
+			t.Fatal(c.Query, err)
+		}
+		var full []string
+		for _, s := range got {
+			if slices.ContainsFunc(s.Samples, func(p prom.Sample) bool { return p.T.Equal(at) }) {
+				full = append(full, s.Labels["node"])
+			}
+		}
+		if slices.Sort(full); !slices.Equal(full, c.Full) {
+			t.Errorf("%s:\n replayed    %v\n the account %v", c.Query, full, c.Full)
+		}
+	}
+}
+
 // keptFilled answers without the intervals Datadog no longer has filled in.
 type keptFilled struct {
 	*several

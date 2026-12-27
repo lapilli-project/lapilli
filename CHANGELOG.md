@@ -54,6 +54,10 @@
   - the `sum` and `avg` over 12.5 hours to a day, or with a `.rollup()` of 5 minutes,
     of a group that pauses: Datadog fills one interval of a pause in for an hour, and
     afterwards leaves it out over less than a day, and over a day as its API answers.
+- `require_full_window` counts buckets by how long a Datadog monitor's window is, as
+  Datadog does, not by how it is written: 10 minutes for `last_60m` and `last_240m`, as
+  for `last_1h` and `last_4h`, where they were a minute, so a group that reports less
+  often than every minute or pauses for a few no longer fails to fire.
 - Counts or rates in arithmetic, such as `a.as_rate() + b.as_rate()`, are 0 for a group
   that has just begun at the times before it too, as Datadog has them.
 - A Datadog monitor on a distribution or an `.as_rate()` beside a metric read at another

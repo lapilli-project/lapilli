@@ -379,13 +379,14 @@ func (m *Monitor) Frequency() time.Duration {
 	return 30 * time.Minute
 }
 
-// Bucket is the bucket a full window is counted in, by the window's unit.
+// Bucket is the bucket a full window is counted in, by how long the window is: one of
+// 60 minutes is counted as one of an hour.
 func (m *Monitor) Bucket() time.Duration {
-	switch m.Query.Unit {
-	case "h":
-		return 10 * time.Minute
-	case "d":
+	switch w := m.Query.Window; {
+	case w >= 24*time.Hour:
 		return time.Hour
+	case w >= time.Hour:
+		return 10 * time.Minute
 	}
 	return time.Minute
 }

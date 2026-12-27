@@ -291,9 +291,13 @@ isn't full, "the evaluation is canceled and the monitor state is
 unchanged" ("Metric Monitor", "Data window"). The default is false in the
 API.
 
-Step 1 does exactly that. The unit is the window's as written: a
-`last_120m` window has 1-minute buckets and a `last_2h` window has
-10-minute ones, as the documentation's example has 12 buckets for `2h`.
+Step 1 does exactly that. The bucket goes by how long the window is, however it is
+written: on 2026-12-28 an account counted `last_60m` as it did `last_1h`, in buckets of
+10 minutes, and 61 to 105 minutes too, and 20 to 59 minutes in buckets of a minute, from
+the window's start and with three empty at most: that is which of up to 146 groups that
+fell silent once had a full window, for each of 18 monitors. Windows of a day or more
+written in minutes or hours weren't tried; they are taken to go by hours as `last_1d`
+does. The documentation's example has 12 buckets for `2h`.
 `I` divides every bucket size, so a bucket is empty exactly when none of
 its intervals has a point. *Exact* over the points read.
 
@@ -1690,8 +1694,12 @@ hour or for good, under some 600 monitors made at different times over ten hours
   counted from the evaluation, not from the end of a window that ends before, by an
   `evaluation_delay` or a `timeshift()` of 15 minutes to an hour. It is the same
   for a count and a gauge, with `.fill(last)`, a `default_zero()`, arithmetic, and a
-  `.rollup()` of 5 minutes over any window. Intervals of a minute or two stay filled in,
+  `.rollup()` of 5 minutes over any window. A `.fill(zero)` was only tried in a `sum`,
+  where a 0 doesn't show, and is taken to do the same. Intervals of a minute or two stay filled in,
   over a day too.
+- **A full window counts what is filled in while it is**: over 90 minutes that ended
+  an hour before, a group silent for 40 minutes had one by a query whose intervals had
+  all just been filled in, and not by one that had kept none.
 - **What is older is as it was kept**, by the query, a piece at a time: what came to be an
   hour old between two evaluations. An interval is filled in there from the one before it,
   if that is in the same piece. Over less than a day a piece is one interval, and none
