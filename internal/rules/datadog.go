@@ -325,13 +325,13 @@ func OwnPoints(inner string) string {
 }
 
 // Within is, of a metric with a .rollup(), what an interval that isn't over is
-// worked out of: what it would be of the finest intervals, where each group has
+// worked out of: what it would be of intervals of step, where each group has
 // a point of its own. A group's sources are brought together at each of them, so
 // one that reports between another's points has to be filled in there: level is
 // the query that has it so, and "" where nothing is to be, as a sum adds up what
 // there is, and so does a count.
-func (q MonitorQuery) Within() (own, level string) {
-	q.Roll = &Rollup{How: q.Roll.How, Every: Finest}
+func (q MonitorQuery) Within(step time.Duration) (own, level string) {
+	q.Roll = &Rollup{How: q.Roll.How, Every: step}
 	all := q.first().query()
 	if how := q.Roll.How; q.Unfilled() || how == q.SpaceAgg || how == "sum" || how == "count" {
 		return OwnPoints(all), ""
