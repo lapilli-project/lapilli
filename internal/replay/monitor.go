@@ -92,12 +92,18 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 		if every == rules.Finest {
 			size = mathPiece * every
 		}
+		first := size
+		if m.Query.Window >= 24*time.Hour {
+			// Fewer points of each group than a day at the finest: those that
+			// come later than the first piece aren't counted before a piece is asked.
+			size = max(size, chunk*coarsest(m))
+		}
 		// The short one first: how many groups it has says how much of the
 		// others to ask at once.
-		b = lo.Add(size)
 		if part := hi.Sub(lo) % size; part > 0 {
-			b = lo.Add(part)
+			first = min(first, part)
 		}
+		b = lo.Add(first)
 	}
 	for a := lo; a.Before(hi); a, b = b, b.Add(size) {
 		if b.After(hi) {
@@ -106,6 +112,21 @@ func monitorPieces(r rules.Rule, from, to time.Time) (every time.Duration, piece
 		pieces = append(pieces, [2]time.Time{a, b})
 	}
 	return every, pieces
+}
+
+// coarsest is the interval every metric of m is read at, or at a longer one.
+func coarsest(m *rules.Monitor) time.Duration {
+	least := time.Duration(math.MaxInt64)
+	for _, q := range m.Query.Metrics() {
+		if q = q.Planned(); q.Roll == nil {
+			return rules.Finest
+		}
+		if step, _ := unfinished(q, apart(m)); step > 0 {
+			least = min(least, step)
+		}
+		least = min(least, q.Roll.Every)
+	}
+	return least
 }
 
 // ofKinds is r with its query's metrics' types said (MonitorQuery.OfKinds).
@@ -199,7 +220,7 @@ func monitorRanges(r rules.Rule, from, to time.Time) []askedRange {
 				if to = p[1]; !p[0].Before(p[1]) {
 					continue
 				}
-				values, own, within, level := mathAsks(m.Planned(), p, every)
+				values, own, within, level := mathAsks(m.Planned(), p, every, apart(r.Monitor))
 				if own != nil && m.Unfilled() {
 					values, own, level = *own, nil, nil // as mathRun.read
 				}

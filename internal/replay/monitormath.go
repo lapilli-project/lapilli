@@ -65,9 +65,11 @@ type measuredRun struct {
 	// starts are, of one with a .rollup(), when its intervals with a value in
 	// any group begin.
 	starts []time.Time
-	// begun are the times any group has a point at, of those whose intervals
-	// may not be over (partial): one with none yet isn't there.
-	begun []time.Time
+	// step and ahead are, of one with a .rollup(), how its intervals that aren't
+	// over are read (unfinished), and begun, where they are, the times any group
+	// has a point at: one with none yet isn't there.
+	step, ahead time.Duration
+	begun       []time.Time
 	// none says no group has a value of it in the window of the evaluation at
 	// at: every group then has 0.
 	none bool
@@ -94,7 +96,7 @@ type measuredGroup struct {
 	win window
 	fed time.Time
 	// within are, of a metric with a .rollup(), the points its intervals are of
-	// (partial).
+	// (unfinished).
 	within []prom.Sample
 	// parts are what a top() ranks the group by, a minute at a time.
 	parts map[*topRun][]rankedPart
@@ -140,6 +142,7 @@ func newMathRun(mr *monitorRun, kinds []string) *mathRun {
 		q.before = q.Ago > now
 		q.whole = q.whole && (!q.before || x.zero || onGrid(mr.m.Query))
 		q.fill, q.fillFor = q.Filled()
+		q.step, q.ahead = unfinished(q.MonitorQuery, apart(mr.m))
 	}
 	for i, s := range mr.m.Query.Math {
 		if s.Op == "top" {
@@ -206,24 +209,56 @@ func onClock(t time.Time, every time.Duration) time.Time {
 	return t.Add(-time.Duration(n))
 }
 
-// partial reports whether an evaluation may read an interval of q that isn't
-// over by what it knows: then the points it is of are read too.
-func partial(q rules.MonitorQuery) bool {
-	if q.Roll == nil {
-		return false
+// apart is how often m is evaluated, on the clock, or a minute where what it does goes
+// by when a group's points themselves were: that it is new, or was silent for hours.
+func apart(m *rules.Monitor) time.Duration {
+	if m.NewGroupDelay > time.Minute || m.Timeout > 0 {
+		return time.Minute
 	}
-	// The last to begin before a whole minute does so this long before one.
-	least := q.Roll.Every
-	for m := time.Minute; m > 0; {
-		least, m = m, least%m
-	}
-	return q.Roll.Every-least > knowsRolled
+	return m.Frequency()
 }
 
-// mathAsks are what is asked of q for the range r: what it comes to, a metric's
-// own points where others are filled in, and the points its intervals are of
-// where one may not be over, with what they are level with (Within).
-func mathAsks(q rules.MonitorQuery, r [2]time.Time, every time.Duration) (values askedRange, own, within, level *askedRange) {
+// unfinished is how the intervals of q's .rollup() that aren't over at an evaluation
+// are read, where those are at whole numbers of apart: of points step apart, 0 where
+// every interval is over, up to ahead after it.
+//
+// A window of a day or more is evaluated every 10 or 30 minutes. Its intervals are over
+// by then, or some whole tens of minutes in, and what those come to is enough: but for an
+// average of more than one, which may hold more points one than another. What comes in
+// after the evaluation's minute is little of such an interval, and is left out.
+func unfinished(q rules.MonitorQuery, apart time.Duration) (step, ahead time.Duration) {
+	if q.Roll == nil {
+		return 0, 0
+	}
+	every := q.Roll.Every
+	if apart = gcd(apart, q.Ago); apart >= 10*time.Minute {
+		switch step := gcd(every, apart); {
+		case step == every:
+			return 0, 0
+		case q.Roll.How != "avg" || every == 2*step:
+			return step, 0
+		}
+	}
+	// The last to begin before a whole minute does so this long before one.
+	if every-gcd(every, time.Minute) > knowsRolled {
+		return rules.Finest, knowsRolled
+	}
+	return 0, knowsRolled
+}
+
+// gcd is the greatest time both are a whole number of; that of 0 is the other.
+func gcd(a, b time.Duration) time.Duration {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	return a
+}
+
+// mathAsks are what is asked of q for the range r, evaluated so far apart
+// (unfinished): what it comes to, a metric's own points where others are filled in, and
+// the points its intervals are of where one may not be over, with what they are level
+// with (Within).
+func mathAsks(q rules.MonitorQuery, r [2]time.Time, every, apart time.Duration) (values askedRange, own, within, level *askedRange) {
 	if q.Roll != nil {
 		every = q.Roll.Every
 	}
@@ -231,11 +266,11 @@ func mathAsks(q rules.MonitorQuery, r [2]time.Time, every time.Duration) (values
 	if !q.Unfilled() {
 		own = &askedRange{expr: rules.OwnPoints(values.expr), start: r[0], end: r[1], step: every}
 	}
-	if partial(q) {
-		points, all := q.Within()
-		within = &askedRange{expr: points, start: r[0], end: r[1], step: rules.Finest}
+	if step, _ := unfinished(q, apart); step > 0 {
+		points, all := q.Within(step)
+		within = &askedRange{expr: points, start: r[0], end: r[1], step: step}
 		if all != "" {
-			level = &askedRange{expr: all, start: r[0], end: r[1], step: rules.Finest}
+			level = &askedRange{expr: all, start: r[0], end: r[1], step: step}
 		}
 	}
 	return values, own, within, level
@@ -253,7 +288,7 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 			continue
 		}
 		q.to = r[1]
-		values, own, within, level := mathAsks(q.planned, r, mr.every)
+		values, own, within, level := mathAsks(q.planned, r, mr.every, apart(mr.m))
 		if own != nil && q.Unfilled() {
 			values, own, level = *own, nil, nil // its own points are all it has
 		}
@@ -296,7 +331,7 @@ func (x *mathRun) read(ctx context.Context, h History, p [2]time.Time) error {
 				}
 				levelled(got, all)
 			}
-			q.begun = append(q.begun, timesOf(got, int(r[1].Sub(r[0])/rules.Finest))...)
+			q.begun = append(q.begun, timesOf(got, int(r[1].Sub(r[0])/within.step))...)
 			for _, s := range got {
 				if g := q.groups[sse.PairKey(s.Labels)]; g != nil {
 					g.within = append(g.within, s.Samples...)
@@ -374,8 +409,8 @@ func (x *mathRun) series() int {
 	for _, q := range x.of {
 		if q.Roll != nil {
 			n += 2*len(q.groups)*int(x.mr.every/rules.Finest)/int(q.Roll.Every/rules.Finest) + 1
-			if partial(q.MonitorQuery) {
-				n += len(q.groups) * int(x.mr.every/rules.Finest)
+			if q.step > 0 {
+				n += len(q.groups) * int(x.mr.every/rules.Finest) / int(q.step/rules.Finest)
 			}
 			continue
 		}
@@ -418,7 +453,7 @@ func (x *mathRun) seen(g *monitorGroup, start time.Time) {
 		if !q.whole || p == nil || q.before {
 			continue
 		}
-		if partial(q.MonitorQuery) {
+		if q.step > 0 {
 			for _, s := range p.within[after(p.within, from):max(after(p.within, from), after(p.within, start))] {
 				ts = append(ts, s.T)
 			}
@@ -509,11 +544,11 @@ func (g *measuredGroup) bring(q *measuredRun, e time.Time) {
 	}
 	g.at = e
 	if q.Roll != nil {
-		over := e.Add(knowsRolled - q.Roll.Every)
+		over := e.Add(q.ahead - q.Roll.Every)
 		g.known = over
 		if !q.Unfilled() {
 			i, _ := slices.BinarySearchFunc(g.own, over.Add(1), time.Time.Compare)
-			if i < len(g.own) && len(g.sofar(g.own[i])) > 0 {
+			if i < len(g.own) && len(g.sofar(q, g.own[i])) > 0 {
 				i++
 			}
 			g.known = time.Time{}
@@ -534,8 +569,8 @@ func (g *measuredGroup) bring(q *measuredRun, e time.Time) {
 
 // sofar are the points of the interval of a .rollup() that begins at t that
 // the evaluation g was brought to knows.
-func (g *measuredGroup) sofar(t time.Time) []prom.Sample {
-	a, b := after(g.within, t), after(g.within, g.at.Add(knowsRolled))
+func (g *measuredGroup) sofar(q *measuredRun, t time.Time) []prom.Sample {
+	a, b := after(g.within, t), after(g.within, g.at.Add(q.ahead))
 	return g.within[a:max(a, b)]
 }
 
@@ -554,8 +589,8 @@ func (q *measuredRun) there(t, e time.Time) bool {
 	if _, on := slices.BinarySearchFunc(q.starts, t, time.Time.Compare); !on {
 		return false
 	}
-	known := e.Add(knowsRolled)
-	if !partial(q.MonitorQuery) || !t.Add(q.Roll.Every).After(known) {
+	known := e.Add(q.ahead)
+	if q.step == 0 || !t.Add(q.Roll.Every).After(known) {
 		return true
 	}
 	i, _ := slices.BinarySearchFunc(q.begun, t, time.Time.Compare)
@@ -571,19 +606,19 @@ func (p *measuredGroup) newest(q *measuredRun, g *monitorGroup, t time.Time) {
 		g.newest(t)
 		return
 	}
-	if !partial(q.MonitorQuery) {
+	if q.step == 0 {
 		g.newest(t)
 		g.newest(t.Add(q.Roll.Every - rules.Finest))
 		return
 	}
-	ps := p.sofar(t)
+	ps := p.sofar(q, t)
 	ps = ps[:after(ps, t.Add(q.Roll.Every))]
 	if len(ps) == 0 {
 		g.newest(t) // filled in there
 		return
 	}
 	g.newest(ps[0].T)
-	g.newest(ps[len(ps)-1].T)
+	g.newest(ps[len(ps)-1].T.Add(q.step - rules.Finest))
 }
 
 // final is until when g's values are what they will be at every evaluation
@@ -592,7 +627,7 @@ func (g *measuredGroup) final(q *measuredRun) time.Time {
 	if q.Roll == nil {
 		return g.known
 	}
-	over := g.at.Add(knowsRolled - q.Roll.Every)
+	over := g.at.Add(q.ahead - q.Roll.Every)
 	if !over.Before(g.known) {
 		return g.known
 	}
@@ -625,13 +660,13 @@ func (g *measuredGroup) rolled(q *measuredRun, t time.Time, ps []prom.Sample) fl
 		v /= float64(len(ps))
 	}
 	if q.Mod == "as_rate" {
-		// Each point was read as a second's of the finest interval. A sum is
+		// Each point was read as a second's of the interval it is of. A sum is
 		// over as much of the interval as has passed, any other over it all.
 		over := q.Roll.Every
 		if q.Roll.How == "sum" {
-			over = (g.at.Add(knowsRolled).Sub(t) + rules.Finest - 1).Truncate(rules.Finest)
+			over = (g.at.Add(q.ahead).Sub(t) + rules.Finest - 1).Truncate(rules.Finest)
 		}
-		v *= float64(rules.Finest) / float64(over)
+		v *= float64(q.step) / float64(over)
 	}
 	return v
 }
@@ -644,8 +679,8 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 	if q.Roll != nil && (q.always && !onClock(t, q.Roll.Every).Equal(t) || !q.always && !q.meets(t, g.at)) {
 		return 0, false
 	}
-	if partial(q.MonitorQuery) && t.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
-		if ps := g.sofar(t); len(ps) > 0 {
+	if q.step > 0 && t.Add(q.Roll.Every).After(g.at.Add(q.ahead)) {
+		if ps := g.sofar(q, t); len(ps) > 0 {
 			return g.rolled(q, t, ps), true
 		}
 		if q.Unfilled() || g.known.IsZero() || !g.known.Before(t) || t.Sub(g.known) > q.fillFor {
@@ -654,7 +689,7 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 		if q.fill == "zero" {
 			return 0, true
 		}
-		if ps := g.sofar(g.known); len(ps) > 0 && g.known.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
+		if ps := g.sofar(q, g.known); len(ps) > 0 && g.known.Add(q.Roll.Every).After(g.at.Add(q.ahead)) {
 			return g.rolled(q, g.known, ps), true
 		}
 		j := after(g.points, g.known.Add(1))
@@ -717,14 +752,14 @@ func (g *measuredGroup) value(q *measuredRun, t time.Time) (float64, bool) {
 // knows, when that is an interval that isn't over: its value is what there is of
 // it so far, where the points read are on the line to what it came to.
 func (g *measuredGroup) toward(q *measuredRun, last, t time.Time) (float64, bool) {
-	if !partial(q.MonitorQuery) || !t.After(last) || !t.Before(g.known) || !g.known.Add(q.Roll.Every).After(g.at.Add(knowsRolled)) {
+	if q.step == 0 || !t.After(last) || !t.Before(g.known) || !g.known.Add(q.Roll.Every).After(g.at.Add(q.ahead)) {
 		return 0, false
 	}
 	if i, _ := slices.BinarySearchFunc(g.own, g.known, time.Time.Compare); i == 0 || !g.own[i-1].Equal(last) {
 		return 0, false
 	}
 	i := after(g.points, last)
-	ps := g.sofar(g.known)
+	ps := g.sofar(q, g.known)
 	if len(ps) == 0 || i == len(g.points) || !g.points[i].T.Equal(last) {
 		return 0, false
 	}
@@ -845,7 +880,7 @@ func (x *mathRun) gone(q *measuredRun, e, start, end time.Time) bool {
 	q.at, q.none = e, true
 	if q.Roll != nil {
 		// One that begins after the window is there to be read, though not in it.
-		end = e.Add(knowsRolled)
+		end = e.Add(q.ahead)
 	} else if q.Ago > 0 {
 		end = end.Add(min(q.Ago, knows)) // as is a point that soon after it, of what was before
 	}
@@ -965,7 +1000,7 @@ func (x *mathRun) each(g *monitorGroup, of []*measuredGroup, w *heldWindow, e, s
 				till = t.Add(1)
 			}
 		} else if q.Roll != nil {
-			if t := e.Add(q.Ago + knowsRolled - q.Roll.Every); t.Before(till) {
+			if t := e.Add(q.Ago + q.ahead - q.Roll.Every); t.Before(till) {
 				till = t.Add(1)
 			}
 		}

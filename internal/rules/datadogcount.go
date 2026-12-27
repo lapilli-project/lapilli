@@ -37,31 +37,26 @@ func countOf(s string) (agg string, n int, ok bool) {
 	return "count", len(c[0]), true
 }
 
-// pace is the interval Datadog picks for the points of a window, as an account
-// had it; 0 for one it wasn't seen for. A distribution, and an .as_rate(), are read
-// at it, and any other query has a group filled in once in each it has no point in.
+// intervals are those Datadog picks among for the points of a window.
+var intervals = []time.Duration{
+	4 * time.Hour, 2 * time.Hour, time.Hour, 30 * time.Minute, 20 * time.Minute, 10 * time.Minute, 5 * time.Minute, 2 * time.Minute, time.Minute,
+	30 * time.Second, 20 * time.Second, 10 * time.Second, 5 * time.Second, 2 * time.Second,
+}
+
+// pace is the interval Datadog picks for the points of a window, as an account had
+// it: the longest there are 150 of in the window, and a second at least. A
+// distribution, and an .as_rate(), are read at it, and any other query has a group
+// filled in once in each it has no point in.
 func pace(window time.Duration) time.Duration {
-	for _, p := range []struct{ from, to, every time.Duration }{
-		{1 * time.Minute, 4 * time.Minute, time.Second},
-		{5 * time.Minute, 12 * time.Minute, 2 * time.Second},
-		{13 * time.Minute, 24 * time.Minute, 5 * time.Second},
-		{25 * time.Minute, 49 * time.Minute, 10 * time.Second},
-		{50 * time.Minute, 74 * time.Minute, 20 * time.Second},
-		{75 * time.Minute, 149 * time.Minute, 30 * time.Second},
-		{150 * time.Minute, 299 * time.Minute, time.Minute},
-		{300 * time.Minute, 730 * time.Minute, 2 * time.Minute},
-		{750 * time.Minute, 1441 * time.Minute, 5 * time.Minute},
-		{1500 * time.Minute, 2160 * time.Minute, 10 * time.Minute},
-	} {
-		if p.from <= window && window <= p.to {
-			return p.every
+	for _, every := range intervals {
+		if window/every >= 150 {
+			return every
 		}
 	}
-	return 0
+	return time.Second
 }
 
 var (
-	errPace       = errors.New("a distribution, or an .as_rate(), over this window isn't replayed without .as_count() or a .rollup(): it goes by the interval Datadog picks for its points, which isn't known")
 	errPaceSent   = errors.New("an .as_rate() of a metric sent less often than its window is long isn't replayed: what it comes to isn't known")
 	errPaceBeside = errors.New("metrics that Datadog reads at different intervals over this window aren't replayed together without .as_count(): what one comes to at the other's isn't known")
 )
@@ -80,13 +75,9 @@ func (m Measured) paced(kind string) bool {
 
 // points is how far apart the points of m, one that is paced, are, and what its
 // .as_rate() is divided by, of a metric whose metadata says it is sent each sent,
-// 0 where it doesn't. Both are 0 where they aren't known.
+// 0 where it doesn't.
 func (q MonitorQuery) points(sent time.Duration) (every, over time.Duration) {
-	over = pace(q.Window)
-	if over == 0 {
-		return 0, 0
-	}
-	over = max(over, sent)
+	over = max(pace(q.Window), sent)
 	return max(over, Finest), over
 }
 
@@ -110,9 +101,7 @@ func (q MonitorQuery) paces(kinds []string, sent []time.Duration) error {
 			}
 			continue
 		}
-		if at[i], _ = q.points(sent[i]); at[i] == 0 {
-			return errPace
-		}
+		at[i], _ = q.points(sent[i])
 		if m.Mod == "as_rate" && sent[i] > q.Window {
 			return errPaceSent
 		}

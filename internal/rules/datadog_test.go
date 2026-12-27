@@ -110,7 +110,6 @@ func TestMonitorQuery(t *testing.T) {
 		"avg(last_5m):avg:a.b{*}.rollup(avg, 7) > 1":                                                "10 seconds",
 		"avg(last_5m):avg:a.b{*}.rollup(avg, 0) > 1":                                                "10 seconds",
 		"avg(last_5m):avg:a.b{*}.rollup(avg, 172800) > 1":                                           "up to a day",
-		"avg(last_3h):avg:a.b{*}.rollup(avg) > 1":                                                   "names no interval",
 		"avg(last_5m):avg:a.b{*}.rollup(max, 60).rollup(avg, 300) > 1":                              "plain form",
 		"avg(last_5m):sum:a.b{*}.as_count().rollup(sum, 60) > 1":                                    "as_count with the time aggregation sum",
 		"avg(last_5m):avg:a.b{*} / > 1":                                                             "plain form",
@@ -276,7 +275,7 @@ func TestMonitorRollup(t *testing.T) {
 		}
 		q := got.Metrics()[0]
 		inner := q.Inner(time.Minute)
-		within, level := q.Within()
+		within, level := q.Within(Finest)
 		if inner != c.inner || within != c.within || level != c.level || c.own != "" && OwnPoints(inner) != c.own {
 			t.Errorf("%s: asked %s, own %s, within %s, level %s", c.query, inner, OwnPoints(inner), within, level)
 		}
@@ -330,11 +329,11 @@ func TestMonitorFill(t *testing.T) {
 		"sum(last_4h):default_zero(" + a + ".fill(null))":                                   time.Minute,
 		"avg(last_1d):default_zero(" + a + ")":                                              5 * time.Minute,
 		"sum(last_1d):default_zero(" + a + ")":                                              5 * time.Minute,
-		"avg(last_735m):default_zero(" + a + ")":                                            10 * time.Second,
-		"sum(last_735m):default_zero(" + a + ")":                                            0,
+		"avg(last_735m):default_zero(" + a + ")":                                            2 * time.Minute,
+		"sum(last_735m):default_zero(" + a + ")":                                            2 * time.Minute,
 		"avg(last_13m):default_zero(" + a + ".fill(null))":                                  5 * time.Second,
 		"avg(last_1d):default_zero(" + a + " / " + b + ")":                                  5 * time.Minute,
-		"avg(last_735m):default_zero(" + a + " / " + b + ")":                                0,
+		"avg(last_735m):default_zero(" + a + " / " + b + ")":                                2 * time.Minute,
 		"sum(last_1d):default_zero(" + b + ".as_rate())":                                    10 * time.Second,
 		"sum(last_1d):default_zero(" + a + ".rollup(avg, 300))":                             5 * time.Minute,
 		"avg(last_5m):default_zero(" + a + ".rollup(avg, 60)) + " + b:                       2 * time.Second,

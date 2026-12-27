@@ -307,9 +307,7 @@ func (p *mathParser) measured() error {
 			return err
 		}
 		if r.Every == 0 {
-			if r.Every, err = rollupDefault(p.window); err != nil {
-				return err
-			}
+			r.Every = max(pace(p.window), Finest)
 		}
 		if m.counts() && m.SpaceAgg != "count" {
 			r.How = "sum" // whichever it says
@@ -385,27 +383,6 @@ func fillOf(args string) (*Fill, error) {
 		return nil, fmt.Errorf("its fill's limit of %s seconds is past the 600 Datadog documents", a[2])
 	}
 	return f, nil
-}
-
-// rollupDefaults are the intervals an account gave a .rollup() that names none,
-// by the window they are of: other windows weren't measured.
-var rollupDefaults = map[time.Duration]time.Duration{
-	time.Hour:          20 * time.Second,
-	2 * time.Hour:      30 * time.Second,
-	4 * time.Hour:      time.Minute,
-	12 * time.Hour:     2 * time.Minute,
-	24 * time.Hour:     5 * time.Minute,
-	7 * 24 * time.Hour: time.Hour,
-}
-
-func rollupDefault(window time.Duration) (time.Duration, error) {
-	if window <= 30*time.Minute {
-		return Finest, nil
-	}
-	if every := rollupDefaults[window]; every > 0 {
-		return every, nil
-	}
-	return 0, errors.New("its rollup names no interval, and the one Datadog picks for this window isn't known: write it, as in .rollup(avg, 60)")
 }
 
 // rollupOf reads a .rollup()'s arguments: an aggregator, avg where there is
@@ -554,8 +531,7 @@ func (q *MonitorQuery) zeroed(of []Measured, steps []MathStep) error {
 			return errZeroAgo
 		}
 	}
-	g := zeroGrid(q.Window, of, steps)
-	if g == 0 || g < 0 && q.TimeAgg == "sum" {
+	if zeroGrid(q.Window, of) == 0 {
 		return errors.New("its default_zero() has a value at every interval Datadog picks for the window, and what it comes to goes by that of this one, which isn't known")
 	}
 	return nil
@@ -563,26 +539,23 @@ func (q *MonitorQuery) zeroed(of []Measured, steps []MathStep) error {
 
 // Grid is the interval a query with a default_zero() has a value at, as an
 // account had it: that of a .rollup() or a rate where all of it is, and else one
-// by the window. Of a window whose own isn't known it is Finest, where no value
-// goes by it.
+// by the window. It is Finest where that isn't known.
 func (q MonitorQuery) Grid() time.Duration {
-	if g := zeroGrid(q.Window, q.Of, q.Math); g > 0 {
+	if g := zeroGrid(q.Window, q.Of); g > 0 {
 		return g
 	}
 	return Finest
 }
 
-// zeroGrid is Grid, 0 where it isn't known, and less where it isn't but only a
-// sum goes by it.
-func zeroGrid(window time.Duration, of []Measured, steps []MathStep) time.Duration {
-	rates, rolls, apart := 0, 0, false
+// zeroGrid is Grid, 0 where it isn't known.
+func zeroGrid(window time.Duration, of []Measured) time.Duration {
+	rates, rolls := 0, 0
 	for _, m := range of {
 		if m.Roll != nil {
 			rolls++
 		} else if m.Mod == "as_rate" {
 			rates++
 		}
-		apart = apart || m.Fill != nil // has a value at some of the intervals
 	}
 	switch {
 	case rolls == len(of):
@@ -597,13 +570,5 @@ func zeroGrid(window time.Duration, of []Measured, steps []MathStep) time.Durati
 	case rates+rolls == len(of):
 		return 0
 	}
-	if g := pace(window); g > 0 {
-		return g
-	}
-	// The average of values on a line is the same at any interval, but not of
-	// what isn't one.
-	if apart || rates+rolls > 0 || slices.ContainsFunc(steps, func(s MathStep) bool { return s.Op == "/" || s.Op == "*" }) {
-		return 0
-	}
-	return -1
+	return pace(window)
 }

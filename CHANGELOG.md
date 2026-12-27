@@ -36,13 +36,13 @@
 - A Datadog monitor on a distribution was replayed on other values than Datadog's:
   - with `.as_rate()` over up to 24 minutes, a rate 2 to 10 times too low;
   - over 50 minutes or more, on points every 10 seconds, where Datadog has one every
-    20 seconds to 10 minutes, so that `avg(last_1h):sum:…` was half of what it is;
+    20 seconds to an hour, so that `avg(last_1h):sum:…` was half of what it is;
   - with `.fill(zero)`, which fills nothing in for one; with `on_missing_data:
     default`, by which a `sum:` with no values is 0; and with `.as_rate()` on an `avg:`,
     `min:` or `max:`, which it leaves as it is.
 - A Datadog monitor on an `.as_rate()`, or over 50 minutes or more, was replayed on
   other values than Datadog's, which goes by an interval it picks for the window (20
-  seconds over an hour, 5 minutes over a day):
+  seconds over an hour, 5 minutes over a day, an hour over a week):
   - the rate of a count whose metadata gives no interval, over up to 24 minutes, 2 to
     10 times too low;
   - the `sum` of a rate over 50 minutes or more, too high, and its `min` and `max` too
@@ -53,11 +53,13 @@
   - `.as_rate()` of a gauge without what is filled in: Datadog leaves it as it is.
 - Counts or rates in arithmetic, such as `a.as_rate() + b.as_rate()`, are 0 for a group
   that has just begun at the times before it too, as Datadog has them.
-- A Datadog monitor on a distribution or an `.as_rate()` over a window whose interval
-  isn't known (over 36 hours, 731 to 749 or 1,442 to 1,499 minutes) is refused, with
-  why, as is one beside a metric read at another interval. `.as_count()`, or a
-  `.rollup()` on each metric, has them replayed. Percentiles have their own rules, as
-  before.
+- A Datadog monitor on a distribution or an `.as_rate()` beside a metric read at another
+  interval is refused, with why. `.as_count()`, or a `.rollup()` on each metric, has it
+  replayed. Percentiles have their own rules, as before.
+- A Datadog monitor with a `.rollup(avg)` that names no interval is replayed over any
+  window, where it was refused over all but a few. So are most over a day or more of a
+  metric whose metadata gives an interval of over 10 seconds
+  ([docs/design/datadog.md](docs/design/datadog.md#the-interval-of-a-window)).
 
 ## [0.77.0] - 2026-12-26
 

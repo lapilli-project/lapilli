@@ -86,9 +86,9 @@ func TestDistributionPace(t *testing.T) {
 		{"avg(last_30m):avg:a.b{*} > 1", []string{"gauge"}, 1, "", ""},
 		{"sum(last_1h):count:a.b{*}.as_count() > 1", []string{Distribution}, 1, "", ""},
 		{"sum(last_1w):count:a.b{*}.as_count() > 1", []string{Distribution}, 1, "", ""},
-		{"avg(last_735m):count:a.b{*} > 1", []string{Distribution}, 1, "", "isn't known"},
-		{"avg(last_1w):avg:a.b{*} > 1", []string{Distribution}, 1, "", "isn't known"},
-		{"avg(last_1w):avg:a.b{*} > 1", []string{"gauge"}, 1, "", ""},
+		{"avg(last_735m):count:a.b{*} > 1", []string{Distribution}, 1, ".rollup(sum, 120)", ""},
+		{"avg(last_1w):avg:a.b{*} > 1", []string{Distribution}, 1, ".rollup(avg, 3600)", ""},
+		{"avg(last_1w):avg:a.b{*} > 1", []string{"gauge"}, 1, ".rollup(avg, 3600)", ""},
 		{"avg(last_1w):avg:a.b{*}.rollup(avg, 3600) > 1", []string{Distribution}, 1, ".rollup(avg, 3600)", ""},
 		{"avg(last_5m):count:a.b{*} > 1", []string{"gauge"}, 1, "", "isn't a distribution"},
 		{"avg(last_1h):sum:a.b{*}.as_rate() / sum:a.c{*}.as_rate() > 1", []string{Distribution, "count"}, 1, ".rollup(sum, 20)", ""},
@@ -97,7 +97,7 @@ func TestDistributionPace(t *testing.T) {
 		{"max(last_1h):avg:a.c{*} - avg:a.b{*} > 1", []string{"gauge", Distribution}, 1, ".rollup(max, 20)", ""},
 		{"sum(last_1h):avg:a.b{*} * 2 > 1", []string{"gauge"}, 1, ".rollup(sum, 20)", ""},
 		{"sum(last_1h):avg:a.b{*} * 2 > 1", []string{Distribution}, 1, ".rollup(avg, 20)", ""},
-		{"sum(last_1w):avg:a.b{*} * 2 > 1", []string{"gauge"}, 1, "", ""},
+		{"sum(last_1w):avg:a.b{*} * 2 > 1", []string{"gauge"}, 1, ".rollup(sum, 3600)", ""},
 		{"sum(last_1h):avg:a.b{*} / avg:a.b{*}.rollup(avg, 60) > 1", []string{"gauge", "gauge"}, 1, "", ""},
 		{"sum(last_1h):sum:a.b{*}.as_count() * 2 > 1", []string{"count"}, 1, "", ""},
 		{"avg(last_1h):sum:a.b{*} / sum:a.b{*}.rollup(sum, 60) > 1", []string{Distribution, Distribution}, 1, "", "different intervals"},
@@ -159,8 +159,8 @@ func TestDatadogRatePace(t *testing.T) {
 		{"avg(last_1h):sum:a.b{*}.as_rate() / avg:a.c{*} > 1", []string{"count", "gauge"}, []time.Duration{10 * sec, 0}, 1, "sum:a.b{*}.as_rate().fill(null).rollup(sum, 20)", ""},
 		{"avg(last_1h):sum:a.b{*}.as_rate() / avg:a.c{*} > 1", []string{"count", "gauge"}, []time.Duration{60 * sec, 0}, 1, "", "different intervals"},
 		{"avg(last_5m):sum:a.b{*}.as_rate() > 1", []string{"count"}, []time.Duration{600 * sec}, 1, "", "less often than its window"},
-		{"avg(last_1w):sum:a.b{*}.as_rate() > 1", []string{"count"}, []time.Duration{10 * sec}, 1, "", "isn't known"},
-		{"avg(last_1w):avg:a.b{*}.as_rate() > 1", []string{"gauge"}, []time.Duration{0}, 1, "rollup(avg:a.b{*}.rollup(avg, 10), 'avg', 60)", ""},
+		{"avg(last_1w):sum:a.b{*}.as_rate() > 1", []string{"count"}, []time.Duration{10 * sec}, 1, "sum:a.b{*}.as_rate().fill(null).rollup(sum, 3600)", ""},
+		{"avg(last_1w):avg:a.b{*}.as_rate() > 1", []string{"gauge"}, []time.Duration{0}, 1, "avg:a.b{*}.rollup(avg, 3600)", ""},
 		{"change(avg(last_5h),5m_ago):sum:a.b{*}.as_rate() > 1", []string{"count", "count"}, []time.Duration{0, 0}, 1, "sum:a.b{*}.as_rate().fill(null).rollup(sum, 120)", ""},
 	} {
 		q, err := parseMonitorQuery(c.query)
@@ -175,6 +175,37 @@ func TestDatadogRatePace(t *testing.T) {
 		}
 		if m := q.OfKinds(c.kinds, c.sent).Metrics()[0]; m.Per() != c.per || m.Inner(time.Minute) != c.asks {
 			t.Errorf("%s of %v each %v asks %s, %v times, want %s, %v", c.query, c.kinds, c.sent, m.Inner(time.Minute), m.Per(), c.asks, c.per)
+		}
+	}
+}
+
+// The interval of a window is the longest there are 150 of in it, as an account had
+// it on both sides of each.
+func TestDatadogPace(t *testing.T) {
+	for _, c := range []struct {
+		from, to int // minutes
+		every    time.Duration
+	}{
+		{1, 4, time.Second},
+		{5, 12, 2 * time.Second},
+		{13, 24, 5 * time.Second},
+		{25, 49, 10 * time.Second},
+		{50, 74, 20 * time.Second},
+		{75, 149, 30 * time.Second},
+		{150, 299, time.Minute},
+		{300, 749, 2 * time.Minute},
+		{750, 1499, 5 * time.Minute},
+		{1500, 2999, 10 * time.Minute},
+		{3000, 4499, 20 * time.Minute},
+		{4500, 8999, 30 * time.Minute},
+		{9000, 17999, time.Hour},
+		{18000, 35999, 2 * time.Hour},
+		{36000, 43200, 4 * time.Hour},
+	} {
+		for m := c.from; m <= c.to; m++ {
+			if got := pace(time.Duration(m) * time.Minute); got != c.every {
+				t.Fatalf("over %d minutes: every %v, want %v", m, got, c.every)
+			}
 		}
 	}
 }

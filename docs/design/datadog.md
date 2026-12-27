@@ -1291,9 +1291,8 @@ What Datadog does:
   `.as_rate()`, a `sum` is divided by as much of the interval as has passed, and
   an `avg` by all of it, so `.as_rate().rollup(avg, 60)` is a sixth of the rate
   where points come every 10 seconds.
-- **`.rollup(avg)` picks its interval by the window**: 10 seconds up to 30
-  minutes, 20 at 1 hour, 30 at 2, 60 at 4, 120 at 12, 300 at a day and an hour at
-  a week. `.rollup(60)` is `avg`.
+- **`.rollup(avg)` picks its interval by the window**: that of "The interval of a
+  window" (below), and 10 seconds at least. `.rollup(60)` is `avg`.
 - **`require_full_window` waits** until the first interval that begins in the
   window is there, or one in the window's first bucket; one as long as the window
   is always enough.
@@ -1327,8 +1326,7 @@ Where it may differ:
   divided by all of it, as `avg` is; that wasn't tried.
 
 Refused, each with why: an interval that isn't a whole number of 10 seconds,
-whose window came out otherwise; `.rollup(avg)` on a window that wasn't tried;
-and `daily`, `weekly` and other calendar forms.
+whose window came out otherwise; and `daily`, `weekly` and other calendar forms.
 
 ### Changes
 
@@ -1456,9 +1454,8 @@ alerts weren't seen, and groups gone before the monitor was made.
 
 Refused, each with why: a limit of over 600 seconds, the most documented;
 `fill(…, last)` as a function, which the API refuses too; `default_zero()` of a
-metric with `.as_count()` beside one without; and one whose value goes by an
-interval that isn't known, as that of a `sum` or a division over 735 minutes, or of
-two different `.rollup()`s; and one of a
+metric with `.as_count()` beside one without; one whose value goes by an interval
+that isn't known, as that of two different `.rollup()`s; and one of a
 `.rollup()` in a `change()` that isn't a whole number of its intervals back, which
 wasn't tried.
 
@@ -1650,7 +1647,9 @@ metadata gives an interval of 10 to 300 seconds, or none, over 5 minutes to 36 h
 Their nodes reported every ten seconds to every two minutes, or now and then, and one
 of them began and one paused.
 
-**Datadog picks an interval for each window**, counted on the clock:
+**Datadog picks an interval for each window**, counted on the clock: the longest of 1,
+2, 5, 10, 20 and 30 seconds, 1, 2, 5, 10, 20 and 30 minutes, and 1, 2 and 4 hours that
+there are 150 of in the window, and a second under 5 minutes.
 
 | Window | Interval |
 | --- | --- |
@@ -1661,12 +1660,28 @@ of them began and one paused.
 | 50 to 74 minutes | 20 seconds |
 | 75 to 149 minutes | 30 seconds |
 | 150 to 299 minutes | a minute |
-| 300 to 730 minutes | 2 minutes |
-| 750 to 1,441 minutes | 5 minutes |
-| 1,500 to 2,160 minutes | 10 minutes |
+| 300 to 749 minutes | 2 minutes |
+| 750 to 1,499 minutes, a day among them | 5 minutes |
+| 1,500 to 2,999 minutes, two days among them | 10 minutes |
+| 3,000 to 4,499 minutes | 20 minutes |
+| 4,500 to 8,999 minutes | 30 minutes |
+| 9,000 minutes to a week, and up to 12.5 days | an hour |
 
-Between those, and over 36 hours, it wasn't seen: a monitor of two days or more hadn't
-been evaluated after an hour.
+On 2026-12-27 some 90 more monitors had windows of 731 minutes to 30 days, on both sides
+of each change: the most a rate came to in any interval, of each of eight or nine
+groups, is that of the interval above and of no other. The longest took 2 hours from
+18,000 minutes and 4 from 36,000, which a replay doesn't get to, as it takes windows of
+up to a week. A `.rollup(sum)` that names no interval had the same one over the 22
+windows it was tried on, 10 seconds being its least.
+
+357 more were on groups silent for 10 minutes to an hour: sums, averages and the most of
+a count, a gauge and a distribution over a day to 25 days, with a `.fill()`, a
+`default_zero()` and beside one another. **An interval of 10 minutes or more isn't filled
+in**, as it begins over 300 seconds after the one before: all 2,754 values of those
+windows are what that makes of the points sent. Over a day, whose intervals are those 300
+seconds, 47 of 459 differ: one interval of a silence was filled in at one time and not
+a few minutes later. A replay fills it in, so a `sum` over a day of a group that pauses may
+be an interval's worth too high for each pause.
 
 - **`.as_rate()` of a count or a rate** is, of each interval, all that was sent in it
   over the interval. The interval is the window's, or the one in the metric's metadata
@@ -1703,9 +1718,17 @@ and replayed as one that has it in its query; a rate where it isn't is asked at 
 seconds and multiplied by ten over what Datadog divides by. The `max` and `min` of a
 metric alone come to the same without, but for what is filled in as the window begins,
 and are asked at 10 seconds as before. So is a query with a `.rollup()` of its own on
-one metric and none on another. Over 750 minutes or more the interval that isn't over
-is read at 10 seconds for all of the period: a day's `sum` of a month takes more
-requests than an hour's.
+one metric and none on another.
+
+An interval that isn't over is of its points, which are read every 10 seconds for all of
+the period. A window of a day or more has none of 5, 10 or 30 minutes, as it is
+evaluated at whole 10 or 30 minutes, and one of 20 minutes or an hour is read in halves:
+four weeks of a gauge's `avg` over a week take 9 requests, and over a day 14. The points
+are read there too with a `timeout_h` or a `new_group_delay` of over a minute, which go by
+when they were, and for an `avg` in a `.rollup()` of more than two evaluations: some 100
+requests. An account
+evaluates each such monitor at a minute of its own, every 10 or 30, so what there is
+then of an interval that isn't over isn't in the replay's.
 
 Of 300 monitors on a count, one with no interval and a gauge, 262 are replayed to the
 minute from the values sent (`TestMonitorPaceAsRecorded`), and `TestMonitorPaceEvaluated`
@@ -1723,14 +1746,18 @@ had the firings of 3,756 of 3,806 groups within a minute of the account's where 
 metadata gave 10 seconds or nothing, and before 3,466 of 3,854; of longer intervals
 1,088 of 1,118, and before 496 of 649.
 
+Of the windows of a day to a week, `TestMonitorPaceDaysCameTo` has the values the account
+gave, but for those of the silent groups over a day, and `TestMonitorPaceOverDays` works
+every evaluation out again. Through the API, with a threshold 0.2% under and over what
+one of its groups came to, each of 180 queries over more than a day had the same groups
+firing as the account's values say, all 360 times.
+
 One monitor recorded before ("Time shifts") was replayed a minute late with this, and is
 left out of its test: over a minute, 0.16 a second against 0.2, where the account had
 the interval that had begun 7 seconds before as 1.14 a second and not 0.8.
 
 Refused, each with why:
 
-- a distribution or an `.as_rate()` over a window that isn't in the table, without
-  `.as_count()` or a `.rollup()`;
 - an `.as_rate()` of a metric sent less often than its window is long;
 - without `.as_count()`, metrics that are read at different intervals, where one is over
   10 seconds: two rates whose metadata differ, or a distribution beside a `.rollup()`;
@@ -1738,7 +1765,8 @@ Refused, each with why:
 
 A metric whose metadata says more than 10 seconds is refused where it has to be asked at
 a finer interval than that, as Datadog answers it no finer: but for its `.as_rate()`, over
-windows whose interval is shorter, and any query over 750 minutes or more. An
+windows whose interval is shorter, any query over 750 minutes to a day, and one over
+longer that has its points read (above). An
 `.as_rate()` of one sent each 3 minutes or less often is refused so too.
 
 ### The top groups
