@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/prom"
 	"lapilli.dev/internal/rules"
 )
 
@@ -391,6 +392,239 @@ func TestMonitorPaceDaysCameTo(t *testing.T) {
 	}
 	if n < 1000 {
 		t.Errorf("only %d values", n)
+	}
+}
+
+// Where an interval is as long as a group is filled in for, it is filled in while it began
+// within an hour of the evaluation, wherever its window ends, and not after, over less than a day, and over a day
+// where the API answers that it still is: what sums and averages came to on an account, of
+// groups silent once for 5 minutes to an hour, or for good. Shorter intervals stay filled in.
+func TestMonitorPaceGapsCameTo(t *testing.T) {
+	b, err := os.ReadFile("testdata/datadog-pace-gaps.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Minutes  int               // a point each: 7 before a group is silent, and 31 after
+		Silent   map[string][2]int // the minute it begins, and for how many
+		Monitors []struct {
+			Query     string
+			Delay, At int   // seconds
+			Kept      []int // over a day, the minutes of what the API answered as filled in
+			Came      map[string]float64
+		}
+	}
+	if err := json.Unmarshal(b, &rec); err != nil {
+		t.Fatal(err)
+	}
+	t0 := onClock(ddT0, time.Hour).Add(time.Hour)
+	d := &several{sent: map[string]map[string]map[int]float64{"x": {}}}
+	for node, s := range rec.Silent {
+		at := map[int]float64{}
+		for m := range rec.Minutes {
+			o := int(t0.Sub(ddT0)/time.Second) + m*60
+			if m < s[0] {
+				at[o] = 7
+			} else if m >= s[0]+s[1] {
+				at[o] = 31
+			}
+		}
+		d.sent["x"][node] = at
+	}
+	if n := len(rec.Monitors) * len(rec.Silent); n < 500 {
+		t.Errorf("only %d values", n)
+	}
+	for _, c := range rec.Monitors {
+		t.Run(fmt.Sprintf("%s, delay %d at %d", c.Query, c.Delay, c.At), func(t *testing.T) {
+			t.Parallel()
+			at := t0.Add(time.Duration(c.At) * time.Second)
+			var h Datadog = d
+			if c.Kept != nil {
+				h = &keptFilled{several: d, own: func(node string, at time.Time) bool {
+					m, s := int(at.Sub(t0)/time.Minute), rec.Silent[node]
+					return m < s[0] || m+5 > s[0]+s[1] || slices.Contains(c.Kept, m)
+				}}
+			}
+			ran := map[string]map[string]bool{}
+			fires := func(node string, over float64) bool {
+				by := fmt.Sprintf("%.4f", over)
+				if ran[by] == nil {
+					r := monitor(t, c.Query+" > "+by, map[string]any{"thresholds": map[string]any{"critical": json.Number(by)}, "on_missing_data": "resolve", "evaluation_delay": c.Delay})
+					got, err := Condition(context.Background(), WithDatadog(noHistory{}, h), r, at, at.Add(time.Minute), time.Minute)
+					if err != nil {
+						t.Fatal(err)
+					}
+					ran[by] = map[string]bool{}
+					for _, s := range got {
+						ran[by][s.Labels["node"]] = slices.ContainsFunc(s.Samples, func(p prom.Sample) bool { return p.T.Equal(at) })
+					}
+				}
+				return ran[by][node]
+			}
+			for node, v := range c.Came {
+				if (strings.HasPrefix(c.Query, "avg(") || strings.Contains(c.Query, "rollup(avg")) && strings.HasPrefix(node, "q") {
+					continue // the API fills an average in by its sum and count, and several doesn't
+				}
+				if by := max(0.006, math.Abs(v)*0.0005); !fires(node, v-by) || fires(node, v+by) {
+					t.Errorf("%s: isn't %v", node, v)
+				}
+			}
+		})
+	}
+}
+
+// A full window is counted in buckets of 10 minutes from an hour on, written in minutes
+// too, and of a minute under it, three of them empty at most, and without the intervals
+// that are no longer filled in: which groups had one on an account.
+func TestMonitorPaceFullWindow(t *testing.T) {
+	b, err := os.ReadFile("testdata/datadog-pace-full.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Minutes  int
+		Silent   map[string][2]int
+		Monitors []struct {
+			Query     string
+			Delay, At int // seconds
+			Full      []string
+		}
+	}
+	if err := json.Unmarshal(b, &rec); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Monitors) < 19 {
+		t.Errorf("only %d monitors", len(rec.Monitors))
+	}
+	t0 := onClock(ddT0, time.Hour).Add(time.Hour)
+	d := &several{sent: map[string]map[string]map[int]float64{"x": {}}}
+	for node, s := range rec.Silent {
+		at := map[int]float64{}
+		for m := range rec.Minutes {
+			if m < s[0] || m >= s[0]+s[1] {
+				at[int(t0.Sub(ddT0)/time.Second)+m*60] = 7
+			}
+		}
+		d.sent["x"][node] = at
+	}
+	for _, c := range rec.Monitors {
+		at := t0.Add(time.Duration(c.At) * time.Second)
+		r := monitor(t, c.Query+" > 1", map[string]any{"thresholds": th(1), "on_missing_data": "resolve", "evaluation_delay": c.Delay, "require_full_window": true})
+		// Just made, as the account's were: a window that isn't full leaves the state before.
+		got, err := condition(context.Background(), WithDatadog(noHistory{}, d), r, at, at.Add(time.Minute), time.Minute, false, false)
+		if err != nil {
+			t.Fatal(c.Query, err)
+		}
+		var full []string
+		for _, s := range got {
+			if slices.ContainsFunc(s.Samples, func(p prom.Sample) bool { return p.T.Equal(at) }) {
+				full = append(full, s.Labels["node"])
+			}
+		}
+		if slices.Sort(full); !slices.Equal(full, c.Full) {
+			t.Errorf("%s:\n replayed    %v\n the account %v", c.Query, full, c.Full)
+		}
+	}
+}
+
+// keptFilled answers without the intervals Datadog no longer has filled in.
+type keptFilled struct {
+	*several
+	own func(node string, at time.Time) bool
+}
+
+func (k *keptFilled) QueryRange(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]prom.Series, error) {
+	got, err := k.several.QueryRange(ctx, expr, start, end, step)
+	for i, s := range got {
+		got[i].Samples = slices.DeleteFunc(slices.Clone(s.Samples), func(p prom.Sample) bool { return !k.own(s.Labels["node"], p.T) })
+	}
+	return got, err
+}
+
+// Evaluated each minute, what is filled in for the last hour alone comes and goes as each
+// evaluation has it, worked out of all of its window.
+func TestMonitorPaceGapsEvaluated(t *testing.T) {
+	const minutes = 200
+	rnd := rand.New(rand.NewPCG(11, 12))
+	nodes := map[string]map[int]float64{}
+	for i, pause := range []int{0, 420, 700, 1500, 4000} { // seconds silent, each 5,300
+		at := map[int]float64{}
+		for o := -20 * 3600; o < (minutes+5)*60; o += 60 {
+			if (o+20*3600+i*1100)%5300 >= pause {
+				at[o] = float64(1 + rnd.IntN(60))
+			}
+		}
+		nodes[fmt.Sprint(pause)] = at
+	}
+	n := 0
+	for _, c := range []struct {
+		how, of       string
+		window, delay int // minutes
+	}{
+		{"sum", "sum:a.count{k:x} by {node}", 760, 0},
+		{"avg", "sum:a.count{k:x} by {node}.rollup(sum, 300)", 240, 0},
+		{"sum", "sum:a.count{k:x} by {node}.rollup(sum, 300).fill(last)", 90, 7},
+	} {
+		want := map[string][]float64{}
+		var all []float64
+		for node, sent := range nodes {
+			for e := range minutes + 1 {
+				end, known := (e-c.delay)*60, e*60+85
+				in, own := map[int]float64{}, []int{}
+				for _, o := range slices.Sorted(maps.Keys(sent)) {
+					if o < known {
+						if a := began(o, 300); len(own) == 0 || own[len(own)-1] != a {
+							own = append(own, a)
+						}
+						in[began(o, 300)] += sent[o]
+					}
+				}
+				var points []float64
+				for a := began(end-c.window*60+299, 300); a < end; a += 300 {
+					v, ok := in[a]
+					if before, was := in[a-300]; !ok && was && a >= began(e*60, 300)-3600 {
+						v, ok = before, true
+						if i, _ := slices.BinarySearch(own, a); i < len(own) && !strings.Contains(c.of, "last") {
+							v += (in[own[i]] - before) * 300 / float64(own[i]-a+300)
+						}
+					}
+					if ok {
+						points = append(points, v)
+					}
+				}
+				want[node] = append(want[node], aggregated(c.how, points))
+			}
+			all = append(all, want[node]...)
+		}
+		slices.Sort(all)
+		for _, q := range []int{1, 2, 3, 4} {
+			over := math.Round(all[len(all)*q/5]*1000)/1000 + 0.0005
+			query := fmt.Sprintf("%s(last_%dm):%s > %v", c.how, c.window, c.of, over)
+			r := monitor(t, query, map[string]any{"thresholds": map[string]any{"critical": over}, "on_missing_data": "resolve", "evaluation_delay": c.delay * 60})
+			d := &several{sent: map[string]map[string]map[int]float64{"x": nodes}}
+			got, err := Condition(context.Background(), WithDatadog(noHistory{}, d), r, ddT0, ddT0.Add(minutes*time.Minute), time.Minute)
+			if err != nil {
+				t.Fatal(query, err)
+			}
+			fired := map[string]map[int]bool{}
+			for _, s := range got {
+				fired[s.Labels["node"]] = map[int]bool{}
+				for _, x := range s.Samples {
+					fired[s.Labels["node"]][int(x.T.Sub(ddT0)/time.Minute)] = true
+				}
+			}
+			for node, vs := range want {
+				for e, v := range vs {
+					if n++; (v > over) != fired[node][e] && math.Abs(v-over) > 1e-2 {
+						t.Errorf("%s, %s at %d: fired %v, of %v", query, node, e, fired[node][e], v)
+						break
+					}
+				}
+			}
+		}
+	}
+	if n < 10000 {
+		t.Errorf("only %d evaluations", n)
 	}
 }
 
