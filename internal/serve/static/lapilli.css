@@ -930,7 +930,7 @@ th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: 
 /* For whoever may change no rule, a line in place of the bar; under What to
    look at, one line in place of a disabled button on each. */
 p.bulk-off { margin: var(--sp-2) 0 var(--sp-3); }
-p.look-off { margin: var(--sp-1) 0 0; }
+p.look-off { margin: var(--sp-1) 0 var(--sp-3); }
 /* The rule's column keeps 10rem, its words broken at their boundaries
    (wbr), so that a long team's name, or the numbers, can't take it down to
    a few letters; the team's column is capped, its name broken anywhere,
@@ -1994,9 +1994,8 @@ section.fix.card { margin: 0; border-color: var(--accent); }
 .band .tile-label { grid-area: label; font-weight: 600; color: var(--k, var(--dim)); }
 .band .tile-value { grid-area: value; font-size: var(--fs-2xl); line-height: var(--lh-2xl); }
 .band .tile-say { grid-area: say; font-size: var(--fs-s); line-height: var(--lh-s); }
-.band .tile-say > div:not(.vh) { display: inline; margin: 0 .35em 0 0; min-height: 0; overflow: visible; font-size: inherit; }
+.band .tile-say > div:not(.vh) { display: block; margin: 0; min-height: 0; overflow: visible; font-size: inherit; }
 .band .tile-say .tile-state > [aria-hidden] { display: none; }
-.band .tile-say > div:not(.vh) ~ div:not(.vh)::before { content: "· "; content: "· " / ""; }
 .band > .tile:is(.k-ok, .k-warn, .k-bad, .k-unknown) :is(.tile-of, .tile-line, .tile-delta) { color: var(--ink); }
 .band a.tile-more { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 0; font-size: 0; }
 .band a.tile-more::after { content: none; }
@@ -2022,10 +2021,10 @@ section.fix.card { margin: 0; border-color: var(--accent); }
   .band:has(> .k-bad > .missed-now) { grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1.15fr)) minmax(0, 1fr); }
   .band:has(> .k-bad > .missed-now) > .tile.k-bad:has(> .missed-now) { grid-column: auto; }
 }
+.look:has(> .more-fix) { margin-bottom: 0; }
 .look > details.more-fix { margin: 0; border-top: 1px solid var(--line-strong); }
-.look > details.more-fix > summary { padding: var(--sp-3) var(--sp-1); font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
+.look > details.more-fix > summary { padding: var(--sp-3) var(--sp-1); color: var(--dim); font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
 .look > details.more-fix[open] { padding-bottom: var(--sp-4); }
-.look:has(> .more-fix) + .deeper { border-top: 1px solid var(--line-strong); }
 .trendlets { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); list-style: none; margin: var(--sp-3) 0; padding: 0; }
 .trendlets li { display: grid; gap: var(--sp-1); }
 
@@ -2087,23 +2086,25 @@ svg.track { display: block; overflow: visible; }
 .track .inc.unknown { --k-wash: var(--panel); --k-edge: var(--edge-unk); }
 .track .inc.missed { --k-wash: var(--bad-wash); --k-edge: var(--edge-bad); }
 /* A stone that caught something is white in a blue ring, one that caught
-   nothing is dark (with a light rim in the dark), one not judged a dashed
+   nothing is solid with no ring (dark on a light page, a mid slate, 3:1 on
+   the day and the night of the track, on a dark one), one not judged a dashed
    outline. */
 circle.s { r: 6px; }
 circle.s.w { fill: var(--shell); stroke: var(--edge-ok); stroke-width: 3; }
-circle.s.b { fill: var(--slate); stroke: var(--rim); stroke-width: 1.5; }
+circle.s.b { fill: var(--stone-nothing); }
 circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-dasharray: 3 2; }
-.track circle.s.s1 { r: 5px; }
-.track circle.s.s2 { r: 7px; }
-.track circle.s.s3 { r: 8px; }
+/* Grouped by four hours: no size wider than a slot of a 600 px track. */
+.track circle.s:is(.s1, .s2, .s3) { stroke-width: 1; }
 .track circle.s.w:is(.s1, .s2, .s3) { stroke-width: 2; }
-.track .sc { font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
-.track .sc.b { fill: var(--shell); }
-.track .sc:is(.w, .u) { fill: var(--ink); }
-.track .sc.w { fill: var(--slate); }
-/* A count of three figures needs a wide track; the stone's size says ten or
-   more where it isn't. */
-@container (max-width: 900px) { .track .sc.long { display: none; } }
+.track circle.s.s1 { r: 3px; }
+.track circle.s.s2 { r: 4.5px; }
+.track circle.s.s3 { r: 6px; }
+@container (max-width: 640px) {
+  .track circle.s.s1 { r: 2px; }
+  .track circle.s.s2 { r: 3px; }
+  .track circle.s.s3 { r: 4px; }
+  .track circle.s.w:is(.s1, .s2, .s3) { stroke-width: 1.5; }
+}
 @media (forced-colors: active) {
   .track .ground { fill: Canvas; stroke: CanvasText; stroke-width: .5; }
   .track .night { fill: GrayText; fill-opacity: .3; }
@@ -2112,8 +2113,6 @@ circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-d
   circle.s.b { fill: CanvasText; stroke: CanvasText; }
   circle.s.w { fill: Canvas; stroke: Highlight; }
   circle.s.u { fill: Canvas; stroke: CanvasText; }
-  .track .sc.b { fill: Canvas; }
-  .track .sc:is(.w, .u) { fill: CanvasText; }
   .sheet-key .key-box { border-color: CanvasText; forced-color-adjust: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -2146,9 +2145,6 @@ circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-d
   svg.days-short { display: block; }
   .track circle.s { r: 4.5px; }
   .track circle.s.w { stroke-width: 2.5; }
-  .track circle.s.s1 { r: 3.5px; }
-  .track circle.s.s2, .track circle.s.s3 { r: 5px; }
-  .track .sc { display: none; }
 }
 
 /* A heap: a stone for each firing before, those that would be gone as a
@@ -2200,7 +2196,7 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
   --sand: #f3f2ea; --night: #e0e4e3; --grain: #a59f8d;
   --band-ok: #b9d3f2; --band-warn: #f3d58c; --band-bad: #d2402f; --band-unk: #e6e3da;
   --slate: #2b2b2d; --slate-lit: #6a6b6e; --shell: #ffffff; --shell-dim: #e3e6e2; --cast: 0 1px 2px #00000055, 0 3px 5px -1px #00000033; --cast-up: 0 2px 3px #00000040, 0 7px 9px -2px #00000047; --shell-line: #6f6b60;
-  --tip: #232326; --on-tip: #fcfcf8; --flat: #6d6b66; --rim: transparent;
+  --stone-nothing: #2b2b2d; --tip: #232326; --on-tip: #fcfcf8; --flat: #6d6b66; --rim: transparent;
   --edge-ok: #3a6fb5; --edge-warn: #8a5a00; --edge-bad: #a3271b; --edge-unk: #6d6b66;
 }
 @media (prefers-color-scheme: dark) {
@@ -2208,7 +2204,7 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
     --sand: #2c2c29; --night: #1b1e20; --grain: #7d7a6f;
     --band-ok: #2e5485; --band-warn: #664e1c; --band-bad: #d9503f; --band-unk: #4a4943;
     --slate: #151517; --slate-lit: #4a4a4e; --shell: #ffffff; --shell-dim: #d5d8d6; --cast: 0 2px 4px #00000099; --cast-up: 0 5px 9px #000000b3; --shell-line: #0c0c0e;
-    --tip: #efeee9; --on-tip: #212121; --flat: #bdbbb4; --rim: #b8b5aa;
+    --stone-nothing: #7a879e; --tip: #efeee9; --on-tip: #212121; --flat: #bdbbb4; --rim: #b8b5aa;
     --edge-ok: #8fbaf0; --edge-warn: #e6b450; --edge-bad: #ffb3a8; --edge-unk: #bdbbb4;
   }
 }

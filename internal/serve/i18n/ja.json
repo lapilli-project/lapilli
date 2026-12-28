@@ -5043,5 +5043,10 @@
  "proposal #%d won't be taken back": "提案 #%d は取り消されません",
  "sheet|After": "変更後",
  "sheet|Began": "開始",
- "Each stone is the firings of one kind in four hours, with how many.": "石 1 つは 4 時間ぶんの同じ種類の発火で、数字はその件数です。"
+ "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more.": "石 1 つは 4 時間ぶんの同じ種類の発火です。小は 1 件、中は 2〜9 件、大は 10 件以上です。",
+ "See proposal #%d": "変更提案 #%d を見る",
+ "sheet|%02d:00": "%02d時",
+ "Fired every day, in the hour from %s.": "毎日 %s台に発火しました。",
+ "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "7日のうち%[1]d日、%[2]s台に発火しました。",
+ "Fired %[1]d times, %[2]s to %[3]s.": "%[2]sから%[3]sまでに%[1]d回発火しました。"
 }

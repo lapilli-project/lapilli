@@ -1,9 +1,9 @@
 package serve
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -73,18 +73,15 @@ func TestSheetStacking(t *testing.T) {
 	for i := range 2000 {
 		many = append(many, quarterStones{at: float64(i) / 2000, n: [3]int{0, 5, 0}})
 	}
-	got := grouped(many)
+	got := grouped("en", many)
 	if len(got) > sheetSlots*3 {
 		t.Fatalf("%d places", len(got))
 	}
 	sum := 0
 	for _, s := range got {
-		n := 1
-		if s.Count != "" {
-			if strings.HasSuffix(s.Count, "k") {
-				t.Fatalf("a count of %s", s.Count)
-			}
-			n, _ = strconv.Atoi(s.Count)
+		n := s.N
+		if s.Title == "" {
+			t.Fatalf("a stone with no title: %+v", s)
 		}
 		if want := map[bool]string{n == 1: "s1", n >= 2 && n <= 9: "s2", n >= 10: "s3"}[true]; s.Size != want {
 			t.Errorf("%d firings drawn %s, want %s", n, s.Size, want)
@@ -144,7 +141,7 @@ func TestSheetAfter(t *testing.T) {
 	}
 	// Four at once, with the change: both tracks by four hours.
 	w = keep(d.From, d.To, 4, []verdict.QuarterAfter{{At: at, Nothing: 4}})
-	if !w.Grouped || len(w.Tracks) != 2 || w.Tracks[1].Stones[0].Count != "4" || w.Tracks[0].Stones[0].Size == "" {
+	if !w.Grouped || len(w.Tracks) != 2 || w.Tracks[1].Stones[0].N != 4 || w.Tracks[0].Stones[0].Size == "" {
 		t.Errorf("grouped: %+v", w)
 	}
 	// None with the change is a track with no stone.
@@ -194,5 +191,65 @@ func TestKeptQuarters(t *testing.T) {
 	}
 	if got := read([]verdict.Suggestion{x}); got.AfterQuarters != nil || got.Rule != "HighCPU" {
 		t.Errorf("kept before: %+v", got)
+	}
+}
+
+// A row whose rule has a proposal not yet finished with leads with the way
+// to it, read-only or not, with no "Propose it" turned off. A backtested
+// row says no daily pattern; a pattern is said without the rule's name, and
+// no time twice.
+func TestSheetRowSays(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	d := dashOf(t, s)
+	row := func(c fixCard, p page) string {
+		t.Helper()
+		var b bytes.Buffer
+		if err := pagesIn["en"].ExecuteTemplate(&b, "sheetrow", drawFix(p, c, true)); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	// Each part of a band cell is its own line, what the label says read
+	// out alone.
+	_, body, _ := get(t, s.Handler(), "/")
+	if !strings.Contains(body, `<div class="tile-of vh">of firings caught something</div>`) {
+		t.Error("the precision cell says what its label does")
+	}
+	p := page{View: d}
+	p.Status.ReadOnly = true
+	c := fixCard{Name: "Slow", Rule: "Slow", Href: "/rules/Slow", ProposeFor: "10m", Waiting: 7, Week: &sheetWeek{}}
+	for _, x := range []page{p, {View: d}} {
+		h := row(c, x)
+		if i, j := strings.Index(h, "See proposal #7"), strings.Index(h, "Look at the rule"); i < 0 || j < i ||
+			!strings.Contains(h, `class="button quiet" href="/rules/Slow`) || strings.Contains(h, "disabled") || strings.Contains(h, "Propose it") {
+			t.Errorf("a row with a proposal waiting:\n%s", h)
+		}
+	}
+	at := "11-14 03:05"
+	c = fixCard{Name: "INC-1", Href: "/incidents/INC-1", Lead: action{Reason: "no alert caught it", Window: at},
+		Week: &sheetWeek{Tracks: []sheetTrack{{Began: true, N: at, Ground: &sheetGround{}}}}}
+	if h := row(c, p); strings.Contains(h, "("+at+")") {
+		t.Errorf("the time is said twice:\n%s", h)
+	}
+	c.Week = &sheetWeek{}
+	if h := row(c, p); !strings.Contains(h, "("+at+")") {
+		t.Errorf("the time isn't in parentheses:\n%s", h)
+	}
+
+	var units []readUnit
+	for i := range 7 {
+		units = append(units, readUnit{Rule: "Nightly", At: d.From.AddDate(0, 0, i).Add(80 * time.Minute), N: 1})
+	}
+	in := sheetIn{t: &tallies{}}
+	got := s.sheetPattern("en", "Nightly", units, in, false)
+	if got == nil || got.What != "Fired every day, in the hour from <bdi>01:00</bdi>." {
+		t.Errorf("every day: %+v", got)
+	}
+	if got = s.sheetPattern("ko", "Nightly", units[:5], in, false); got == nil || got.What != "7일 중 5일, <bdi>01시</bdi>대에 울렸어요." {
+		t.Errorf("five days: %+v", got)
+	}
+	if got = s.sheetPattern("en", "Nightly", units, in, true); got != nil {
+		t.Errorf("beside a backtest: %+v", got)
 	}
 }

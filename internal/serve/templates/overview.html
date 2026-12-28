@@ -283,7 +283,7 @@ saying better or worse. */}}
   <div class="tile-label">{{$t.Label}}</div>
   <div class="tile-value">{{$t.Value}}</div>
   <div class="tile-say">{{with $c.Word}}<div class="tile-state{{if not $c.Said}} vh{{end}}"><span aria-hidden="true">{{$c.Sign}}</span> {{.}}</div>{{end}}
-  {{with $t.Of}}<div class="tile-of">{{.}}</div>{{end}}
+  {{with $t.Of}}<div class="tile-of{{if $c.OfRead}} vh{{end}}">{{.}}</div>{{end}}
   {{with $c.Line}}<div class="tile-line">{{.}}</div>{{end}}
   {{if or $t.Better $t.Worse}}<div class="tile-delta">{{if $t.Better}}{{t "%s, better" $t.Delta}}{{else}}{{t "%s, worse" $t.Delta}}{{end}}</div>{{else if $t.Delta}}<div class="tile-delta">{{$t.Delta}}</div>{{end}}</div>
   {{with $c.Missed}}<ul class="missed-now">{{range .}}<li><a href="{{$p.Incident .ID}}"><bdi>{{.ID}}</bdi>{{with .Title}} <bdi>{{.}}</bdi>{{end}}</a> <span class="when">{{.At}}, {{t "no alert caught it"}}</span></li>{{end}}{{with $c.More}}<li><a href="{{$p.Link "/incidents?state=missed"}}">{{if eq . 1}}{{t "1 more missed"}}{{else}}{{t "%d more missed" .}}{{end}}</a></li>{{end}}</ul>{{end}}
@@ -335,6 +335,15 @@ to what it is about; the first card's filled. */}}
     {{- range $c.Tasks}}{{template "lookpill" (ctl $p .)}}{{end}}
     {{- if not (or $may $c.Form)}}<a class="button{{if not .Filled}} quiet{{end}}" href="{{$p.Link $c.Href}}">{{if $c.Rule}}{{t "Look at the rule"}}{{else if $c.Lead.Incident}}{{t "Look at the incident"}}{{else}}{{t "Open"}}{{end}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a>{{end}}{{end}}{{end}}
 
+{{/* A row's actions while its rule's proposal isn't finished with: the way
+to it first, then to the rule, and the task. */}}
+{{define "waitingdo"}}{{$p := .P}}{{$c := .C -}}
+  <a class="button" href="{{$p.Link (printf "/proposals/%d" $c.Waiting)}}">{{t "See proposal #%d" $c.Waiting}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a>
+  <a class="button quiet" href="{{$p.Link $c.Href}}">{{t "Look at the rule"}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a>
+  {{- if $c.Form}}{{template "lookform" (ctlAs $p $c.Form "quiet-button")}}
+  {{- else if and $c.Off (not .TaskOffAll)}}{{template "off" $c.Off.Off}}{{end}}
+  {{- range $c.Tasks}}{{template "lookpill" (ctl $p .)}}{{end}}{{end}}
+
 {{/* A row of the overview's sheet (docs/design/one-scale.md): what, the
 week of its rule, and the action. */}}
 {{define "sheetrow"}}{{$p := .P}}{{$c := .C}}{{$w := $c.Week}}<li class="fix">
@@ -344,12 +353,12 @@ week of its rule, and the action. */}}
   <div class="fix-body">
     {{with $w.Tracks}}<div class="lanes"><svg class="days days-short" aria-hidden="true" width="100%" height="16">{{range $p.View.Sheet.Days}}<text x="{{.Mid}}" y="12" text-anchor="middle">{{.Short}}</text>{{end}}</svg>{{range .}}{{template "lane" (on $p .)}}{{end}}</div>{{end}}
     {{with $c.Test}}{{if $w.Numbers}}<p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{end}}{{end}}
-    {{if $w.Grouped}}<p class="quiet">{{t "Each stone is the firings of one kind in four hours, with how many."}}</p>{{end}}
-    {{if not $c.Lead.Longer}}{{with $c.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Noisy}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}{{end}}</p>{{end}}{{end}}{{end}}
+    {{if $w.Grouped}}<p class="quiet">{{t "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more."}}</p>{{end}}
+    {{if not $c.Lead.Longer}}{{with $c.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Noisy}}{{with .Window}}{{if not ($w.Began .)}} <small class="quiet">({{.}})</small>{{end}}{{end}}{{end}}</p>{{end}}{{end}}{{end}}
     {{with $w.Pattern}}<p class="fix-why pattern">{{.What}} <a href="{{if and .Add (not $p.Status.ReadOnly)}}{{$p.Link .Add.Href}}">{{.Add.Text}}{{else}}{{$p.Link .Link.Href}}">{{.Link.Text}}{{end}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a></p>{{end}}
-    {{with $c.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
+    {{with $c.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">({{.}})</small>{{end}}</li>{{end}}</ul>{{end}}
   </div>
-  <div class="fix-do">{{template "fixdo" .}}</div>
+  <div class="fix-do">{{if $c.Waiting}}{{template "waitingdo" .}}{{else}}{{template "fixdo" .}}{{end}}</div>
   {{with $c.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$c.Rule}}</bdi></span></summary>
     {{template "rulelines" $c}}</details>{{else}}<div class="fix-what"></div>{{end}}
 </li>{{end}}
@@ -369,5 +378,5 @@ that the track stretches and its stones don't. */}}
 {{define "lane"}}{{$p := .P}}{{with .V}}<div class="lane{{if .After}} after-lane{{end}}{{if .Began}} began-lane{{end}}"><p class="lane-n"><span>{{.Label}}</span> <b>{{.N}}</b></p><a class="track-link" href="{{$p.Link .Href}}" aria-label="{{.Name}}"><svg class="track" role="img" aria-label="{{.Name}}" width="100%" height="44">
 <rect class="ground" x="0" y="0" width="100%" height="100%" rx="2"/>{{range .Ground.Nights}}<rect class="night" x="{{.X}}" y="0" width="{{.W}}" height="100%"/>{{end}}{{range .Ground.Unread}}<rect class="unread" x="{{.X}}" y="0" width="{{.W}}" height="100%"/>{{end}}
 {{range .Ground.Bands}}<g class="inc {{.Kind}}">{{if not .Before}}<line class="pad" x1="{{.From}}" x2="{{.From}}" y1="0" y2="100%"/>{{end}}<rect class="wash" x="{{.From}}" y="0" width="{{.W}}" height="100%"/>{{if not .After}}<line class="pad" x1="{{.To}}" x2="{{.To}}" y1="0" y2="100%"/>{{end}}{{if not .Before}}<line class="edge" x1="{{.From}}" x2="{{.From}}" y1="0" y2="100%" transform="translate(-4 0)"/>{{end}}{{if not .After}}<line class="edge" x1="{{.To}}" x2="{{.To}}" y1="0" y2="100%" transform="translate(4 0)"/>{{end}}</g>{{end}}
-{{range .Stones}}<circle class="s {{.Class}}{{with .Size}} {{.}}{{end}}" cx="{{.X}}" cy="{{.Y}}" r="6"/>{{end}}{{range .Stones}}{{if .Count}}<text class="sc {{.Class}}{{if gt (len .Count) 2}} long{{end}}" x="{{.X}}" y="{{.Y}}" text-anchor="middle" dominant-baseline="central">{{.Count}}</text>{{end}}{{end}}
+{{range .Stones}}<circle class="s {{.Class}}{{with .Size}} {{.}}{{end}}" cx="{{.X}}" cy="{{.Y}}" r="6">{{with .Title}}<title>{{.}}</title>{{end}}</circle>{{end}}
 </svg></a></div>{{end}}{{end}}

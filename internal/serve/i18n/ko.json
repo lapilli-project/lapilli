@@ -5043,5 +5043,10 @@
  "proposal #%d won't be taken back": "제안 #%d은(는) 되돌리지 않아요",
  "sheet|After": "바꾼 뒤",
  "sheet|Began": "시작",
- "Each stone is the firings of one kind in four hours, with how many.": "표시 하나는 4시간 동안 같은 종류의 알림이고, 숫자는 건수예요."
+ "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more.": "표시 하나는 4시간 동안 같은 종류의 알림이에요. 작은 것은 1건, 중간은 2~9건, 큰 것은 10건 이상이에요.",
+ "See proposal #%d": "변경 제안 #%d 보기",
+ "sheet|%02d:00": "%02d시",
+ "Fired every day, in the hour from %s.": "매일 %s대에 울렸어요.",
+ "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "7일 중 %[1]d일, %[2]s대에 울렸어요.",
+ "Fired %[1]d times, %[2]s to %[3]s.": "%[2]s부터 %[3]s까지 %[1]d번 울렸어요."
 }

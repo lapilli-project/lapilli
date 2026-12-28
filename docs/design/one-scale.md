@@ -35,7 +35,8 @@ A value moves where `TestContrast` or `TestChartFillsApart` says so, never
 the test. The other tokens (lines, chart fills, the board's sand and stones)
 are taken to the same cool ground. Nothing in the stylesheet is olive or
 cream after it. A stone that caught something is white in a blue ring, one
-that caught nothing is navy; in the dark a navy stone has a light rim.
+that caught nothing is navy; in the dark it is a mid slate with no rim
+(`--stone-nothing`), so that it doesn't read as a ring.
 
 The site keeps its own palette until it is redrawn; its copy of the tokens
 says so.
@@ -65,7 +66,9 @@ every page. More, its groups and its counts stay.
    first. With one missed it takes twice the width on `--bad-fill`, its number
    the page's largest, with the latest three incidents, each a link with when
    it began, and how many more; with none missed it is as wide as the rest. Each of
-   the others: its sign and name, its number, one line. The state's word is
+   the others: its sign and name, its number, and short lines, each part on its
+   own (precision: under the line, then the change; what woke people: what is
+   counted and the hours, then the change). The state's word is
    read out where the sign alone shows it. The sparklines go to "Last week's
    other figures", with the trends.
 3. The notices that say what isn't known, as they are.
@@ -98,14 +101,19 @@ in a band is a stone in an incident.
   reason takes the column.
 - Under the track, one line: the reason; and, where the rule makes one, the
   pattern the board looks for (every day at the same hour, one run of
-  firings) with its link, found over the week drawn.
+  firings) with its link, found over the week drawn and said without the
+  rule's name: "Fired every day, in the hour from 01:00." A row with a
+  backtest says no daily pattern: the change is its message.
+- While the rule's proposal isn't finished with, the row's filled button is
+  "See proposal #1", then "Look at the rule": no "Propose it" turned off.
 
 A stone is a firing, at its quarter of an hour. Two closer than 2.1% of the
 week are stacked: the middle row, then above, then below. When a fourth row
 would be needed, both of the item's tracks are drawn by four hours instead:
 a stone for each kind in each four hours, in three sizes (1, 2 to 9, 10 or
-more), with its count in it from 2 up, and a line that says so. So 10,000
-firings are at most 42 places, not a black bar.
+more), none wider than a slot of a 600 px track, with no digits: each has its
+count as its title, and a line under the track says what the sizes are. So
+10,000 firings are at most 42 places, not a black bar.
 
 A track is an inline SVG with no `viewBox`, its positions in per cent, so
 that it stretches and its stones don't, with no `style` attribute (the
@@ -129,15 +137,13 @@ and draws the first track alone, until the next digest.
 - A stretch of the week no run has read is drawn with a dashed edge and is
   "not known" in the legend; a row's number is "–" where the whole week is.
 - An incident's track has "Began" and the time beside it.
-- The pattern is the board's sentence, with a link to the quiet window form
-  (for a reader who may write) or to its firings. A run is said where there
-  is no daily pattern.
+- What an item's line speaks of is in parentheses after it, and left out
+  where "Began" says the same time beside the track.
+- "of firings caught something" is read out alone in the precision cell, and
+  the incidents missed say no "as the week before" under their names.
 - What the week's precision is judged against stays, as a quiet line under
   the band. "Compared with the week before" stays with it.
-- A count of three figures ("214") has no room where the track is narrower
-  than 900 px, and is left out; its stone is the largest.
-- Below 960 px the grouped form's stones are smaller and have no counts, which
-  wouldn't fit; the track's name and the number beside it have them.
+- On a track narrower than about 560 px the grouped sizes are smaller still.
 - "More" is a heading read out, not shown. The items after three end the
   sheet's section.
 - Between 960 and 1200 px the band is four across with a missed incident on a

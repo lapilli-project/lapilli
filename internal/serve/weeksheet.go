@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"maps"
 	"net/url"
@@ -56,10 +57,14 @@ type sheetGround struct {
 }
 
 // sheetStone is a firing, or, grouped, those of one kind in four hours: its
-// kind ("w" caught, "b" caught nothing, "u" not judged), its place, its size
-// in the grouped form, and the count in it.
+// kind ("w" caught, "b" caught nothing, "u" not judged), its place, and its size
+// in the grouped form.
 type sheetStone struct {
-	X, Y, Class, Size, Count string
+	X, Y, Class, Size string
+	// N and Title are, of a grouped stone, its firings and their number in
+	// words.
+	N     int
+	Title string
 }
 
 // sheetTrack is one track of an item: its label and number beside it, what
@@ -95,6 +100,12 @@ type sheetWeek struct {
 	// Grouped says the tracks are drawn by four hours.
 	Grouped bool
 	Pattern *sheetPattern
+}
+
+// Began says one of the row's tracks already says that time, as "Began" and
+// the time beside it.
+func (w *sheetWeek) Began(at string) bool {
+	return slices.ContainsFunc(w.Tracks, func(t sheetTrack) bool { return t.Began && t.N == at })
 }
 
 // sheetView is what the sheet's rows share: the days over them and the
@@ -246,9 +257,9 @@ func stackStones(qs []quarterStones) (out []sheetStone, ok bool) {
 	return out, true
 }
 
-// grouped draws a stone for each kind in each four hours, in three sizes,
-// with its count from two up.
-func grouped(qs []quarterStones) []sheetStone {
+// grouped draws a stone for each kind in each four hours, in three sizes (1,
+// 2 to 9, 10 or more), with no digits in it: its count is its title.
+func grouped(l string, qs []quarterStones) []sheetStone {
 	var slots [sheetSlots][3]int
 	for _, q := range qs {
 		i := min(sheetSlots-1, int(q.at*sheetSlots))
@@ -270,11 +281,7 @@ func grouped(qs []quarterStones) []sheetStone {
 			case n >= 2:
 				st.Size = "s2"
 			}
-			if n >= 1000 {
-				st.Count = strconv.Itoa(n/1000) + "k"
-			} else if n >= 2 {
-				st.Count = strconv.Itoa(n)
-			}
+			st.N, st.Title = n, trCount(l, n, 0, "1 firing", "%d firings", n)
 			out = append(out, st)
 			row++
 		}
@@ -408,7 +415,7 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 			}
 			for k, x := range qs {
 				if w.Grouped {
-					drawn[k] = grouped(x)
+					drawn[k] = grouped(l, x)
 				}
 				n, words := countWords(l, x)
 				tk := sheetTrack{N: strconv.Itoa(n), Firings: n, Stones: drawn[k], Ground: ground, Href: s.ruleFirings(c.Rule, v.From, v.To)}
@@ -434,7 +441,7 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 					seen[st.Class] = true
 				}
 			}
-			w.Pattern = s.sheetPattern(l, c.Rule, units[c.Rule], in)
+			w.Pattern = s.sheetPattern(l, c.Rule, units[c.Rule], in, c.Test != nil)
 		case c.Lead.Incident != "":
 			// An incident missed, with no rule: the bands alone.
 			j := slices.IndexFunc(in.incs, func(x ledger.Incident) bool { return x.ID == c.Lead.Incident })
@@ -492,23 +499,43 @@ func clockOfMinutes(m int) string {
 	return time.Date(0, 1, 1, 0, m, 0, 0, time.UTC).Format("15:04")
 }
 
-// sheetPattern is what the board would say of the rule's firings of the week
-// drawn: every day at the same hour, else one run of firings; nil for
-// neither.
-func (s *Server) sheetPattern(l, rule string, units []readUnit, in sheetIn) *sheetPattern {
+// sheetPattern is the pattern the board's finder sees in the rule's firings of
+// the week drawn, said without the rule's name, which the row has: every day
+// at the same hour, else one run of firings; nil for neither. On a row with a
+// backtest the daily one is left out: the change is what the row says.
+func (s *Server) sheetPattern(l, rule string, units []readUnit, in sheetIn, tested bool) *sheetPattern {
 	units = mergeUnits(units)
 	cands := findDailies(units, s.cfg.Loc, s.l.Day, in.t.o.NotJudged)
 	if len(cands) == 0 {
 		cands = findRuns(units)
+	} else if tested {
+		return nil
 	}
 	if len(cands) == 0 {
 		return nil
 	}
 	best := slices.MaxFunc(cands, func(a, b readFound) int { return a.Firings - b.Firings })
-	r := s.sayRead(l, best, 1, nil, nil, nil, in.t.o)
 	q := url.Values{"rule": {rule}, "from": {askTime(best.From, s.cfg.Loc)}, "to": {askTime(best.To, s.cfg.Loc)}}
-	p := &sheetPattern{What: r.What, Link: readLink{Text: tr(l, "Its firings"), Href: "/firings?" + q.Encode()}}
+	p := &sheetPattern{Link: readLink{Text: tr(l, "Its firings"), Href: "/firings?" + q.Encode()}}
+	if best.Kind != readDaily {
+		from, to := clockWords(l, s.cfg.Loc, best.From, best.To)
+		p.What = trBDI(l, "Fired %[1]d times, %[2]s to %[3]s.", best.Firings, from, to)
+		return p
+	}
+	var hours []string
+	for _, h := range best.Hours[:min(len(best.Hours), 6)] {
+		hours = append(hours, fmt.Sprintf(trIn(l, "sheet", "%02d:00"), h))
+	}
+	if len(best.Hours) > len(hours) {
+		hours = append(hours, "…")
+	}
+	if best.Days >= 7 {
+		p.What = trBDI(l, "Fired every day, in the hour from %s.", strings.Join(hours, ", "))
+	} else {
+		p.What = trBDI(l, "Fired on %[1]d of the 7 days, in the hour from %[2]s.", best.Days, strings.Join(hours, ", "))
+	}
 	// The quiet window of a daily one, for a reader who may add it.
+	r := s.sayRead(l, best, 1, nil, nil, nil, in.t.o)
 	if i := slices.IndexFunc(r.Links, func(x readLink) bool { return x.Write }); i >= 0 {
 		p.Add = &r.Links[i]
 	}

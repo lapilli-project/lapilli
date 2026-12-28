@@ -30,6 +30,9 @@ type statusCard struct {
 	// Said says the word is shown, not read out alone: it says more than
 	// the sign does.
 	Said bool
+	// OfRead says the tile's line under its number is read out alone: the
+	// band has no room for what the label already says.
+	OfRead bool
 	// Missed are, of the card of incidents missed, those it names, and More
 	// how many more there are.
 	Missed []missedLine
@@ -279,6 +282,7 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledge
 		}
 		if c.Tile.key == "Precision" {
 			out.Precision = &c.Tile
+			c.OfRead = c.Tile.Of == tr(l, "of firings caught something")
 			if c.State == stateWarn {
 				c.Word, c.Said = tr(l, "Under %s", percentOf(noisyAt(o).Precision)), true
 			}
@@ -294,6 +298,10 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledge
 	for i := range out.Cards {
 		if c := &out.Cards[i]; c.Tile.key == "Incidents missed" && c.State == stateBad {
 			c.Missed, c.More = out.Missed, out.MissedMore
+			// The incidents named say more than that nothing changed.
+			if len(c.Missed) > 0 && c.Tile.Delta == tr(l, "as the week before") {
+				c.Tile.Delta = ""
+			}
 		}
 	}
 	return out

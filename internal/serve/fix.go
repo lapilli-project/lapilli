@@ -260,9 +260,12 @@ func fixCards(l string, items []lookItem, lines []ruleLine, span string, waits m
 		c.N = i
 		if c.ProposeFor != "" {
 			c.Waiting = waits[c.Rule]
-			c.FirstPropose, proposes = !proposes, true
 			if c.Waiting != 0 {
+				// The sheet says no reason beside one waiting: the link
+				// to it is its button.
 				c.FirstWaiting, waiting = !waiting, true
+			} else {
+				c.FirstPropose, proposes = !proposes, true
 			}
 		}
 		out = append(out, c)
