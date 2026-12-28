@@ -5040,5 +5040,8 @@
  "an undo made in advance names the incident missed": "un deshacer preparado de antemano indica el incidente que se pasó por alto",
  "taking back a change that missed an incident": "deshaciendo un cambio que no detectó un incidente",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: deshace #%d en %s, que no detectó %s, que la regla, tal como era, habría detectado: #%d restaura la regla",
- "proposal #%d won't be taken back": "la propuesta #%d no se deshará"
+ "proposal #%d won't be taken back": "la propuesta #%d no se deshará",
+ "sheet|After": "Con el cambio",
+ "sheet|Began": "Inicio",
+ "Each stone is the firings of one kind in four hours, with how many.": "Cada piedra son los disparos de un tipo en cuatro horas, con su número."
 }

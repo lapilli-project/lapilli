@@ -5040,5 +5040,8 @@
  "an undo made in advance names the incident missed": "事前に承認された取り消しには、見逃したインシデントが必要です",
  "taking back a change that missed an incident": "インシデントを見逃した変更の取り消し",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: %[2]s の #%[1]d は、変更前のルールなら検知できた %[3]s を見逃したため取り消します: #%[4]d でルールを元に戻します",
- "proposal #%d won't be taken back": "提案 #%d は取り消されません"
+ "proposal #%d won't be taken back": "提案 #%d は取り消されません",
+ "sheet|After": "変更後",
+ "sheet|Began": "開始",
+ "Each stone is the firings of one kind in four hours, with how many.": "石 1 つは 4 時間ぶんの同じ種類の発火で、数字はその件数です。"
 }

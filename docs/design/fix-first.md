@@ -4,6 +4,10 @@ Status: accepted, 2026-12-22. Changes the overview's order of
 [the board](board.md) and [the renewal](ui-renewal.md), and the "where a
 kind is drawn" rule of [the web UI](ui.md#status-colours).
 
+[One week on one scale](one-scale.md) changes the look of this first screen:
+the status cards are one strip, the cards of What to fix first are rows of one
+sheet with the week drawn in them, and the board is under More.
+
 ## The problem
 
 What Lapilli knows that nothing else does is one line: with this "for", 41

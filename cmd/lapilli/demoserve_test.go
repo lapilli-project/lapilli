@@ -260,8 +260,8 @@ func TestDemoServe(t *testing.T) {
 	for page, says := range map[string][]string{
 		"": {"Week of 2026-11-09", "Compared with the week before.", "Precision 13% ⚠\uFE0E Under 20% of firings caught something",
 			"Firings 23", "Incidents missed 1 ✕ Missed of 3", "Woken for nothing 8", "✕ 1 incident missed",
-			"CheckoutLatencyP99 Raise for: 1m → 5m Firings as it is: 14 → with the change: 2", "still catches the 1 incident it caught", "up to 4m later",
-			"INC-43 Orders stuck add a rule that catches it, or lower a threshold no alert caught it 11-14 03:05"},
+			"CheckoutLatencyP99 Raise for: 1m → 5m", "Now 14 After 2", "still catches the 1 incident it caught", "up to 4m later",
+			"INC-43 Orders stuck add a rule that catches it, or lower a threshold", "Began 11-14 03:05 no alert caught it 11-14 03:05"},
 		// The week before's are replayed too: INC-38 and INC-39 are caught as
 		// INC-41 and INC-42 are, INC-40 is missed like INC-43, and none is
 		// said missed that wasn't.

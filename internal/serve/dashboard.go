@@ -457,6 +457,7 @@ type dashboard struct {
 	// whole week began, with a team picked.
 	unownedLately bool
 	Fixes         []fixCard     `json:"-"`
+	Sheet         *sheetView    `json:"-"`
 	After         []afterChange `json:"-"`
 	// ByNothing says some rule entry judges its rules by nothing: the
 	// stones' legend says those not judged may be so for that.
@@ -896,7 +897,8 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Fixes = fixCards(l, v.Items, lines, look.span, waits)
-	if err := s.linkStones(ctx, v.Fixes, "suggestions"); err != nil {
+	if v.Sheet, err = s.sheet(ctx, l, &v, sheetIn{t: t, o: o, team: team, incs: incs, last: last,
+		replayedFrom: replayedFrom, tried: tried}); err != nil {
 		return nil, err
 	}
 	if s.role(r) < editor {
@@ -911,6 +913,12 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+// MissedSince says an incident on the board was missed after the week the
+// overview shows: the board is then open.
+func (d dashboard) MissedSince() bool {
+	return d.Board != nil && slices.ContainsFunc(d.Board.MissedAt, func(at time.Time) bool { return !at.Before(d.To) })
 }
 
 // movedCount is how many of people's verdicts are to be looked at again,

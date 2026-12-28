@@ -68,6 +68,8 @@ type fixBacktest struct {
 	Incidents     int
 	// Later is the most any of them would be caught later, "" for no later.
 	Later string
+	// sugg is the suggestion it is of.
+	sugg *verdict.Suggestion
 }
 
 // Line is the rule file's line with v, "" with none.
@@ -83,7 +85,7 @@ func (b fixBacktest) Line(v string) string {
 
 func fixTestOf(x *verdict.Suggestion, keep bool, span string) *fixBacktest {
 	b := &fixBacktest{Keep: keep, From: durationOrNone(x.For), To: durationOrNone(x.NewFor),
-		Before: x.Before.Firings, After: x.After.Firings, Span: span, Incidents: x.Incidents}
+		Before: x.Before.Firings, After: x.After.Firings, Span: span, Incidents: x.Incidents, sugg: x}
 	if keep {
 		b.From, b.To = durationOrNone(x.KeepFiringFor), durationOrNone(x.NewKeepFiringFor)
 	}
@@ -127,6 +129,8 @@ type fixCard struct {
 	// TeamPropose says the reader, an editor of its team alone, may propose
 	// it (bounds.go).
 	TeamPropose bool
+	// Week is its row of the overview's sheet; nil on a rule's page.
+	Week *sheetWeek
 	// FirstPropose and FirstWaiting say it is the first card that may say
 	// why its proposal is off: to a reader who may propose none, and for a
 	// proposal waiting.

@@ -5040,5 +5040,8 @@
  "an undo made in advance names the incident missed": "미리 승인된 되돌리기에는 미탐인 인시던트가 있어야 해요",
  "taking back a change that missed an incident": "인시던트가 미탐인 변경 되돌리기",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: %[2]s 규칙의 #%[1]d 변경을 되돌려요. 바꾸기 전 규칙이 탐지했을 %[3]s 인시던트가 미탐이었어요: #%[4]d이(가) 규칙을 복원해요",
- "proposal #%d won't be taken back": "제안 #%d은(는) 되돌리지 않아요"
+ "proposal #%d won't be taken back": "제안 #%d은(는) 되돌리지 않아요",
+ "sheet|After": "바꾼 뒤",
+ "sheet|Began": "시작",
+ "Each stone is the firings of one kind in four hours, with how many.": "표시 하나는 4시간 동안 같은 종류의 알림이고, 숫자는 건수예요."
 }

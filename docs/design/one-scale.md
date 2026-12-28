@@ -122,6 +122,27 @@ rows. It is in the ledger's result alone: not in `--json`, the API or the
 digest. A result kept before this has none; the row then says both numbers,
 and draws the first track alone, until the next digest.
 
+### As built
+
+- A firing's stone is at the middle of its quarter of an hour, so that one in
+  the week's first or last quarter is whole.
+- A stretch of the week no run has read is drawn with a dashed edge and is
+  "not known" in the legend; a row's number is "–" where the whole week is.
+- An incident's track has "Began" and the time beside it.
+- The pattern is the board's sentence, with a link to the quiet window form
+  (for a reader who may write) or to its firings. A run is said where there
+  is no daily pattern.
+- What the week's precision is judged against stays, as a quiet line under
+  the band. "Compared with the week before" stays with it.
+- A count of three figures ("214") has no room where the track is narrower
+  than 900 px, and is left out; its stone is the largest.
+- Below 960 px the grouped form's stones are smaller and have no counts, which
+  wouldn't fit; the track's name and the number beside it have them.
+- "More" is a heading read out, not shown. The items after three end the
+  sheet's section.
+- Between 960 and 1200 px the band is four across with a missed incident on a
+  row of its own.
+
 ## Narrow
 
 Under 1200 px the action goes under the track; under 960 px the row is one
