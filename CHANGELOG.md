@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.77.1] - 2026-12-28
+
+A change to a rule is watched after it takes effect. For four weeks, its page
+says when the rule as it was would have caught an incident the change missed,
+and an approver can approve in advance that Lapilli then takes the change
+back. Datadog monitors on the top groups, and on counts of a distribution,
+are replayed, and those on rates and long windows go by Datadog's own values.
+
+Nothing to do before upgrading. No schema change (the ledger stays at 038),
+and no change is taken back unless an approver ticked that for it. A replay
+of a Datadog monitor on a distribution, a rate or a window of 50 minutes or
+more may come out otherwise than in 0.77.0, and a few of those are now
+refused, with why (under Fixed).
+
 ### Added
 
 - For four weeks after a `for`, a threshold or turning a rule off takes
