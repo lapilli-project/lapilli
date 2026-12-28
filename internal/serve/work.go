@@ -2298,10 +2298,10 @@ func (s *Server) digest(ctx context.Context, o verdict.Options) (fresh bool, err
 				}
 			}
 		}
-		if err := s.l.AddResult(ctx, "suggestions", s.now(), from, to, orNone(sugg)); err != nil {
+		if err := s.l.AddResult(ctx, "suggestions", s.now(), from, to, keptOf(sugg)); err != nil {
 			return true, err
 		}
-		if err := s.l.AddResult(ctx, "keep_suggestions", s.now(), from, to, orNone(keep)); err != nil {
+		if err := s.l.AddResult(ctx, "keep_suggestions", s.now(), from, to, keptOf(keep)); err != nil {
 			return true, err
 		}
 		if err := s.l.ReplaceResult(ctx, "unrecorded", s.now(), from, to, orNoneOf(unrec)); err != nil {
@@ -3513,13 +3513,6 @@ func (s *Server) tellDigest(ctx context.Context, in digestIn, week string, fresh
 		}
 	}
 	return s.l.TellOnce(ctx, "digest-told", week, "digest.ready", told)
-}
-
-func orNone(s []verdict.Suggestion) []verdict.Suggestion {
-	if s == nil {
-		return []verdict.Suggestion{}
-	}
-	return s
 }
 
 // prune drops, once a day, what is older than --keep.
