@@ -842,7 +842,6 @@ textarea { width: 100%; padding: var(--sp-2) var(--sp-2); }
 /* Administration pages (design review, admin): a field is a human label with its flag small after it and a line under it; a page with sections has a list of them at the top. */
 code.flag { font-size: var(--fs-xs); color: var(--dim); }
 code.nb, code.flag { white-space: nowrap; } /* a flag, whole: a line would end after its hyphen */
-time { white-space: nowrap; } /* a date, whole (wholedates.go) */
 td.by > bdi { display: inline-block; min-width: 5.25rem; } /* who did it: a short name stays whole, a long one still breaks */
 .criteria .field > label:has(+ code.flag) { display: inline-block; }
 .criteria .field > code.flag + :is(input, select) { display: block; }
@@ -1893,6 +1892,8 @@ details.older-comments > summary { color: var(--accent); cursor: pointer; }
    heading, a title and a tile's label break so that the lines are of about
    a length, not a word and then a last one. */
 .date { white-space: nowrap; }
+/* A day that is a tile's number, whole in a phone's half-width tile. */
+@media (max-width: 599.98px) { .tile-value > .date { font-size: var(--fs-l); } }
 h1, h2, h3, .tile-label { text-wrap: balance; }
 /* A picked row is told by its colour, a line at its start and the box:
    the box alone is 18 px of a row, and a row's hover is 1.04 to the

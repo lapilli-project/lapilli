@@ -721,9 +721,6 @@ type Server struct {
 	wait waitingCache
 	// menus keeps the counts beside Rules and Incidents.
 	menus menuCache
-	// keepDates says the pages are laid out for a reader: their dates are
-	// kept whole (wholedates.go).
-	keepDates atomic.Bool
 	// healthy keeps the data sources that are down, for the frame.
 	healthy healthCache
 	// saidRules are the rules as last read, for what they say.
@@ -1344,7 +1341,7 @@ func (s *Server) Run(ctx context.Context) error {
 	// first read: in the background, never on a request.
 	go s.readFingerprint(ctx, fingerprintStart)
 	srv := &http.Server{
-		Handler:           s.listenedHandler(),
+		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      2 * time.Minute,

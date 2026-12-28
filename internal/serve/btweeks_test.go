@@ -81,6 +81,13 @@ func TestProposalPageWeeks(t *testing.T) {
 			t.Errorf("no %q:\n%s", want, got)
 		}
 	}
+	// Each day of the backtest's sentence whole (dated).
+	day := func(at time.Time) string {
+		return `<span class="date">` + at.In(s.cfg.Loc).Format("2006-01-02") + `</span>`
+	}
+	if want := "Backtested from " + day(from) + " to " + day(now) + ", as the rule is now and as proposed."; !strings.Contains(got, want) {
+		t.Errorf("no %q:\n%s", want, got)
+	}
 	got = page("Counted", &backtest{Before: side{Firings: 18}, After: side{Firings: 5}, Weeks: weeksOf(true)})
 	if !strings.Contains(got, "Firings, as proposed against now, over the whole weeks: fewer in 2") || strings.Contains(got, "Caught nothing") {
 		t.Errorf("nothing judged:\n%s", got)

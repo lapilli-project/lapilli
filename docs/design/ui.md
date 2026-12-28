@@ -388,10 +388,10 @@ hold are on the same navy: the language and the account are at the menu's
 end, and the search is the header's link.
 
 On the navy the focus ring is white, and the accent's inside a list or panel
-of its own colour. A date is never broken at its hyphen: a server that
-listens puts each date of a page's text in a `<time>` (`wholedates.go`), so
-that a date and its time break, if they must, at the space; what is copied
-is the text as it was.
+of its own colour. A date is not broken at its hyphen: where a sentence or a heading holds one
+that could wrap there, the template marks it as one word (`span.date`, by
+`dated` and its helpers in `wbr.go`), so that a date and its time break, if
+they must, at the space; the text is as it was, so what is copied is too.
 
 ### Status notices
 

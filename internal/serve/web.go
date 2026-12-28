@@ -1208,11 +1208,7 @@ func (s *Server) renderStatus(w http.ResponseWriter, r *http.Request, name strin
 	if code != http.StatusOK {
 		w.WriteHeader(code)
 	}
-	out := b.Bytes()
-	if s.keepDates.Load() {
-		out = wholeDates(out)
-	}
-	w.Write(out)
+	w.Write(b.Bytes())
 }
 
 // Problems is how many things the frame says are wrong: the data sources

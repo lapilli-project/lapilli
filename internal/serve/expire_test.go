@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestProposalsExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, body := getAs(t, s.Handler(), fmt.Sprintf("/proposals/%d", old), "ed@example.com")
-	if code != http.StatusOK || !strings.Contains(body, "closes as expired on") {
+	if code != http.StatusOK || !regexp.MustCompile(`closes as expired on <bdi><span class="date">[0-9]{4}-[0-9]{2}-[0-9]{2}</span> [0-9:]+</bdi>: <code class="nb">--proposals-expire</code>`).MatchString(body) {
 		t.Errorf("its page doesn't say when it closes: %d", code)
 	}
 	// Twenty days on: not yet.

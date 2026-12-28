@@ -12,7 +12,7 @@
 
 <h2>{{t "Does it help?"}}</h2>
 {{if .ThenNow}}
-<p class="quiet">{{.ThenText}}</p>
+<p class="quiet">{{dated .ThenText}}</p>
 <p class="quiet">{{t "Not all of the change need be Lapilli's doing."}}</p>
 <section class="tiles tier" aria-label="{{t "Then and now"}}">
 {{range .ThenNow}}<div class="tile">
@@ -23,7 +23,7 @@
   {{template "tiledelta" .}}
 </div>{{end}}
 </section>
-{{else}}<p class="quiet">{{.NotYet}}</p>{{end}}
+{{else}}<p class="quiet">{{dated .NotYet}}</p>{{end}}
 
 <section class="card wide">
   <h2>{{t "Rule changes, predicted and measured"}}</h2>
@@ -47,7 +47,7 @@
 {{with .Record}}
 <section class="tiles tier" aria-label="{{t "The record"}}">
   <div class="tile"><div class="tile-label">{{t "Latest incident written down"}}</div>
-    <div class="tile-value{{if .Quiet}} status-warn{{end}}">{{if .LastIncident.IsZero}}{{t "none yet"}}{{else}}{{day $loc .LastIncident}}{{end}}</div>
+    <div class="tile-value{{if .Quiet}} status-warn{{end}}">{{if .LastIncident.IsZero}}{{t "none yet"}}{{else}}{{dated (day $loc .LastIncident)}}{{end}}</div>
     <div class="tile-of">{{if .Quiet}}{{t "none in %d days" $.View.QuietDays}}{{else}}{{t "started"}}{{end}}</div><div class="tile-delta"> </div></div>
   <div class="tile"><div class="tile-label">{{t "Impact windows to decide, four weeks"}}</div>
     <div class="tile-value">{{.Undecided}}</div>
