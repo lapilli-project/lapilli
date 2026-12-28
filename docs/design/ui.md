@@ -170,10 +170,10 @@ text colour (`--ok`), a wash (`--ok-wash`) and a line (`--ok-line`).
 
 | Kind | What it means | Light: text, wash, line | Dark: text, wash, line | Sign |
 |---|---|---|---|---|
-| `ok` | fine, done, as predicted | `#1b6a4c`, `#e3f1e9`, `#3f9068` | `#86d4ac`, `#1d332a`, `#468a6a` | ✓ |
-| `warn` | needs a person's look: noisy, stale, waiting for approval, going nowhere | `#8a5a00`, `#f8eed5`, `#ad7f22` | `#e6b450`, `#3a311d`, `#a07a2c` | ⚠︎ |
-| `bad` | failed, missed, overdue, given up | `#a3271b`, `#fbebe8`, `#c65b4f` | `#ef8a7e`, `#3d2422`, `#ba645a` | ✕ (✗ for missed, as before) |
-| `info` | under way, or in effect now | `--on-blue`, `--tint-blue`, `#6389be` | `--on-blue`, `--tint-blue`, `#5b7ea8` | ↻ under way, ● in effect |
+| `ok` | fine, done, as predicted | `#0a6349`, `#d8f0e5`, `#2f8a68` | `#7fd8b2`, `#13352b`, `#468a6e` | ✓ |
+| `warn` | needs a person's look: noisy, stale, waiting for approval, going nowhere | `#7a4900`, `#fcedc9`, `#a4741a` | `#f2c161`, `#392c13`, `#a07a2c` | ⚠︎ |
+| `bad` | failed, missed, overdue, given up | `#bd2f12`, `#fdeae5`, `#cf5c46` | `#ff9078`, `#3c1b17`, `#c0624f` | ✕ (✗ for missed, as before) |
+| `info` | under way, or in effect now | `--on-blue`, `--tint-blue`, `#5c86bd` | `--on-blue`, `--tint-blue`, `#5b7ea8` | ↻ under way, ● in effect |
 | `unknown` | not known: no record, not judged | `--dim`, `--panel`, `--line-ui` | the same | ? or – |
 
 A notice's sign leads it, in its text colour. Not known's, a "?", is drawn
@@ -182,14 +182,22 @@ question mark left there, not as a sign as ✓, ⚠︎, ✕ and ↻ do. In a cel
 a badge or beside its word ("? not judged") it stays bare.
 
 The ok green is a cool one, a teal-green as Argo CD's, told apart from
-the olive of the accent. Each text colour is 4.5:1 or more on its wash,
+the blue of the accent. Each text colour is 4.5:1 or more on its wash,
 the card, the background and the panel; ink, dim and the accent are 4.5:1
 or more on each wash, as a notice's body is ink, its quiet words dim and
-its links olive; each line, and a link's underline (`--line-ui`), is 3:1
+its links blue; each line, and a link's underline (`--line-ui`), is 3:1
 or more on the card, the background and the wash. `TestContrast` holds
 every one of these pairs, in light and dark, and resolves a token that
 names another (`var(--x)`), so a change to the palette that breaks one
 fails.
+
+The palette is the mark's (docs/design/one-scale.md, "The palette"):
+nothing in the stylesheet is olive or cream. Beyond the kinds, `--bad-fill`
+and `--on-bad-fill` are a filled block that says something is bad, and the
+sidebar has its own tokens, the same navy in light and dark: `--rail`,
+`--on-rail`, `--rail-dim` (its quiet text), `--rail-on` (the page it is on),
+`--rail-line` (a field's edge there), `--rail-warn` and `--rail-bad` (the
+counts). `TestContrast` holds their pairs too.
 
 A diff's `+` and `−` lines are `--ok` and `--bad`. The incidents chart's fills
 (`--viz-good`, `--viz-warn`, `--viz-bad`: caught, only noisy rules,
@@ -228,9 +236,9 @@ it is on draws them:
   what it says; the banners above every page (changes paused, the
   server's work, its error) are notices too.
 
-The olive accent keeps what can be done (links, buttons, the focus ring,
+The blue accent keeps what can be done (links, buttons, the focus ring,
 the page a reader is on, a hint that suggests an action, "rules changed"
-marks); the blue and the warm grey of the charts keep what caught
+marks); the blue and the slate grey of the charts keep what caught
 something and what didn't (stones, strips, timelines); the lavender ramp
 keeps where the noise is, how much, not a status, with the quiet windows'
 marks. The Noisy badge, which was lavender, is warn.
@@ -254,9 +262,10 @@ rest are written in the template that draws them.
 Three were left open, and are so: catching up is info, as Lapilli does it
 by itself and nothing is for a person to do (behind, on Outcomes, the
 same); a task doing is info with open, both under way, as lavender was the
-noise's; and the sidebar's counts have no colour, as each is a number whose
+noise's; and More's counts have no colour, as each is a number whose
 word ("to approve", "open") is read out but not shown, so a colour there
-would say a state alone.
+would say a state alone. The two counts beside Rules and Incidents are said in
+words ("1 noisy", "1 missed"), so they are amber and coral.
 
 ### Two rules
 
@@ -341,46 +350,55 @@ kind's contrast in a browser, in light and dark.
 
 The page fills the window beside the sidebar, from the left, with no
 centred column: a gutter of `--sp-6` (`--sp-4` on a phone), stopping at
-120rem; a line of text keeps 46rem. The breadcrumb, search and account row
-is a bar: the sidebar's ground, a hairline under it, edge to edge.
+120rem; a line of text keeps 46rem.
 
 ### The rows
 
-Top to bottom, the frame goes from the whole to the part: what is global,
-where the reader is, what this page is looked at for, and then the content.
-On a screen 960 CSS px wide or more:
+On a screen 960 CSS px wide or more, what is global is in the sidebar, navy
+in light and in dark, and the page has what is its own.
 
-1. **The top bar**, the first row of the page: the breadcrumb on the left,
-   and on the right, the tools of the whole of Lapilli: what the server is
-   doing, the search, and the account (who is signed in) where someone is,
-   else the language, as a compact picker.
-   The search, the language and the account were under the breadcrumb, in
-   the row of the team and the period, so that they read as filters of the
-   page; as in Grafana's top bar, they are above it now.
+The sidebar, top to bottom: the mark and name; the search; the pages; and,
+at its foot, once, "read-only" where no one is named and the reader may
+change nothing, and the account (who is signed in) where someone is, else
+the language, as a picker whose list opens upwards. The search's submit is
+an icon in its field. The search page has no search in the sidebar, as its
+form is in the page: there is one search landmark on a page.
+
+The page, top to bottom:
+
+1. **The top bar**: the breadcrumb of a deep page (an item's, such as a
+   rule's) on the left, and what the server is doing on the right. A page of
+   the menu starts with its title: the sidebar marks where the reader is,
+   and the bar is left out where it would hold nothing.
 2. **The status notices**, if there are any (below): they say what is wrong
-   with what the page shows, so they stand between the tools and the page's
-   own scope.
+   with what the page shows.
 3. **The scope**, only the team and the period (`.bar .ctx`), left-aligned,
    directly over the title. A page with neither has no such row.
 4. The title and the content.
 
-There is one account menu (`details.picker.end.acct`) at the top bar's right
-end, and the language is a row of it, "Language", which opens to the links
+There is one account menu (`details.picker.end.acct`), at the sidebar's
+foot, and the language is a row of it, "Language", which opens to the links
 (the one chosen `aria-current="true"`, each with `lang` and `hreflang`, and
 "Browser's language"). Where someone is signed in, its summary is their
 name and the menu holds their role, the Language row and Sign out. Where no
 one is (no sign-in, or signed out), its summary is the language the page is
 in, by its own name, with "Language" read out before it, and the menu is the
-Language row, open. The sidebar has no language. On a narrow screen nothing
-of this changes: the language and the account are at the menu's end, and
-the search is the header's link.
+Language row, open. On a narrow screen the header, the menu and what they
+hold are on the same navy: the language and the account are at the menu's
+end, and the search is the header's link.
+
+On the navy the focus ring is white, and the accent's inside a list or panel
+of its own colour. A date is never broken at its hyphen: a server that
+listens puts each date of a page's text in a `<time>` (`wholedates.go`), so
+that a date and its time break, if they must, at the space; what is copied
+is the text as it was.
 
 ### Status notices
 
 The notices of the frame are lines a reader can act on, not log lines.
 
 - **What the server is doing** is one quiet line at the top bar's right end,
-  before the search, verb first and ending in an ellipsis ("↻ Sending the
+  verb first and ending in an ellipsis ("↻ Sending the
   weekly digest…", "↻ Backtesting 2026-11-03 10:00 → 11:00…", with a
   percentage in place of the ellipsis while every firing is judged again).
   It was a full-width blue box on every page, with a fragment in it ("the
@@ -441,6 +459,13 @@ groups, each named, never a link:
 | Monitoring | Goals `/goals`, Alert history `/firings` |
 | Improve | Tasks `/tasks`, Proposals `/proposals`, Outcomes `/outcomes`, Quiet windows `/windows`, Marked windows `/marked` |
 | Administration | Summary `/manage`, Teams `/teams`, Roles `/roles`, Data sources `/sources`, Run history `/runs`, Scheduled reports `/reports`, Activity log `/activity`, Settings `/settings`, Cleanup `/orphans` |
+
+Beside Rules the menu says how many are noisy ("1 noisy", amber), and beside
+Incidents how many were missed ("1 missed", coral): the last whole week's, of
+the team in effect, judged as the overview's status cards are, so the two
+agree. There is no count at none, or where it isn't known. They are said in
+words, and are no part of More's counts. They are worked out once for each
+state of the ledger, week and team (`Server.menu`, bounded), not once a page.
 
 The groups answer three questions: what is happening (Monitoring), what to
 do about it (Improve: the tasks and proposals, how the changes did, and the
@@ -525,8 +550,8 @@ inside itself, not a list that pushes the page down. It ends with the
 language, each a link, and who is signed in with the sign-out button, as
 two plain lists, and the account picker is left out there, as it would say
 them twice. The search link goes to the search page, whose form is the
-page's own; the top bar's search form is shown there and nowhere else at
-this width, under the title (a phone's first screen says where it is before
+page's own; the search page's form is shown there and no other at this
+width, under the title (a phone's first screen says where it is before
 it asks for typing), and the menu's label there is "Menu · Search".
 The word beside the mark is read out, not shown, under 600 px. The
 breadcrumb is shown only on the page of an item (a rule's), where the
@@ -576,9 +601,9 @@ team's (`name="bar-ctx"`). Both stay on one row at 320 px in every language,
 and the team's name keeps the room that is left. A period alone (a rule's
 page) keeps its links at every width, and wider than 640 px the links stay.
 
-The account is at the top bar's right end, on every page (an error
-too), one `<details>` picker drawn as the team's, its list opening under it
-with its right edge on the page's, scrolling when long. Its summary is a round
+The account is at the sidebar's foot, on every page (an error too), one
+`<details>` picker, its list opening upwards, as wide as the sidebar,
+scrolling when long. Its summary is a round
 mark (1.5rem, the accent's wash) then a label. Signed in, the mark is the first
 letter of their name, upper-cased, and the label their name, "Signed in as" read
 out before it; with no one named (a server that names people, and a request
@@ -593,7 +618,7 @@ is chosen, then "›" (or "⌄" when open). It holds every language by its own n
 quiet note says it is kept in this browser (a cookie). The row is open when no
 one is signed in (it is all the menu holds) and closed when someone is; then
 comes Sign out, a `POST /auth/logout` form, for a session. A quiet "read-only"
-stands before the picker when no one is named and the server is read-only. The footer keeps
+stands above the picker when no one is named and the server is read-only. The footer keeps
 the version and the time zone.
 
 ### The mark
@@ -677,7 +702,8 @@ notifications, with Alert history marked in the sidebar as the page it is of.
 
 ### The bar
 
-The top bar has the search (below) on every page. Under it, the pages that
+The sidebar has the search (below) on every page but the search page, which
+has it in the page. Under it, the pages that
 show one team's or a period have the bar, its own row, which is the page's
 scope and nothing else, the choices of them as links: the team (all teams,
 or one) on the overview, the rules, the incidents, the tasks and the proposals; the period
@@ -696,7 +722,7 @@ the bar's search has its weeks, so that a rule it opens is over them.
 
 The bar is a toolbar on the page itself, not a card round controls with
 edges of their own (bundle 59): each choice's name before it, dim; the
-search box's name, in the top bar, read out alone (`.vh`), as its
+search box's name, in the sidebar, read out alone (`.vh`), as its
 placeholder and its button say what it is.
 
 The team is picked on every page that shows one team's: since the design

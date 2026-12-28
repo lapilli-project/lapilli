@@ -18,10 +18,13 @@ import (
 // navItem is a page in the sidebar; Count, when it has one, is how many
 // wait there: open tasks, proposals to approve. Bad is how many data
 // sources are failing, on the Data sources item, drawn as a count is.
+// Noisy, on Rules, and Missed, on Incidents, are the last whole week's, said
+// in words; they aren't part of what More counts.
 type navItem struct {
 	Page, Href, Name string
 	Count, Bad       int
 	CountText        string
+	Noisy, Missed    int
 }
 
 // topPages are those always in view in the sidebar, under no heading; the
@@ -186,8 +189,10 @@ func bare(name string) bool { return name == "error" || name == "signedout" }
 func (s *Server) nav(r *http.Request, p page) []navGroup {
 	ctx := r.Context()
 	var open map[int64]int
+	var week menuCounts
 	if !bare(p.Page) {
 		open, _ = s.waiting(ctx)
+		week = s.menu(ctx, p.Ctx.Team)
 	}
 	var out []navGroup
 	for _, g := range navLayout {
@@ -198,6 +203,10 @@ func (s *Server) nav(r *http.Request, p page) []navGroup {
 			}
 			ni := navItem{Page: it.page, Href: p.Ctx.Link(it.href), Name: it.name}
 			switch it.page {
+			case "rules":
+				ni.Noisy = week.noisy
+			case "incidents":
+				ni.Missed = week.missed
 			case "sourcelist":
 				ni.Bad = len(p.Status.Health)
 			case "tasks":

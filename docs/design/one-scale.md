@@ -30,6 +30,7 @@ From the mark. Tokens keep their names; `lapilli.css` owns them.
 | `--bad` / `--bad-wash` | `#bd2f12` / `#fdeae5` | `#ff9078` / `#3c1b17` |
 | `--bad-fill` / `--on-bad-fill` (new) | `#bd2f12` / `#fff` | `#b83a1c` / `#fff` |
 | `--rail` / `--on-rail` / `--rail-dim` / `--rail-on` (new) | `#0a2144` / `#fff` / `#b4c4dc` / `#1d3d6d` | `#061229` / `#fff` / `#b4c4dc` / `#17345f` |
+| `--rail-line` / `--rail-warn` / `--rail-bad` (new) | `#6d86ab` / `#f2c161` / `#ff9078` | the same |
 
 A value moves where `TestContrast` or `TestChartFillsApart` says so, never
 the test. The other tokens (lines, chart fills, the board's sand and stones)
