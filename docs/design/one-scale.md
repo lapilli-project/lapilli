@@ -1,0 +1,156 @@
+# One week on one scale
+
+Status: accepted, 2026-12-29. Changes the look of `lapilli serve`: the
+palette and the sidebar of [the renewal](ui-renewal.md), and the first screen
+of [What to fix first](fix-first.md). What each page knows and does stays.
+
+## The problem
+
+- The five status cards are of one size. A missed incident, the one thing
+  that can't wait, is as large as three amber cards beside it.
+- What to fix, and the week that shows why, are two blocks a screen apart: a
+  heap of stones with no time in it, then a board of hours with no rule in
+  it. That a rule fires at 01:20 every night is in neither.
+- Olive and cream are nobody's: the mark is navy, blue and coral.
+- "read-only" is said several times on one screen.
+
+## The palette
+
+From the mark. Tokens keep their names; `lapilli.css` owns them.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--bg` / `--card` / `--panel` | `#f2f5f9` / `#fff` / `#e6ecf3` | `#0c1524` / `#131f33` / `#1b2942` |
+| `--ink` / `--dim` | `#0d1d33` / `#4d5f78` | `#e9eff8` / `#a3b3c9` |
+| `--line-ui` | `#75869d` | `#7487a1` |
+| `--accent` / `--on-accent` | `#0a5fb4` / `#fff` | `#79bbf6` / `#071526` |
+| `--accent-wash` / `--accent-soft` | `#d9e8f8` / `#e9f2fb` | `#17304f` / `#14273f` |
+| `--ok` / `--ok-wash` | `#0a6349` / `#d8f0e5` | `#7fd8b2` / `#13352b` |
+| `--warn` / `--warn-wash` | `#7a4900` / `#fcedc9` | `#f2c161` / `#392c13` |
+| `--bad` / `--bad-wash` | `#bd2f12` / `#fdeae5` | `#ff9078` / `#3c1b17` |
+| `--bad-fill` / `--on-bad-fill` (new) | `#bd2f12` / `#fff` | `#b83a1c` / `#fff` |
+| `--rail` / `--on-rail` / `--rail-dim` / `--rail-on` (new) | `#0a2144` / `#fff` / `#b4c4dc` / `#1d3d6d` | `#061229` / `#fff` / `#b4c4dc` / `#17345f` |
+
+A value moves where `TestContrast` or `TestChartFillsApart` says so, never
+the test. The other tokens (lines, chart fills, the board's sand and stones)
+are taken to the same cool ground. Nothing in the stylesheet is olive or
+cream after it. A stone that caught something is white in a blue ring, one
+that caught nothing is navy; in the dark a navy stone has a light rim.
+
+The site keeps its own palette until it is redrawn; its copy of the tokens
+says so.
+
+## The sidebar
+
+Navy in light and in dark. From the top: the mark and name; the search; the
+menu; at the foot, once, read-only, and the language or who is signed in,
+whose list opens upwards. On a wide screen the top bar is then the
+breadcrumb of a deep page, and what the server is doing, alone; a page of the
+menu starts with its title. The search page keeps its form in the page. On a
+narrow screen the header, the menu and what they hold stay as they are, on
+navy.
+
+Rules says how many are noisy ("1 noisy", amber) and Incidents how many
+were missed ("1 missed", coral), of the same week and the same team as the
+overview's cards, and by the same judging; nothing where that is none or not
+known. Counted once for each state of the ledger, week and team, not on
+every page. More, its groups and its counts stay.
+
+## The overview
+
+1. **The title**: the week. "All is well", "2 of 5 to look at" and "Not all
+   is known" stand beside it; with something bad the band says it, and the
+   sentence is in the window's title and read out.
+2. **The band**: the five states in one strip, no gaps. Incidents missed is
+   first. With one missed it takes twice the width on `--bad-fill`, its number
+   the page's largest, with the latest three incidents, each a link with when
+   it began, and how many more; with none missed it is as wide as the rest. Each of
+   the others: its sign and name, its number, one line. The state's word is
+   read out where the sign alone shows it. The sparklines go to "Last week's
+   other figures", with the trends.
+3. The notices that say what isn't known, as they are.
+4. **What to fix first**: the sheet below.
+5. **More**, closed: the items after three; the last 7 days, hour by hour (the
+   board, as it is, with the patterns under it), open when an incident on it
+   was missed since the week shown; after the change; and the rest as before.
+   Every id lands where it did.
+
+### The sheet
+
+One card. Its first row is the days of the last whole week. Under it a row
+for each of the first three items, in three columns: what (name, what to do,
+the risk), the week, the action.
+
+The week of a rule is a track: 0% is the week's first midnight, 100% its
+last, by time that passed, so that a week the clocks change in is right.
+Behind, the hours asleep, of the team picked or the settings', are shaded;
+each incident on in the week is an upright band, blue where it was caught,
+amber where only noisy rules did, coral with a dashed edge where it was
+missed, grey where that isn't known. The same bands in each track: a stone
+in a band is a stone in an incident.
+
+- **With a backtest of this same week**: two tracks, "Now 14" and "After 2",
+  one over the other, the second's number in the accent and larger. With one
+  of another week the span is said, and one track is drawn, of this week.
+- **Without**: one track and its number.
+- **An incident missed**: a track of the bands alone, and when it began. Of
+  an item with neither a rule nor an incident of this week, no track: its
+  reason takes the column.
+- Under the track, one line: the reason; and, where the rule makes one, the
+  pattern the board looks for (every day at the same hour, one run of
+  firings) with its link, found over the week drawn.
+
+A stone is a firing, at its quarter of an hour. Two closer than 2.1% of the
+week are stacked: the middle row, then above, then below. When a fourth row
+would be needed, both of the item's tracks are drawn by four hours instead:
+a stone for each kind in each four hours, in three sizes (1, 2 to 9, 10 or
+more), with its count in it from 2 up, and a line that says so. So 10,000
+firings are at most 42 places, not a black bar.
+
+A track is an inline SVG with no `viewBox`, its positions in per cent, so
+that it stretches and its stones don't, with no `style` attribute (the
+Content-Security-Policy has no inline style). It is one image, whose name
+says the numbers; it links to the firings it draws. The legend has the kinds
+the sheet has, and no others.
+
+### Which firings the change would leave
+
+The backtest of a suggestion replays the rule and judged each firing, then
+kept only the count. The digest now keeps, with each suggestion, its firings
+after the change by the quarter of an hour, by what each caught: at most 672
+rows. It is in the ledger's result alone: not in `--json`, the API or the
+digest. A result kept before this has none; the row then says both numbers,
+and draws the first track alone, until the next digest.
+
+## Narrow
+
+Under 1200 px the action goes under the track; under 960 px the row is one
+column, the days' row is only their short names over each track, and the band
+two across. 320 px has no sideways scroll. A date and its time never break
+inside either: "11-03 02:00" breaks, if it must, at the space.
+
+## Bounds
+
+- No script, no inline style, no schema change, no flag.
+- The sheet reads the week by the quarter of an hour, as the board does, and
+  keeps it until firings change: no firing is read one by one.
+- Four languages, WCAG 2.2 AA, light and dark, 320 to 2560 px.
+
+## Checks
+
+- A week with a clock change: midnight and the last hour are where they
+  should be. A firing in the last quarter isn't cut.
+- Stacking: 2, 3 and 4 at once; the grouped form's counts add up to the
+  number beside it; both tracks change form together.
+- After's stones add up to `After.Firings`; a result kept without them; one
+  of another week.
+- The menu's counts are the overview's, for all and for a team; unknown is
+  no count, not 0.
+- axe and overflow at 320, 390, 768, 960, 1024, 1200, 1440, 1920.
+
+## Order
+
+1. This palette, the sidebar and the overview.
+2. The rules list (two weeks of days, a stone a firing), a rule's page (the
+   sheet's row at its top) and the incidents; then the screenshots in the
+   documentation.
