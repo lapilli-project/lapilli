@@ -2160,10 +2160,10 @@ circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-d
   .track .inc.noisy .edge { stroke-width: 2.5; stroke-dasharray: 1.5 3; }
   .track .inc.unknown .edge { stroke-width: 4; }
   .track .inc.missed .edge { stroke-width: 1.5; stroke-dasharray: 7 3; }
-  .sheet-key .k-c .key-box { border-inline: 1.5px solid; }
-  .sheet-key .k-n .key-box { border-inline: 2.5px dotted; }
-  .sheet-key .k-x .key-box { border-inline: 4px solid; }
-  .sheet-key .k-m .key-box { border-inline: 1.5px dashed; }
+  .sheet-key .k-c .key-box { border-inline: 1.5px solid CanvasText; }
+  .sheet-key .k-n .key-box { border-inline: 2.5px dotted CanvasText; }
+  .sheet-key .k-x .key-box { border-inline: 4px solid CanvasText; }
+  .sheet-key .k-m .key-box { border-inline: 1.5px dashed CanvasText; }
   .sheet-key .key-box { border-color: CanvasText; forced-color-adjust: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
