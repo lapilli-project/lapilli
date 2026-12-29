@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"lapilli.dev/internal/ledger"
 	"lapilli.dev/internal/verdict"
 )
 
@@ -111,9 +115,32 @@ func TestSheetAfter(t *testing.T) {
 		t.Fatal("no row of a rule with firings")
 	}
 	rule := d.Fixes[i].Rule
+	// What the digest would have tried it on: the firings read now.
+	counts := func() (before verdict.RuleResult) {
+		rows, err := s.quartersOf(ctx, d.From, d.To)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tl, err := s.tallies(ctx, weeks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		by, err := s.l.JudgeQuartersByRule(ctx, rows, d.From, d.To, tl.o, nil, func(r string) bool { return r == rule })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range by[rule] {
+			before.Firings += c.White + c.Black + c.Unjudged
+			before.White += c.White
+			before.Black += c.Black + c.Unjudged
+			before.Unjudged += c.Unjudged
+		}
+		return before
+	}()
+	tried := counts
 	keep := func(from, to time.Time, after int, quarters []verdict.QuarterAfter) sheetWeek {
 		x := verdict.Suggestion{Rule: rule, For: time.Minute, NewFor: 10 * time.Minute, Incidents: 1, AfterQuarters: quarters}
-		x.Before.Firings, x.After.Firings = 40, after
+		x.Before, x.After.Firings = tried, after
 		if err := s.l.AddResult(ctx, "suggestions", s.now(), from, to, keptOf([]verdict.Suggestion{x})); err != nil {
 			t.Fatal(err)
 		}
@@ -159,6 +186,26 @@ func TestSheetAfter(t *testing.T) {
 	}
 	if _, body, _ = get(t, s.Handler(), "/"); !strings.Contains(body, `<p class="fix-num">`) {
 		t.Error("the numbers aren't said")
+	}
+	// What was read has moved since the digest tried the change, in how many
+	// fired or in what they caught: one track, and both numbers said with
+	// their period.
+	two := []verdict.QuarterAfter{{At: at, Caught: 1}, {At: at + 86400, Nothing: 1}}
+	for name, moved := range map[string]func(r *verdict.RuleResult){
+		"one more then":       func(r *verdict.RuleResult) { r.Firings++; r.Black++ },
+		"one fewer then":      func(r *verdict.RuleResult) { r.Firings--; r.Black-- },
+		"one caught more":     func(r *verdict.RuleResult) { r.White++; r.Black-- },
+		"one not judged then": func(r *verdict.RuleResult) { r.Unjudged++ },
+	} {
+		tried = counts
+		moved(&tried)
+		if w := keep(d.From, d.To, 2, two); !w.Numbers || len(w.Tracks) != 1 {
+			t.Errorf("%s: %+v", name, w)
+		}
+		_, body, _ := get(t, s.Handler(), "/")
+		if !strings.Contains(body, `<p class="fix-num">`) || !strings.Contains(body, "backtest ") {
+			t.Errorf("%s: the numbers and their period aren't said", name)
+		}
 	}
 }
 
@@ -251,5 +298,162 @@ func TestSheetRowSays(t *testing.T) {
 	}
 	if got = s.sheetPattern("en", "Nightly", units, in, true); got != nil {
 		t.Errorf("beside a backtest: %+v", got)
+	}
+}
+
+// Where the hours asleep are in another zone than the days over the sheet,
+// the legend says which, as the tile of firings while people slept does.
+func TestSheetSleepZone(t *testing.T) {
+	parallel(t)
+	london, err := time.LoadLocation("Europe/London")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _, _ := rolesServer(t, func(c *Config) { c.Options.Hours = verdict.DefaultHours(london) })
+	_, body, _ := get(t, s.Handler(), "/")
+	const said = "22:00–08:00 in Europe/London"
+	key := cutOf(body, `<ul class="sheet-key">`, "</ul>")
+	if !strings.Contains(key, "Hours asleep "+said) {
+		t.Errorf("the legend: %s", key)
+	}
+	if !strings.Contains(cutOf(body, `<div class="tier tier-first band">`, "</section>"), said) {
+		t.Errorf("the tile does not say the same: %s", cutOf(body, `<div class="tier tier-first band">`, "</section>"))
+	}
+}
+
+// Bands of one kind that overlap, touch or couldn't be told apart are one,
+// however many incidents there are; kinds never join, and each incident is
+// inside a band of its own kind.
+func TestSheetBandsMerged(t *testing.T) {
+	parallel(t)
+	var spans []bandSpan
+	for i := range 400 {
+		a := float64(i) / 400
+		spans = append(spans, bandSpan{a: a, b: a + .0001})
+	}
+	slices.Reverse(spans)
+	all := slices.Clone(spans)
+	got := mergeSpans(spans)
+	if len(got) > 85 {
+		t.Errorf("%d bands", len(got))
+	}
+	for _, x := range all {
+		if !slices.ContainsFunc(got, func(b bandSpan) bool { return b.a <= x.a && x.b <= b.b }) {
+			t.Fatalf("%+v is in no band", x)
+		}
+	}
+	got = mergeSpans([]bandSpan{{a: .5, b: .6}, {a: .1, b: .2, before: true}, {a: .2, b: .3}, {a: .15, b: .18, after: true}})
+	if len(got) != 2 || got[0] != (bandSpan{a: .1, b: .3, before: true, after: true}) || got[1] != (bandSpan{a: .5, b: .6}) {
+		t.Errorf("%+v", got)
+	}
+	// Apart by more than can be told: two.
+	if got = mergeSpans([]bandSpan{{a: .1, b: .2}, {a: .2 + 1.01*bandGap, b: .4}}); len(got) != 2 {
+		t.Errorf("%+v", got)
+	}
+
+	s := demoServer(t)
+	ctx := context.Background()
+	tl, err := s.tallies(ctx, weeks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := dashOf(t, s)
+	sc := weekScale{d.From, d.To}
+	o, err := s.owners(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var incs []ledger.Incident
+	for i := range 300 {
+		x := ledger.Incident{Counts: true}
+		x.ID, x.Start = "B-"+strconv.Itoa(i), d.From.Add(time.Duration(i)*30*time.Minute)
+		x.End = x.Start.Add(time.Minute)
+		incs = append(incs, x)
+	}
+	bands, counts := s.bandsOf(tl, o, nil, incs, sc)
+	n, kinds := 0, map[string]int{}
+	for k, c := range counts {
+		n += c
+		kinds[k] = 0
+	}
+	for _, b := range bands {
+		kinds[b.Kind]++
+	}
+	if n != 300 || len(bands) > 85*len(counts) {
+		t.Errorf("%d incidents counted, %d bands: %v %v", n, len(bands), counts, kinds)
+	}
+	for k, c := range kinds {
+		if c == 0 {
+			t.Errorf("no band of %s", k)
+		}
+	}
+}
+
+// A rule's track says the incidents drawn behind it, and with no colour each
+// kind of band has a line of its own, in the legend too.
+func TestSheetBandsSaid(t *testing.T) {
+	parallel(t)
+	s := demoServer(t)
+	d := dashOf(t, s)
+	said := 0
+	for _, c := range d.Fixes {
+		if c.Week == nil || c.Rule == "" || len(c.Week.Tracks) == 0 {
+			continue
+		}
+		kinds := map[string]bool{}
+		for _, b := range c.Week.Tracks[0].Ground.Bands {
+			kinds[b.Kind] = true
+		}
+		for k := range kinds {
+			for _, tk := range c.Week.Tracks {
+				if !regexp.MustCompile(`; ` + capLabel("en", k) + `: [1-9]`).MatchString(tk.Name) {
+					t.Errorf("%s: the name lacks %s: %q", c.Rule, k, tk.Name)
+				}
+				said++
+			}
+		}
+	}
+	if said == 0 {
+		t.Fatal("no track with a band in the demo")
+	}
+	b, err := files.ReadFile("static/lapilli.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]map[string]string{"track": {}, "key": {}}
+	for _, r := range cssRules(string(b)) {
+		if !inQuery(r, "(forced-colors: active)") {
+			continue
+		}
+		if k, ok := strings.CutPrefix(r.Sel, ".track .inc."); ok {
+			lines["track"][strings.TrimSuffix(k, " .edge")] = r.Body
+		}
+		if k, ok := strings.CutPrefix(r.Sel, ".sheet-key .k-"); ok {
+			lines["key"][strings.TrimSuffix(k, " .key-box")] = r.Body
+		}
+	}
+	// Those caught have the plain line; each other kind, one of its own.
+	for where, n := range map[string]int{"track": 3, "key": 4} {
+		seen := map[string]bool{}
+		for _, body := range lines[where] {
+			seen[body] = true
+		}
+		if len(lines[where]) != n || len(seen) != n {
+			t.Errorf("%s: %v", where, lines[where])
+		}
+	}
+}
+
+// Selectors the templates lean on keep their rules.
+func TestSheetKeepsRules(t *testing.T) {
+	parallel(t)
+	b, err := files.ReadFile("static/lapilli.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{".pick-all { user-select: all; }", ".acts-more {", ".acts-more .rule-actions {"} {
+		if !strings.Contains(string(b), x) {
+			t.Errorf("lacks %s", x)
+		}
 	}
 }

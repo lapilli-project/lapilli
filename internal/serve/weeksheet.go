@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"html/template"
@@ -171,11 +172,20 @@ func nightsOf(h *verdict.Hours, sc weekScale) []sheetSpan {
 	return out
 }
 
+// bandGap is how close, as a part of the week, two bands of one kind are
+// drawn as one: two hours of seven days, some 7 px of a 600 px track, less
+// than a band's edges are drawn apart, so that they couldn't be told apart.
+// It also bounds what a track is written with: at most 85 bands of a kind.
+const bandGap = 1.0 / 84
+
 // bandsOf are the incidents on in the week, judged and owned as the board
-// has them, the missed last, so that they are drawn over the rest.
-func (s *Server) bandsOf(t *tallies, o *owners, team *ledger.Team, incs []ledger.Incident, sc weekScale) []sheetBand {
+// has them, those of one kind that meet, or nearly, as one band, and the
+// missed last, so that they are drawn over the rest; and how many incidents
+// there are of each kind.
+func (s *Server) bandsOf(t *tallies, o *owners, team *ledger.Team, incs []ledger.Incident, sc weekScale) ([]sheetBand, map[string]int) {
 	now := s.now()
-	by := map[string][]sheetBand{}
+	by := map[string][]bandSpan{}
+	counts := map[string]int{}
 	for _, x := range incs {
 		if !x.Counts || team != nil && !o.ownsIncident(*team, x) || !x.Start.Before(sc.to) || !onBoard(x, sc.from, now, t.o) {
 			continue
@@ -190,13 +200,37 @@ func (s *Server) bandsOf(t *tallies, o *owners, team *ledger.Team, incs []ledger
 			kind = capUnknown
 		}
 		end := boardEnd(x, t.o)
-		a, b := sc.at(x.Start), sc.at(end)
-		by[kind] = append(by[kind], sheetBand{Kind: kind, From: pct100(a), To: pct100(b), W: pct100(b - a),
-			Before: x.Start.Before(sc.from), After: end.After(sc.to)})
+		counts[kind]++
+		by[kind] = append(by[kind], bandSpan{a: sc.at(x.Start), b: sc.at(end), before: x.Start.Before(sc.from), after: end.After(sc.to)})
 	}
 	var out []sheetBand
 	for _, k := range capOrder {
-		out = append(out, by[k]...)
+		for _, b := range mergeSpans(by[k]) {
+			out = append(out, sheetBand{Kind: k, From: pct100(b.a), To: pct100(b.b), W: pct100(b.b - b.a), Before: b.before, After: b.after})
+		}
+	}
+	return out, counts
+}
+
+// bandSpan is a band on the week's scale; before and after say it goes on
+// past that end of the week.
+type bandSpan struct {
+	a, b          float64
+	before, after bool
+}
+
+// mergeSpans are spans by where they begin, those that overlap, touch or are
+// within bandGap of one another as one.
+func mergeSpans(spans []bandSpan) []bandSpan {
+	slices.SortFunc(spans, func(x, y bandSpan) int { return cmp.Compare(x.a, y.a) })
+	var out []bandSpan
+	for _, x := range spans {
+		if n := len(out) - 1; n >= 0 && x.a-out[n].b <= bandGap {
+			out[n].b = max(out[n].b, x.b)
+			out[n].before, out[n].after = out[n].before || x.before, out[n].after || x.after
+			continue
+		}
+		out = append(out, x)
 	}
 	return out
 }
@@ -236,6 +270,19 @@ func stonesOfAfter(qs []verdict.QuarterAfter, sc weekScale) []quarterStones {
 		out = append(out, quarterStones{at: sc.at(at.Add(ledger.Quarter / 2)), n: [3]int{c.Caught, c.Nothing, c.Unjudged}})
 	}
 	return out
+}
+
+// stillBefore says the firings read now are those a suggestion was tried on,
+// as far as it holds them: as many, and as many caught, caught nothing and
+// not judged (its Black has the unjudged among them).
+func stillBefore(now []quarterStones, before verdict.RuleResult) bool {
+	var n [3]int
+	for _, q := range now {
+		for k := range n {
+			n[k] += q.n[k]
+		}
+	}
+	return n[0]+n[1]+n[2] == before.Firings && n == [3]int{before.White, before.Black - before.Unjudged, before.Unjudged}
 }
 
 // stackStones draws a stone for each firing, two closer than stackGap one over
@@ -329,7 +376,8 @@ type sheetIn struct {
 func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) (*sheetView, error) {
 	sc := weekScale{v.From, v.To}
 	week := s.l.Day(v.From)
-	ground := &sheetGround{Bands: s.bandsOf(in.t, in.o, in.team, in.incs, sc)}
+	bands, incidents := s.bandsOf(in.t, in.o, in.team, in.incs, sc)
+	ground := &sheetGround{Bands: bands}
 	schedules := in.o.schedules(in.t.o.Hours)
 	hours := schedules.server
 	if in.team != nil {
@@ -398,7 +446,10 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 		case c.Rule != "":
 			now := stonesOfQuarters(counts[c.Rule], sc)
 			qs := [][]quarterStones{now}
-			if t := c.Test; t != nil && t.sugg != nil && t.sugg.AfterQuarters != nil {
+			// The change's track stands beside the live one only while that
+			// one still is what the change was tried on: a quiet window, a
+			// verdict or an incident added since the digest moves it.
+			if t := c.Test; t != nil && t.sugg != nil && t.sugg.AfterQuarters != nil && stillBefore(now, t.sugg.Before) {
 				if sp := spans[t.Keep]; sp[0].Equal(v.From) && sp[1].Equal(v.To) {
 					if after := stonesOfAfter(t.sugg.AfterQuarters, sc); totalOf(after) == t.After {
 						qs, w.Numbers = append(qs, after), false
@@ -434,6 +485,13 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 				if unread && n == 0 {
 					// Nothing was read: not none.
 					tk.N, name = "–", tr(l, "The firings of %s", c.Rule)+": "+tr(l, "not backtested")
+				}
+				// What is drawn behind the stones, which the image's name
+				// says too: the incidents on in the week, by kind.
+				for _, kind := range []string{capCaught, capNoisy, capUnknown, capMissed} {
+					if n := incidents[kind]; n > 0 {
+						name += "; " + capLabel(l, kind) + ": " + strconv.Itoa(n)
+					}
 				}
 				tk.Name = name
 				w.Tracks = append(w.Tracks, tk)
@@ -477,7 +535,13 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 	if len(ground.Nights) > 0 {
 		label := tr(l, "Hours asleep")
 		if hours.Shifts == nil {
-			label += " " + clockOfMinutes(hours.Sleep.From) + "–" + clockOfMinutes(hours.Sleep.To)
+			// As the tile of firings while people slept says it, with the
+			// zone where it isn't the one the days above are in.
+			span := strings.ReplaceAll(hours.SleepText(), "-", "–")
+			if hours.Loc != nil && hours.Loc.String() != s.cfg.Loc.String() {
+				span = tr(l, "%s in %s", span, hours.Loc.String())
+			}
+			label += " " + span
 		}
 		view.Key = append(view.Key, boardKey{"k-z", label})
 	}
@@ -493,10 +557,6 @@ func totalOf(qs []quarterStones) int {
 		n += q.total()
 	}
 	return n
-}
-
-func clockOfMinutes(m int) string {
-	return time.Date(0, 1, 1, 0, m, 0, 0, time.UTC).Format("15:04")
 }
 
 // sheetPattern is the pattern the board's finder sees in the rule's firings of

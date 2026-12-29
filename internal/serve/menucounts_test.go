@@ -81,3 +81,33 @@ func TestMenuCountsAreTheCards(t *testing.T) {
 		}
 	}
 }
+
+// A search looks at every team's, but its menu's links open the reader's own
+// team's pages when they edit one: the counts beside them are that team's.
+func TestMenuCountsOnSearch(t *testing.T) {
+	parallel(t)
+	s, _, search := rolesServer(t, nil)
+	ctx := context.Background()
+	if _, err := s.l.PutGrant(ctx, ledger.Grant{Who: "user:pat@example.com", TeamID: search}, "boss"); err != nil {
+		t.Fatal(err)
+	}
+	all, own := s.menu(ctx, ""), s.menu(ctx, "search")
+	if all == own {
+		t.Fatalf("all teams and search count alike, %+v: nothing is told apart", all)
+	}
+	// Noisy in the menu, drawn twice, or no count at all.
+	noisy := func(body string) int { return strings.Count(body, `class="count noisy"`) }
+	want := 0
+	if own.noisy > 0 {
+		want = 2
+	}
+	for _, path := range []string{"/search", "/rules"} {
+		_, body := getAs(t, s.Handler(), path, "pat@example.com")
+		if n := noisy(body); n != want {
+			t.Errorf("%s: %d noisy counts, want %d for the team's %+v", path, n, want, own)
+		}
+	}
+	if _, body := getAs(t, s.Handler(), "/search?team=", "pat@example.com"); all.noisy > 0 && noisy(body) != 2 {
+		t.Errorf("asked for all teams, search counts %d", noisy(body))
+	}
+}

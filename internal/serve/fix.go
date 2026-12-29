@@ -131,10 +131,9 @@ type fixCard struct {
 	TeamPropose bool
 	// Week is its row of the overview's sheet; nil on a rule's page.
 	Week *sheetWeek
-	// FirstPropose and FirstWaiting say it is the first card that may say
-	// why its proposal is off: to a reader who may propose none, and for a
-	// proposal waiting.
-	FirstPropose, FirstWaiting bool
+	// FirstPropose says it is the first card that may say why its proposal
+	// is off to a reader who may propose none.
+	FirstPropose bool
 }
 
 // fixDraw is a card drawn on a page: the overview's, or a rule's (OnRule).
@@ -159,17 +158,9 @@ func (d fixDraw) Filled() bool {
 // ReadOnly says the reader may propose no change to its rule.
 func (d fixDraw) ReadOnly() bool { return d.P.Status.ReadOnly && !d.C.TeamPropose }
 
-// SaysPropose says this card says why its proposal is off; the rest point
-// at it.
-func (d fixDraw) SaysPropose() bool {
-	if d.OnRule {
-		return true
-	}
-	if d.ReadOnly() {
-		return d.C.FirstPropose
-	}
-	return d.C.FirstWaiting
-}
+// SaysPropose says this card says why its proposal is off to a reader who
+// may propose none; the rest point at it.
+func (d fixDraw) SaysPropose() bool { return d.OnRule || d.C.FirstPropose }
 
 func drawFix(p page, c fixCard, taskOffAll bool) fixDraw {
 	return fixDraw{P: p, C: c, TaskOffAll: taskOffAll}
@@ -217,23 +208,19 @@ func fixCardOf(item lookItem, keep *verdict.Suggestion, span string) fixCard {
 	return c
 }
 
-// linkStones links each card's stones to the firings they are: over the week
-// of the digest's results of kind for a backtest's, else where the line that
-// counts them says; a card with neither has no link.
+// linkStones links the stones of a rule page's card, which has a backtest,
+// to the firings they are: its rule's, over the week of the digest's results
+// of kind.
 func (s *Server) linkStones(ctx context.Context, cards []fixCard, kind string) error {
 	rs, err := s.l.Results(ctx, kind, 1)
 	if err != nil {
 		return err
 	}
+	if len(rs) == 0 {
+		return nil
+	}
 	for i := range cards {
-		c := &cards[i]
-		switch {
-		case c.Rule == "":
-		case c.Test == nil:
-			c.StonesHref = c.Lead.CountHref
-		case len(rs) > 0:
-			c.StonesHref = s.ruleFirings(c.Rule, rs[0].From, rs[0].To)
-		}
+		cards[i].StonesHref = s.ruleFirings(cards[i].Rule, rs[0].From, rs[0].To)
 	}
 	return nil
 }
@@ -254,17 +241,14 @@ func fixCards(l string, items []lookItem, lines []ruleLine, span string, waits m
 		}
 	}
 	var out []fixCard
-	proposes, waiting := false, false
+	proposes := false
 	for i, it := range items {
 		c := fixCardOf(it, keeps[it.Lines[0].Rule], span)
 		c.N = i
 		if c.ProposeFor != "" {
-			c.Waiting = waits[c.Rule]
-			if c.Waiting != 0 {
-				// The sheet says no reason beside one waiting: the link
-				// to it is its button.
-				c.FirstWaiting, waiting = !waiting, true
-			} else {
+			// The sheet says no reason beside a proposal waiting: the link
+			// to it is the row's button.
+			if c.Waiting = waits[c.Rule]; c.Waiting == 0 {
 				c.FirstPropose, proposes = !proposes, true
 			}
 		}

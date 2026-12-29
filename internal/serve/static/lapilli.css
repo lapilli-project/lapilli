@@ -47,7 +47,7 @@
      page it is on, a field's edge, and the two counts beside its pages. */
   --rail: #0a2144; --on-rail: #ffffff; --rail-dim: #b4c4dc; --rail-on: #1d3d6d;
   --rail-line: #6d86ab; --rail-warn: #f2c161; --rail-bad: #ff9078;
-  --control-h: 2.25rem; --mark-plate: transparent;
+  --control-h: 2.25rem;
   /* The scales (docs/design/ui-renewal.md, "Tokens"). Type: seven steps on a
      4 px grid, each with its line height; space, on a 4 px step; corners,
      four; a shadow lifts only what floats; motion, three durations and one
@@ -83,7 +83,7 @@
     --info-line: #5b7ea8;
     --rail: #061229; --rail-on: #17345f;
     --shadow-1: 0 1px 2px #00000033;
-    --mark-plate: #e9eff8;
+   
     color-scheme: dark;
   }
 }
@@ -1516,9 +1516,7 @@ a.tile-more { display: block; height: 0; margin: 0; overflow: hidden; font-size:
   .tier-rest .tile { display: grid; grid-template-rows: subgrid; grid-row: span 10; row-gap: 0; align-content: start; }
   .tier-rest .tile > .tile-label { grid-row: 1; }
   .tier-rest .tile > .tile-value { grid-row: 2; }
-  .tier-rest .tile > .tile-state { grid-row: 3; }
   .tier-rest .tile > .tile-of { grid-row: 4; }
-  .tier-rest .tile > .tile-line { grid-row: 5; }
   .tier-rest .tile > .tile-delta { grid-row: 6; }
   .tier-rest .tile > .tile-spark { grid-row: 7; }
   .tier-rest .tile > .tile-basis { grid-row: 8; }
@@ -1606,9 +1604,7 @@ p.health { font-size: var(--fs-xs); }
   .tier-rest .tile { grid-template-rows: none; grid-row: auto; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: baseline; margin-bottom: var(--sp-2); padding: var(--sp-3); }
   .tier-rest .tile > .tile-label { grid-column: 1; grid-row: 1; font-size: var(--fs-s); }
   .tier-rest .tile > .tile-value { grid-column: 2; grid-row: 1; font-size: var(--fs-xl); line-height: var(--lh-xl); text-align: right; }
-  .tier-rest .tile > .tile-state { grid-column: 1 / -1; grid-row: 2; }
   .tier-rest .tile > .tile-of { grid-column: 1 / -1; grid-row: 3; font-size: var(--fs-xs); }
-  .tier-rest .tile > .tile-line { grid-column: 1 / -1; grid-row: 4; font-size: var(--fs-xs); }
   .tier-rest .tile > .tile-delta { grid-column: 1; grid-row: 5; font-size: var(--fs-xs); }
   .tier-rest .tile > .tile-spark { grid-column: 2; grid-row: 5; width: 84px; height: 32px; margin: 0; align-self: center; }
   .tier-rest .tile > :is(.tile-basis, .tile-under) { grid-column: 1 / -1; grid-row: auto; font-size: var(--fs-xs); }
@@ -2012,6 +2008,9 @@ h2.layer { margin: var(--sp-10) 0 var(--sp-3); font-size: var(--fs-l); line-heig
 .rule-fix { margin: var(--sp-3) 0 var(--sp-5); }
 section.fix { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 12rem; gap: var(--sp-2) var(--sp-6); align-items: start; padding: var(--sp-4) var(--sp-5); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); }
 section.fix > .fix-what { grid-column: 1 / -1; margin: 0; min-width: 0; }
+.pick-all { user-select: all; }
+.acts-more { margin: 0 0 var(--sp-3); }
+.acts-more .rule-actions { margin-top: var(--sp-2); }
 section.fix.card { margin: 0; border-color: var(--accent); }
 @media (max-width: 1099.98px) {
   section.fix { grid-template-columns: minmax(0, 1fr) 12rem; }
@@ -2157,6 +2156,14 @@ circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-d
   circle.s.b { fill: CanvasText; stroke: CanvasText; }
   circle.s.w { fill: Canvas; stroke: Highlight; }
   circle.s.u { fill: Canvas; stroke: CanvasText; }
+  /* With no colour, each kind of band has its own line, in the legend too. */
+  .track .inc.noisy .edge { stroke-width: 2.5; stroke-dasharray: 1.5 3; }
+  .track .inc.unknown .edge { stroke-width: 4; }
+  .track .inc.missed .edge { stroke-width: 1.5; stroke-dasharray: 7 3; }
+  .sheet-key .k-c .key-box { border-inline: 1.5px solid; }
+  .sheet-key .k-n .key-box { border-inline: 2.5px dotted; }
+  .sheet-key .k-x .key-box { border-inline: 4px solid; }
+  .sheet-key .k-m .key-box { border-inline: 1.5px dashed; }
   .sheet-key .key-box { border-color: CanvasText; forced-color-adjust: none; }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -305,22 +305,20 @@ that were on, and where each is. */}}
 
 {{define "heap"}}<div class="heap" aria-hidden="true">{{range .}}<i class="{{if .Gone}}gone{{else if .New}}new{{else}}keep{{end}}"><b class="st b"></b></i>{{end}}</div>{{end}}
 
-{{define "fixcard"}}{{if .OnRule}}<section class="fix card todo" id="first">{{else}}<li class="fix">{{end}}
-  <div class="fix-head">{{if .OnRule}}<h2>{{t "What to do first"}}</h2>{{else}}<h3><a href="{{.P.Link .C.Href}}"><bdi>{{.C.Name}}</bdi></a></h3>{{end}}
-    <p class="fix-change">{{with .C.Test}}{{if .Keep}}{{if .From}}{{t "Raise keep_firing_for: %s → %s" .From .To}}{{else}}{{t "Set keep_firing_for: %s" .To}}{{end}}{{else if .From}}{{t "Raise for: %s → %s" .From .To}}{{else}}{{t "Add a for: %s" .To}}{{end}}{{else}}{{$.C.Lead.Do}}{{end}}</p></div>
+{{define "fixcard"}}<section class="fix card todo" id="first">
+  <div class="fix-head"><h2>{{t "What to do first"}}</h2>
+    <p class="fix-change">{{with .C.Test}}{{template "change" .}}{{end}}</p></div>
   <div class="fix-body">{{with .C.Test}}
-    <p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{else}}{{if .C.Lead.Count}}
-    <p class="fix-num"><span>{{t "Firings"}}</span> <span class="plain">{{n .C.Lead.Count}}</span></p>{{end}}{{end}}
+    <p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{end}}
     {{with .C.Stones}}{{if $.C.StonesHref}}<a class="heap-link" href="{{$.P.Link $.C.StonesHref}}" aria-label="{{t "The firings of %s" $.C.Rule}}">{{template "heap" .}}</a>{{else}}{{template "heap" .}}{{end}}{{end}}
     {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
     {{template "risk" .}}{{end}}
-    {{if not $.C.Lead.Longer}}{{with $.C.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Noisy}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}{{end}}</p>{{end}}{{end}}{{end}}
     {{with .C.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
   </div>
   <div class="fix-do">{{template "fixdo" .}}</div>
   {{with .C.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$.C.Rule}}</bdi></span></summary>
-    {{template "rulelines" $.C}}</details>{{else}}<div class="fix-what"></div>{{end}}
-{{if .OnRule}}</section>{{else}}</li>{{end}}{{end}}
+    {{template "rulelines" $.C}}</details>{{end}}
+</section>{{end}}
 
 {{/* A card's actions: propose the longer for, else the task, else the way
 to what it is about; the first card's filled. */}}
@@ -328,7 +326,7 @@ to what it is about; the first card's filled. */}}
   {{- if $may}}<form method="post" action="/proposals"><input type="hidden" name="rule" value="{{$c.Rule}}"><input type="hidden" name="kind" value="for"><input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="{{$c.ProposeFor}}"><button{{if not .Filled}} class="quiet-button"{{end}}>{{t "Propose it"}}{{if not .OnRule}}<span class="vh">: <bdi>{{$c.Rule}}</bdi></span>{{end}}</button></form>
   {{- else if $c.ProposeFor}}{{$id := "first-propose-why"}}{{if not .OnRule}}{{$id = "fix-propose-why"}}{{end}}
     {{- if .ReadOnly}}{{if .SaysPropose}}{{template "off" (offOf $p "Propose it" "editor" $id)}}{{else}}{{template "off" (again (offOf $p "Propose it" "editor" $id))}}{{end}}
-    {{- else}}{{if .SaysPropose}}{{template "off" (offWhy "Propose it" $id "this rule has a proposal not yet finished with: one at a time")}}{{else}}{{template "off" (again (offWhy "Propose it" $id "this rule has a proposal not yet finished with: one at a time"))}}{{end}}{{end}}{{if $c.Waiting}} <a href="{{$p.Link (printf "/proposals/%d" $c.Waiting)}}">#{{$c.Waiting}}</a>{{end}}{{end}}
+    {{- else}}{{template "off" (offWhy "Propose it" $id "this rule has a proposal not yet finished with: one at a time")}}{{end}}{{if $c.Waiting}} <a href="{{$p.Link (printf "/proposals/%d" $c.Waiting)}}">#{{$c.Waiting}}</a>{{end}}{{end}}
   {{- if .OnRule}}{{template "firsttask" .}}{{else}}
     {{- if $c.Form}}{{$class := "quiet-button"}}{{if $may}}{{$class = "text-button"}}{{else if .Filled}}{{$class = ""}}{{end}}{{template "lookform" (ctlAs $p $c.Form $class)}}
     {{- else if and $c.Off (not .TaskOffAll)}}{{template "off" $c.Off.Off}}{{end}}
@@ -348,7 +346,7 @@ to it first, then to the rule, and the task. */}}
 week of its rule, and the action. */}}
 {{define "sheetrow"}}{{$p := .P}}{{$c := .C}}{{$w := $c.Week}}<li class="fix">
   <div class="fix-head"><h3><a href="{{$p.Link $c.Href}}"><bdi>{{$c.Name}}</bdi></a></h3>
-    <p class="fix-change">{{with $c.Test}}{{if .Keep}}{{if .From}}{{t "Raise keep_firing_for: %s → %s" .From .To}}{{else}}{{t "Set keep_firing_for: %s" .To}}{{end}}{{else if .From}}{{t "Raise for: %s → %s" .From .To}}{{else}}{{t "Add a for: %s" .To}}{{end}}{{else}}{{$c.Lead.Do}}{{end}}</p>{{with $c.Test}}
+    <p class="fix-change">{{with $c.Test}}{{template "change" .}}{{else}}{{$c.Lead.Do}}{{end}}</p>{{with $c.Test}}
     {{template "risk" .}}{{end}}</div>
   <div class="fix-body">
     {{with $w.Tracks}}<div class="lanes"><svg class="days days-short" aria-hidden="true" width="100%" height="16">{{range $p.View.Sheet.Days}}<text x="{{.Mid}}" y="12" text-anchor="middle">{{.Short}}</text>{{end}}</svg>{{range .}}{{template "lane" (on $p .)}}{{end}}</div>{{end}}
@@ -362,6 +360,9 @@ week of its rule, and the action. */}}
   {{with $c.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$c.Rule}}</bdi></span></summary>
     {{template "rulelines" $c}}</details>{{else}}<div class="fix-what"></div>{{end}}
 </li>{{end}}
+
+{{/* What a backtested change is, in words. */}}
+{{define "change"}}{{if .Keep}}{{if .From}}{{t "Raise keep_firing_for: %s → %s" .From .To}}{{else}}{{t "Set keep_firing_for: %s" .To}}{{end}}{{else if .From}}{{t "Raise for: %s → %s" .From .To}}{{else}}{{t "Add a for: %s" .To}}{{end}}{{end}}
 
 {{/* What a change would miss, or cost, as its backtest says. */}}
 {{define "risk"}}{{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}

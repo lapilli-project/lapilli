@@ -149,6 +149,17 @@ and draws the first track alone, until the next digest.
   sheet's section.
 - Between 960 and 1200 px the band is four across with a missed incident on a
   row of its own.
+- The track with the change is drawn only while the firings read now are
+  those the change was tried on: as many, and as many caught, caught nothing
+  and not judged. A quiet window, a verdict or an incident added since leaves
+  one track, and both numbers said with their period.
+- The legend names the zone of the hours asleep where it isn't the server's.
+  In the view of all teams it is the server's hours that are shaded, though
+  the tile may count by each team's.
+- Bands of one kind that overlap, touch or are within two hours of one
+  another are one band; kinds never join. A track's name says how many
+  incidents of each kind are behind it. In forced colours each kind of band
+  has its own line.
 
 ## Narrow
 

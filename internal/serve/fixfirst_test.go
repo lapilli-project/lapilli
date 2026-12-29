@@ -160,15 +160,38 @@ func TestFixCardLeads(t *testing.T) {
 	c.TeamPropose = true
 	p := page{}
 	p.Status.ReadOnly = true
-	if h := card(t, fixDraw{P: p, C: c}); !strings.Contains(h, `action="/proposals"`) || strings.Contains(h, "fix-propose-why") {
-		t.Errorf("a team's editor:\n%s", h)
+	for _, h := range []string{card(t, fixDraw{P: p, C: c}), sheetRow(t, fixDraw{P: p, C: c})} {
+		if !strings.Contains(h, `action="/proposals"`) || strings.Contains(h, "fix-propose-why") {
+			t.Errorf("a team's editor:\n%s", h)
+		}
 	}
 }
 
+// card is the card drawn on its rule's page.
 func card(t *testing.T, d fixDraw) string {
 	t.Helper()
+	d.OnRule = true
+	if d.P.View == nil {
+		d.P.View = &ruleView{}
+	}
+	return drawn(t, "fixcard", d)
+}
+
+// sheetRow is the card as its row of the overview's sheet, the backtest's
+// numbers said, as with no track of the change.
+func sheetRow(t *testing.T, d fixDraw) string {
+	t.Helper()
+	d.C.Week = &sheetWeek{Numbers: d.C.Test != nil}
+	if d.P.View == nil {
+		d.P.View = dashboard{Sheet: &sheetView{}}
+	}
+	return drawn(t, "sheetrow", d)
+}
+
+func drawn(t *testing.T, name string, d fixDraw) string {
+	t.Helper()
 	var b bytes.Buffer
-	if err := pagesIn["en"].ExecuteTemplate(&b, "fixcard", d); err != nil {
+	if err := pagesIn["en"].ExecuteTemplate(&b, name, d); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -185,9 +208,11 @@ func TestFixCardOfASuggestion(t *testing.T) {
 	}
 	// Caught and kept, later.
 	h := card(t, fixDraw{C: of(sugg(2, 28*time.Minute, 41, 9))})
-	for _, x := range []string{"Raise for: 1m → 10m", "still catches the 2 incidents it caught", "up to 28m later", "backtest 10-26 → 11-02", `class="pick-all">for: 10m<`} {
-		if !strings.Contains(h, x) {
-			t.Errorf("lacks %q:\n%s", x, h)
+	for _, h := range []string{h, sheetRow(t, fixDraw{C: of(sugg(2, 28*time.Minute, 41, 9))})} {
+		for _, x := range []string{"Raise for: 1m → 10m", "still catches the 2 incidents it caught", "up to 28m later", "backtest 10-26 → 11-02", `class="pick-all">for: 10m<`} {
+			if !strings.Contains(h, x) {
+				t.Errorf("lacks %q:\n%s", x, h)
+			}
 		}
 	}
 	if n, gone := strings.Count(h, "<i class="), strings.Count(h, `<i class="gone"`); n != 41 || gone != 32 {
@@ -195,9 +220,10 @@ func TestFixCardOfASuggestion(t *testing.T) {
 	}
 	// No incident caught: what it would miss isn't known, and it isn't
 	// "still catching 0".
-	h = card(t, fixDraw{C: of(sugg(0, 0, 4, 1))})
-	if !strings.Contains(h, "it caught no incident then, so what this would miss isn&#39;t known") || strings.Contains(h, "still catches") || !strings.Contains(h, "k-unknown") {
-		t.Errorf("no incident:\n%s", h)
+	for _, h := range []string{card(t, fixDraw{C: of(sugg(0, 0, 4, 1))}), sheetRow(t, fixDraw{C: of(sugg(0, 0, 4, 1))})} {
+		if !strings.Contains(h, "it caught no incident then, so what this would miss isn&#39;t known") || strings.Contains(h, "still catches") || !strings.Contains(h, "k-unknown") {
+			t.Errorf("no incident:\n%s", h)
+		}
 	}
 	// Past sixty firings, a stone is several.
 	c := of(sugg(1, 0, 150, 40))
@@ -210,12 +236,20 @@ func TestFixCardOfASuggestion(t *testing.T) {
 	c.FirstPropose = true
 	ro := page{}
 	ro.Status.ReadOnly = true
-	if h = card(t, fixDraw{P: ro, C: c}); !strings.Contains(h, "fix-propose-why") || strings.Contains(h, `action="/proposals"`) || !strings.Contains(h, "disabled") {
+	if h = sheetRow(t, fixDraw{P: ro, C: c}); !strings.Contains(h, `id="fix-propose-why"`) || strings.Contains(h, `action="/proposals"`) || !strings.Contains(h, "disabled") {
 		t.Errorf("read-only:\n%s", h)
 	}
-	c.Waiting, c.FirstWaiting = 7, true
+	if h = card(t, fixDraw{P: ro, C: c}); !strings.Contains(h, `id="first-propose-why"`) || strings.Contains(h, `action="/proposals"`) || !strings.Contains(h, "disabled") {
+		t.Errorf("read-only, on the rule's page:\n%s", h)
+	}
+	// With one waiting, the rule's page says why it may not propose another;
+	// the sheet leads with the way to it.
+	c.Waiting = 7
 	if h = card(t, fixDraw{C: c}); !strings.Contains(h, "one at a time") || !strings.Contains(h, `/proposals/7`) || strings.Contains(h, `action="/proposals"`) {
 		t.Errorf("waiting:\n%s", h)
+	}
+	if h = sheetRow(t, fixDraw{C: c}); !strings.Contains(h, "See proposal #7") || !strings.Contains(h, `/proposals/7`) || strings.Contains(h, `action="/proposals"`) || strings.Contains(h, "Propose it") {
+		t.Errorf("waiting, on the sheet:\n%s", h)
 	}
 }
 
