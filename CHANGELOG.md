@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The pages of `lapilli serve` have a new look, in the colours of the mark, light and
+  dark: the search, the language and the account are in the sidebar, which counts the
+  noisy rules and the missed incidents of the last whole week beside their pages
+  ([docs/design/one-scale.md](docs/design/one-scale.md)).
+- The overview begins with the week's state in one band, an incident missed the largest
+  in it. "What to fix first" draws that week for each rule, from Monday to Sunday: its
+  firings, the incidents and the hours asleep; and, for a suggested change, the firings
+  that would be left. Those are kept from the next weekly digest on; until then the
+  row says both numbers. "The last 7 days" is under it, closed unless an incident was
+  missed since that week.
+
+### Fixed
+
+- A date no longer breaks at its hyphen ("11-" and "03") on a narrow screen.
+
 ## [0.77.1] - 2026-12-28
 
 A change to a rule is watched after it takes effect. For four weeks, its page
