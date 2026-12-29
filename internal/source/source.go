@@ -678,10 +678,10 @@ func Suggest(ctx context.Context, h replay.History, rs []rules.Rule, rep *verdic
 					a[d][i].Held = a[d][i].Start.Add(-d - t.rule.Lag())
 				}
 			}
-			after, kept, later := judgeAlternative(rep, t.rr, caught, a[d], incs, o, excuse, byUseful)
+			after, quarters, kept, later := judgeAlternative(rep, t.rr, caught, a[d], incs, o, excuse, byUseful)
 			if kept && 2*after.Firings <= t.rr.Firings {
 				out = append(out, verdict.Suggestion{Rule: t.rr.Rule, For: t.rule.For, NewFor: d, Before: t.rr, After: after,
-					Incidents: len(caught), Later: later})
+					Incidents: len(caught), Later: later, AfterQuarters: quarters})
 				break
 			}
 		}
@@ -750,10 +750,11 @@ func SuggestKeep(ctx context.Context, h replay.History, rs []rules.Rule, rep *ve
 		}
 		caught := caughtBy(rep, t.rr.Rule)
 		for _, k := range t.keeps {
-			after, kept, later := judgeAlternative(rep, t.rr, caught, a[k], incs, o, excuse, byUseful)
+			after, quarters, kept, later := judgeAlternative(rep, t.rr, caught, a[k], incs, o, excuse, byUseful)
 			if kept && 2*after.Firings <= t.rr.Firings {
 				out = append(out, verdict.Suggestion{Rule: t.rr.Rule, For: t.rule.For, NewFor: t.rule.For,
-					KeepFiringFor: t.rule.KeepFiringFor, NewKeepFiringFor: k, Before: t.rr, After: after, Incidents: len(caught), Later: later})
+					KeepFiringFor: t.rule.KeepFiringFor, NewKeepFiringFor: k, Before: t.rr, After: after, Incidents: len(caught), Later: later,
+					AfterQuarters: quarters})
 				break
 			}
 		}
@@ -785,17 +786,27 @@ func caughtBy(r *verdict.Report, rule string) map[string]time.Duration {
 }
 
 // judgeAlternative judges a rule's firings with another setting as the rule
-// was judged: its result, whether it still catches every incident it caught
+// was judged: its result, the same firings by the quarter of an hour, whether it still catches every incident it caught
 // (and, byUseful, every firing marked useful), and how much later it catches
 // the latest of them. caught is when it caught each in rep.
 func judgeAlternative(rep *verdict.Report, rr verdict.RuleResult, caught map[string]time.Duration, fs []firing.Firing, incs []incident.Incident,
-	o verdict.Options, excuse func(firing.Firing) bool, byUseful bool) (after verdict.RuleResult, kept bool, later time.Duration) {
+	o verdict.Options, excuse func(firing.Firing) bool, byUseful bool) (after verdict.RuleResult, quarters []verdict.QuarterAfter, kept bool, later time.Duration) {
 	alt := verdict.Judge(nil, fs, incs, o)
 	after = verdict.RuleResult{Rule: rr.Rule}
 	if j := slices.IndexFunc(alt.Rules, func(r verdict.RuleResult) bool { return r.Rule == rr.Rule }); j >= 0 {
 		after = alt.Rules[j]
 	}
-	Excuse(&after, alt.Firings, excuse)
+	// Those excused are asked of once, for the count and for the quarters.
+	excused := map[int]bool{}
+	for i, j := range alt.Firings {
+		if excuse != nil && j.Rule == rr.Rule && !j.White && excuse(j.Firing) {
+			excused[i] = true
+			after.Firings--
+			after.Black--
+			after.Excused++
+		}
+	}
+	quarters = quartersOf(alt.Firings, rr.Rule, excused)
 	still := caughtBy(alt, rr.Rule)
 	kept = true
 	for id, was := range caught {
@@ -810,7 +821,36 @@ func judgeAlternative(rep *verdict.Report, rr verdict.RuleResult, caught map[str
 			}
 		}
 	}
-	return after, kept, later
+	return after, quarters, kept, later
+}
+
+// quartersOf are the rule's firings of js, but those excused, by the quarter
+// of an hour they started in, the earliest first; empty, not nil, with none.
+func quartersOf(js []verdict.Judged, rule string, excused map[int]bool) []verdict.QuarterAfter {
+	const q = 15 * 60
+	by := map[int64]verdict.QuarterAfter{}
+	for i, j := range js {
+		if j.Rule != rule || excused[i] {
+			continue
+		}
+		at := j.Start.Unix() / q * q
+		c := by[at]
+		c.At = at
+		switch {
+		case j.White:
+			c.Caught++
+		case j.NoRecord:
+			c.Unjudged++
+		default:
+			c.Nothing++
+		}
+		by[at] = c
+	}
+	out := make([]verdict.QuarterAfter, 0, len(by))
+	for _, at := range slices.Sorted(maps.Keys(by)) {
+		out = append(out, by[at])
+	}
+	return out
 }
 
 // replayEach runs run for each of tries, as many at once as parallel, and

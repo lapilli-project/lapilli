@@ -27,6 +27,16 @@ type statusCard struct {
 	Word        string
 	// Line is what the card adds under the tile's own.
 	Line string
+	// Said says the word is shown, not read out alone: it says more than
+	// the sign does.
+	Said bool
+	// OfRead says the tile's line under its number is read out alone: the
+	// band has no room for what the label already says.
+	OfRead bool
+	// Missed are, of the card of incidents missed, those it names, and More
+	// how many more there are.
+	Missed []missedLine
+	More   int
 }
 
 type weekStatus struct {
@@ -268,12 +278,13 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledge
 		if c.Tile.key == "Incidents missed" && last.Missed == 0 && c.Line != "" {
 			// None that week: it is bad for those since, so "0, Missed"
 			// would say what isn't so.
-			c.Word, c.Line = c.Line, ""
+			c.Word, c.Line, c.Said = c.Line, "", true
 		}
 		if c.Tile.key == "Precision" {
 			out.Precision = &c.Tile
+			c.OfRead = c.Tile.Of == tr(l, "of firings caught something")
 			if c.State == stateWarn {
-				c.Word = tr(l, "Under %s", percentOf(noisyAt(o).Precision))
+				c.Word, c.Said = tr(l, "Under %s", percentOf(noisyAt(o).Precision)), true
 			}
 		}
 	}
@@ -284,5 +295,14 @@ func (s *Server) statusOf(l string, v *dashboard, last *weekView, missed []ledge
 		on = v.Board.missed
 	}
 	out.Missed, out.MissedMore = s.missedLines(l, missed, ledger.Week(s.l.Day(last.Start)), on)
+	for i := range out.Cards {
+		if c := &out.Cards[i]; c.Tile.key == "Incidents missed" && c.State == stateBad {
+			c.Missed, c.More = out.Missed, out.MissedMore
+			// The incidents named say more than that nothing changed.
+			if len(c.Missed) > 0 && c.Tile.Delta == tr(l, "as the week before") {
+				c.Tile.Delta = ""
+			}
+		}
+	}
 	return out
 }

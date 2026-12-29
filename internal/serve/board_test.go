@@ -599,10 +599,22 @@ func TestBoardKept(t *testing.T) {
 	ctx := context.Background()
 	s := demoServer(t)
 	a := boardOf(t, s, "/")
-	first := s.boardRows.rows
+	// The board's span, beside the sheet's week, both kept.
+	kept := func() []ledger.QuarterFirings {
+		for _, k := range s.boardRows.kept {
+			if k.from.Equal(s.boardFrom()) {
+				return k.rows
+			}
+		}
+		return nil
+	}
+	first := kept()
 	boardOf(t, s, "/?team=checkout")
-	if len(first) == 0 || &first[0] != &s.boardRows.rows[0] {
+	if again := kept(); len(first) == 0 || len(again) == 0 || &first[0] != &again[0] {
 		t.Error("the firings are read again though none changed")
+	}
+	if n := len(s.boardRows.kept); n != quarterSpans {
+		t.Errorf("%d spans kept, want the board's and the week's", n)
 	}
 	at := bat("2026-11-03", 3, 5)
 	if err := s.l.Record(ctx, ledger.Found{From: at, To: at.Add(time.Hour), Firings: []firing.Firing{{Rule: "HighCPU", Labels: map[string]string{"service": "new"}, Start: at, End: at.Add(time.Minute)}},
@@ -986,7 +998,7 @@ func TestBoardHourOpens(t *testing.T) {
 	}
 	// A card's stones open the firings they are: a backtest's, its rule's of
 	// the week backtested.
-	if !regexp.MustCompile(`class="heap-link" href="/firings\?from=[^"]*rule=CheckoutLatencyP99[^"]*to=`).MatchString(body) {
+	if !regexp.MustCompile(`class="track-link" href="/firings\?from=[^"]*rule=CheckoutLatencyP99[^"]*to=`).MatchString(body) {
 		t.Error("a card's stones don't open its rule's firings of the week backtested")
 	}
 }

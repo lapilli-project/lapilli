@@ -70,6 +70,27 @@ func TestSuggestKeepShortestThatHalves(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 
+	// Its firings after it, by the quarter of an hour, add up to it.
+	quarters := func(s verdict.Suggestion) (caught, all int) {
+		for _, q := range s.AfterQuarters {
+			if q.At%900 != 0 {
+				t.Errorf("a quarter at %d", q.At)
+			}
+			caught, all = caught+q.Caught, all+q.Caught+q.Nothing+q.Unjudged
+		}
+		return
+	}
+	if caught, all := quarters(s); all != s.After.Firings || caught != s.After.White {
+		t.Errorf("%+v: %d firings, %d caught, by quarter", s.AfterQuarters, all, caught)
+	}
+	// Those a quiet window excused are left out, as they are of After.
+	got, _ = SuggestKeep(context.Background(), h, rs, rep, nil, o, time.Minute, 1, func(firing.Firing) bool { return true })
+	for _, s := range got {
+		if _, all := quarters(s); all != s.After.Firings || s.AfterQuarters == nil {
+			t.Errorf("excused: %+v, After %+v", s.AfterQuarters, s.After)
+		}
+	}
+
 	// On two minutes in every ten: gaps of eight, which 5m doesn't hold and
 	// 10m does.
 	h = episodes{every: 10 * time.Minute, n: 12}

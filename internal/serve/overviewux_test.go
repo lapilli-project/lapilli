@@ -466,7 +466,7 @@ func TestOverviewHierarchy(t *testing.T) {
 		}
 	})
 	t.Run("tiers", func(t *testing.T) {
-		first, rest := cutOf(body, `<div class="tier tier-first">`, "</section>"), cutOf(body, `<div class="tier tier-rest">`, "</section>")
+		first, rest := cutOf(body, `<div class="tier tier-first band">`, "</section>"), cutOf(body, `<div class="tier tier-rest">`, "</section>")
 		// The four main tiles as status cards, and the backtest's.
 		card := regexp.MustCompile(`<div class="tile(?: k-\w+)?">`)
 		if n := len(card.FindAllString(first, -1)); n != 5 {

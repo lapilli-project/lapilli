@@ -5,14 +5,12 @@
 {{template "empty" (emptyIcon (emptyOf "first" "" "The first run backtests the rules over the weeks before it started; this page fills in when it has. It can take a few minutes for a busy set of rules.") "overview")}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "The first run waits: %s." .Error}}</p>{{else if and $.View.ReplayFailed (ge $.View.ReplayFailed $.View.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $.View)}}</p>{{else if .Error}}<p class="status-bad"><span aria-hidden="true">✕</span> {{t "Last run %s, failed: %s." (at $loc .Finished) .Error}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
 {{else}}
-<div class="head"><h1 class="say k-{{.Status.State}}"><span class="say-sign" aria-hidden="true">{{.Status.Sign}}</span> {{.Status.Say}}</h1>{{template "scope" $}}</div>
-{{with .Status.Missed}}<ul class="missed-now">{{range .}}<li><a href="{{$.Incident .ID}}"><bdi>{{.ID}}</bdi>{{with .Title}} <bdi>{{.}}</bdi>{{end}}</a> <span class="quiet">{{.At}}, {{t "no alert caught it"}}</span></li>{{end}}{{with $d.Status.MissedMore}}<li><a href="{{$.Link "/incidents?state=missed"}}">{{if eq . 1}}{{t "1 more missed"}}{{else}}{{t "%d more missed" .}}{{end}}</a></li>{{end}}</ul>{{end}}
+<div class="head"><div class="head-week"><h1 class="say" id="week">{{dated $title}}</h1> <p class="say k-{{.Status.State}}{{if eq .Status.State "bad"}} vh{{end}}"><span class="say-sign" aria-hidden="true">{{.Status.Sign}}</span> {{.Status.Say}}</p></div>{{template "scope" $}}</div>
 {{template "saved" $}}
-<h2 class="part" id="week">{{dated $title}}</h2>
-<p class="lede">{{if .Trends}}{{t "Compared with the week before. Trends below cover 12 weeks."}}{{else}}{{t "Compared with the week before."}}{{end}}{{with .Status.Precision}}{{if .Basis}} <span class="basis">{{t "Precision"}}: {{if .BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{$.Link .BasisHref}}">{{.Basis}}</a></span>{{end}}{{end}}</p>
 <section class="tiles tiles-{{len .Tiles}}" aria-label="{{t "Last week"}}">
-<div class="tier tier-first">{{range .Status.Cards}}{{template "statuscard" (on $ .)}}{{end}}</div>
+<div class="tier tier-first band">{{range .Status.Cards}}{{template "statuscard" (on $ .)}}{{end}}</div>
 </section>
+<p class="lede">{{if .Trends}}{{t "Compared with the week before. Trends below cover 12 weeks."}}{{else}}{{t "Compared with the week before."}}{{end}}{{with .Status.Precision}}{{if .Basis}} <span class="basis">{{t "Precision"}}: {{if .BasisNone}}<span aria-hidden="true">?</span> {{end}}<a href="{{$.Link .BasisHref}}">{{.Basis}}</a></span>{{end}}{{end}}</p>
 {{if .TeamNoRules}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{t "This team owns no rule yet, so there is nothing to count: a rule is a team's by its labels."}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{with .UnownedMissed}}<p class="notice status-unknown"><span class="sign" aria-hidden="true">?</span> {{unowned . $.View.UnownedWeeks}} <a href="{{$.Link "/teams"}}">{{t "Teams"}}</a></p>{{end}}
 {{with .Run}}{{if eq .Kind "held"}}<p class="status-warn">{{t "Last run %s, held: %s." (at $loc .Finished) .Error}}</p>{{else if and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)}}<p class="status-bad">{{template "replaynone" (on $ $d)}}</p>{{else if .Error}}<p class="status-bad">{{t "Last run %s, failed: %s." (at $loc .Finished) .Error}}</p>{{else if $d.ReplayFailed}}<p class="status-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Last run %s: %d of %d rules couldn't be backtested." (at $loc $d.ReplayWhen) $d.ReplayFailed $d.ReplayOf}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a></p>{{end}}{{end}}
@@ -23,22 +21,27 @@
 {{if .SomeUnjudged}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "%d of the %d firings of the week of %s came with no incident written down on their day or in the two weeks before it: they are counted, not judged." .SomeUnjudged .OfFirings (day $loc .From)}} <a href="{{if $.Status.ReadOnly}}{{$.Link "/incidents"}}{{else}}{{$.Link "/incidents#add" "add" 1}}{{end}}">{{t "Write incidents down"}}</a></p>{{template "norecordwhy"}}</div>{{end}}{{if .NoSignal}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "%d of the %d firings are of rules whose only signals keep no record (record: false), with no incident written down and no window of those signals in the two weeks before them: they are counted, not judged, and are in no rule's precision. Reading such a signal for longer doesn't judge them. To leave a rule out of judging, say judged: false in its entry in place of signals." .NoSignal .NoSignalOf}} <a href="{{if $.Status.ReadOnly}}{{$.Link "/incidents"}}{{else}}{{$.Link "/incidents#add" "add" 1}}{{end}}">{{t "Write incidents down"}}</a></p></div>{{end}}
 {{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." (day $loc .From)}} <a href="{{if $.Status.ReadOnly}}{{$.Link "/incidents"}}{{else}}{{$.Link "/incidents#add" "add" 1}}{{end}}">{{t "Write incidents down"}}</a> · <a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Where incidents come from, and whether each is alive"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 <section class="look" aria-labelledby="look-h">
-  <h2 id="look-h" class="layer">{{t "What to fix first"}}</h2>
-  {{if .Actions}}<ol class="fixes">{{range .Fixes}}{{template "fixcard" (drawFix $ . (not (not $d.TaskOff)))}}{{end}}</ol>
+  <div class="sheet-head"><h2 id="look-h" class="layer">{{t "What to fix first"}}</h2>
+  {{if .Actions}}{{with .Sheet}}{{if .Key}}<ul class="sheet-key">{{range .Key}}<li class="{{.Class}}">{{if or (eq .Class "k-w") (eq .Class "k-b") (eq .Class "k-u")}}<svg class="key-s" aria-hidden="true" width="14" height="14"><circle class="s {{slice .Class 2}}" cx="7" cy="7" r="5"/></svg>{{else}}<i class="key-box" aria-hidden="true"></i>{{end}}{{.Label}}</li>{{end}}</ul>{{end}}{{end}}{{end}}</div>
+  {{if .Actions}}<div class="sheet">{{with .Sheet}}{{if .Days}}<div class="sheet-axis"><svg class="days" aria-hidden="true" width="100%" height="20">{{range .Days}}<text x="{{.X}}" dx="3" y="14"><tspan class="dn">{{.Short}}</tspan> {{.Date}}</text>{{end}}</svg></div>{{end}}{{end}}
+  <ol class="fixes">{{range .Fixes}}{{template "sheetrow" (drawFix $ . (not (not $d.TaskOff)))}}{{end}}</ol></div>
+  {{else}}{{template "empty" (allClear (emptyOf "done" "Nothing to look at now." "Nothing stands out: no noisy rules, no incident missed."))}}{{end}}
+  {{with .TaskOff}}<p class="quiet look-off">{{t "Make it a task"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}
+{{with .MovedVerdicts}}
+  <p class="note"><a href="{{$.Link "/orphans"}}#verdicts">{{if .Recent}}{{t "%d people's verdicts to look at again" .Recent}}{{end}}{{if and .Recent .Old}}; {{end}}{{if .Old}}{{t "%d people's verdicts older than 14 days to look at again" .Old}}{{end}}</a></p>{{end}}
+  {{with .Review}}<p class="quiet">{{t "The last change to the rules, backtested over the week before %s:" (at $loc .At)}}
+  {{range $i, $x := .Rules}}{{if $i}}, {{end}}<a href="{{$.Rule $x.Rule}}"><bdi>{{$x.Rule}}</bdi></a> {{t "fired %d → %d" (fired $x.Before) (fired $x.After)}}{{end}}</p>{{end}}
+<h2 class="vh" id="more">{{t "More"}}</h2>
   {{with .ItemsRest}}<details class="rest more-fix"><summary>{{if eq (len .) 1}}{{t "Show 1 more"}}{{else}}{{t "Show %d more" (len .)}}{{end}}</summary><div class="scroll"><table class="look-table" aria-label="{{t "What to look at"}}">
   <thead><tr><th scope="col">{{t "What"}}</th><th scope="col">{{t "Why"}}</th><th scope="col">{{t "Suggested action"}}</th><th scope="col">{{t "Task"}}</th></tr></thead>
   <tbody>{{template "lookrows" (on $ .)}}</tbody>
   </table></div></details>{{end}}
-  {{with .TaskOff}}<p class="quiet look-off">{{t "Make it a task"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}
-  {{else}}{{template "empty" (allClear (emptyOf "done" "Nothing to look at now." "Nothing stands out: no noisy rules, no incident missed."))}}{{end}}{{with .MovedVerdicts}}
-  <p class="note"><a href="{{$.Link "/orphans"}}#verdicts">{{if .Recent}}{{t "%d people's verdicts to look at again" .Recent}}{{end}}{{if and .Recent .Old}}; {{end}}{{if .Old}}{{t "%d people's verdicts older than 14 days to look at again" .Old}}{{end}}</a></p>{{end}}
-  {{with .Review}}<p class="quiet">{{t "The last change to the rules, backtested over the week before %s:" (at $loc .At)}}
-  {{range $i, $x := .Rules}}{{if $i}}, {{end}}<a href="{{$.Rule $x.Rule}}"><bdi>{{$x.Rule}}</bdi></a> {{t "fired %d → %d" (fired $x.Before) (fired $x.After)}}{{end}}</p>{{end}}
 </section>
-<h2 class="layer" id="last-days">{{t "The last 7 days"}}</h2>
-{{with .Board}}{{template "board" (on $ .)}}{{end}}
-{{if .After}}<section class="after-change" aria-labelledby="after-h">
-<h2 id="after-h" class="layer">{{t "After the change"}}</h2>
+<div class="deeper">
+{{with .Board}}<details class="board-more"{{if $d.MissedSince}} open{{end}}><summary>{{t "The last 7 days"}}</summary><h2 class="vh" id="last-days">{{t "The last 7 days"}}</h2>
+{{template "board" (on $ .)}}</details>{{end}}
+{{if .After}}<details><summary>{{t "After the change"}}</summary><section class="after-change" aria-labelledby="after-h">
+<h2 id="after-h" class="vh">{{t "After the change"}}</h2>
 <ul class="afters">{{range .After}}<li class="after"><p><a href="{{$.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a><br><span class="quiet">{{t "firings a week"}}</span></p>
   <dl class="bars">
     <dt>{{t "before"}}</dt><dd><svg class="len" aria-hidden="true" width="100%" height="10"><rect class="was" width="{{.BeforeW}}%" height="10" rx="5"/></svg></dd><dd class="n">{{n .Before}}</dd>
@@ -47,13 +50,12 @@
   </dl>
   <p><span class="badge {{.Class}}">{{.State}}</span></p></li>{{end}}</ul>
 <p><a class="more" href="{{$.Link "/outcomes"}}">{{t "What the changes did, and whether the record is kept up"}}</a></p>
-</section>{{end}}
-<h2 class="layer" id="more">{{t "More"}}</h2>
-<div class="deeper">
+</section></details>{{end}}
 <details><summary>{{t "Last week's other figures"}}</summary>
 {{with .SoFar}}<p class="headline" id="so-far">{{.}}</p>{{end}}
 {{with .Headline}}<p class="headline">{{.}}</p>{{end}}
 {{if .TilesRest}}<section class="tiles" aria-label="{{t "Last week's other figures"}}"><div class="tier tier-rest">{{range .TilesRest}}{{template "tilecard" (on $ .)}}{{end}}</div></section>{{end}}
+{{if .Trends}}<ul class="trendlets">{{range .TilesFirst}}{{if .Spark}}<li><span class="tile-label">{{.Label}}</span> <svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{t "%s, eleven weeks: %s" .Label .Values}}"><path d="{{.Spark}}"/>{{if .Has}}<circle cx="{{.DotX}}" cy="{{.DotY}}" r="3"/>{{end}}</svg></li>{{end}}{{end}}</ul>{{end}}
 <p class="health quiet">{{with .Check}}{{t "Backtest matches what fired: %d%% of %d firings" .Share .Either}}{{with .Differ}}. {{t "Backtested differently:"}}{{range $i, $r := .}}{{if $i}},{{end}} <a href="{{$.Rule $r}}"><bdi>{{$r}}</bdi></a>{{end}}{{end}}{{end}}{{with .Run}}{{if and (not .Error) (not (and $d.ReplayFailed (ge $d.ReplayFailed $d.ReplayOf)))}}{{if $d.Check}} · {{end}}{{t "Last run %s" (at $loc .Finished)}}{{end}} <a href="{{$.Link "/runs"}}">{{t "Run history"}}</a>{{end}}</p>
 
 
@@ -276,15 +278,16 @@ still going, and how much of it there is. */}}
 {{/* A status card: a tile in its state's wash, the state said in a word with
 its sign (docs/design/fix-first.md). The change is dim here, its words
 saying better or worse. */}}
-{{define "statuscard"}}{{$c := .V}}{{$t := $c.Tile}}<div class="tile{{with $c.State}} k-{{.}}{{end}}">
+{{define "statuscard"}}{{$p := .P}}{{$c := .V}}{{$t := $c.Tile}}<div class="tile{{with $c.State}} k-{{.}}{{end}}">
+  {{with $c.Sign}}<span class="tile-sign" aria-hidden="true">{{.}}</span>{{end}}
   <div class="tile-label">{{$t.Label}}</div>
   <div class="tile-value">{{$t.Value}}</div>
-  {{with $c.Word}}<div class="tile-state"><span aria-hidden="true">{{$c.Sign}}</span> {{.}}</div>{{end}}
-  <div class="tile-of">{{or $t.Of " "}}</div>
+  <div class="tile-say">{{with $c.Word}}<div class="tile-state{{if not $c.Said}} vh{{end}}"><span aria-hidden="true">{{$c.Sign}}</span> {{.}}</div>{{end}}
+  {{with $t.Of}}<div class="tile-of{{if $c.OfRead}} vh{{end}}">{{.}}</div>{{end}}
   {{with $c.Line}}<div class="tile-line">{{.}}</div>{{end}}
-  {{if or $t.Better $t.Worse}}<div class="tile-delta">{{if $t.Better}}{{t "%s, better" $t.Delta}}{{else}}{{t "%s, worse" $t.Delta}}{{end}}</div>{{else if $t.Delta}}<div class="tile-delta">{{$t.Delta}}</div>{{end}}
-  {{if $t.Spark}}<svg class="tile-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="{{t "%s, eleven weeks: %s" $t.Label $t.Values}}"><path d="{{$t.Spark}}"/>{{if $t.Has}}<circle cx="{{$t.DotX}}" cy="{{$t.DotY}}" r="3"/>{{end}}</svg>{{end}}
-  {{if $t.Href}}<a class="tile-more" href="{{.P.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
+  {{if or $t.Better $t.Worse}}<div class="tile-delta">{{if $t.Better}}{{t "%s, better" $t.Delta}}{{else}}{{t "%s, worse" $t.Delta}}{{end}}</div>{{else if $t.Delta}}<div class="tile-delta">{{$t.Delta}}</div>{{end}}</div>
+  {{with $c.Missed}}<ul class="missed-now">{{range .}}<li><a href="{{$p.Incident .ID}}"><bdi>{{.ID}}</bdi>{{with .Title}} <bdi>{{.}}</bdi>{{end}}</a> <span class="when">{{dated .At}}, {{t "no alert caught it"}}</span></li>{{end}}{{with $c.More}}<li><a href="{{$p.Link "/incidents?state=missed"}}">{{if eq . 1}}{{t "1 more missed"}}{{else}}{{t "%d more missed" .}}{{end}}</a></li>{{end}}</ul>{{end}}
+  {{if $t.Href}}<a class="tile-more" href="{{$p.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
 </div>{{end}}
 
 {{/* A card of What to fix first, on the overview (li) and, as What to do
@@ -310,16 +313,13 @@ that were on, and where each is. */}}
     <p class="fix-num"><span>{{t "Firings"}}</span> <span class="plain">{{n .C.Lead.Count}}</span></p>{{end}}{{end}}
     {{with .C.Stones}}{{if $.C.StonesHref}}<a class="heap-link" href="{{$.P.Link $.C.StonesHref}}" aria-label="{{t "The firings of %s" $.C.Rule}}">{{template "heap" .}}</a>{{else}}{{template "heap" .}}{{end}}{{end}}
     {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
-    {{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}
-    <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "up to %s later" .}}</p>{{end}}{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "it caught no incident then, so what this would miss isn't known"}}</p>{{end}}{{end}}
+    {{template "risk" .}}{{end}}
     {{if not $.C.Lead.Longer}}{{with $.C.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Noisy}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}{{end}}</p>{{end}}{{end}}{{end}}
     {{with .C.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
   </div>
   <div class="fix-do">{{template "fixdo" .}}</div>
   {{with .C.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$.C.Rule}}</bdi></span></summary>
-    <pre>  - alert: {{$.C.Rule}}{{with .Line .From}}
-<span class="del">-   {{.}}</span>{{end}}
-<span class="add">+   <span class="pick-all">{{.Line .To}}</span></span></pre></details>{{else}}<div class="fix-what"></div>{{end}}
+    {{template "rulelines" $.C}}</details>{{else}}<div class="fix-what"></div>{{end}}
 {{if .OnRule}}</section>{{else}}</li>{{end}}{{end}}
 
 {{/* A card's actions: propose the longer for, else the task, else the way
@@ -334,3 +334,49 @@ to what it is about; the first card's filled. */}}
     {{- else if and $c.Off (not .TaskOffAll)}}{{template "off" $c.Off.Off}}{{end}}
     {{- range $c.Tasks}}{{template "lookpill" (ctl $p .)}}{{end}}
     {{- if not (or $may $c.Form)}}<a class="button{{if not .Filled}} quiet{{end}}" href="{{$p.Link $c.Href}}">{{if $c.Rule}}{{t "Look at the rule"}}{{else if $c.Lead.Incident}}{{t "Look at the incident"}}{{else}}{{t "Open"}}{{end}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a>{{end}}{{end}}{{end}}
+
+{{/* A row's actions while its rule's proposal isn't finished with: the way
+to it first, then to the rule, and the task. */}}
+{{define "waitingdo"}}{{$p := .P}}{{$c := .C -}}
+  <a class="button" href="{{$p.Link (printf "/proposals/%d" $c.Waiting)}}">{{t "See proposal #%d" $c.Waiting}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a>
+  <a class="button quiet" href="{{$p.Link $c.Href}}">{{t "Look at the rule"}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a>
+  {{- if $c.Form}}{{template "lookform" (ctlAs $p $c.Form "quiet-button")}}
+  {{- else if and $c.Off (not .TaskOffAll)}}{{template "off" $c.Off.Off}}{{end}}
+  {{- range $c.Tasks}}{{template "lookpill" (ctl $p .)}}{{end}}{{end}}
+
+{{/* A row of the overview's sheet (docs/design/one-scale.md): what, the
+week of its rule, and the action. */}}
+{{define "sheetrow"}}{{$p := .P}}{{$c := .C}}{{$w := $c.Week}}<li class="fix">
+  <div class="fix-head"><h3><a href="{{$p.Link $c.Href}}"><bdi>{{$c.Name}}</bdi></a></h3>
+    <p class="fix-change">{{with $c.Test}}{{if .Keep}}{{if .From}}{{t "Raise keep_firing_for: %s → %s" .From .To}}{{else}}{{t "Set keep_firing_for: %s" .To}}{{end}}{{else if .From}}{{t "Raise for: %s → %s" .From .To}}{{else}}{{t "Add a for: %s" .To}}{{end}}{{else}}{{$c.Lead.Do}}{{end}}</p>{{with $c.Test}}
+    {{template "risk" .}}{{end}}</div>
+  <div class="fix-body">
+    {{with $w.Tracks}}<div class="lanes"><svg class="days days-short" aria-hidden="true" width="100%" height="16">{{range $p.View.Sheet.Days}}<text x="{{.Mid}}" y="12" text-anchor="middle">{{.Short}}</text>{{end}}</svg>{{range .}}{{template "lane" (on $p .)}}{{end}}</div>{{end}}
+    {{with $c.Test}}{{if $w.Numbers}}<p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{end}}{{end}}
+    {{if $w.Grouped}}<p class="quiet">{{t "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more."}}</p>{{end}}
+    {{if not $c.Lead.Longer}}{{with $c.Lead}}{{if or .Reason .Detail}}<p class="fix-why">{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{if not .Noisy}}{{with .Window}}{{if not ($w.Began .)}} <small class="quiet">({{.}})</small>{{end}}{{end}}{{end}}</p>{{end}}{{end}}{{end}}
+    {{with $w.Pattern}}<p class="fix-why pattern">{{.What}} <a href="{{if and .Add (not $p.Status.ReadOnly)}}{{$p.Link .Add.Href}}">{{.Add.Text}}{{else}}{{$p.Link .Link.Href}}">{{.Link.Text}}{{end}}<span class="vh">: <bdi>{{$c.Name}}</bdi></span></a></p>{{end}}
+    {{with $c.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">({{.}})</small>{{end}}</li>{{end}}</ul>{{end}}
+  </div>
+  <div class="fix-do">{{if $c.Waiting}}{{template "waitingdo" .}}{{else}}{{template "fixdo" .}}{{end}}</div>
+  {{with $c.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$c.Rule}}</bdi></span></summary>
+    {{template "rulelines" $c}}</details>{{else}}<div class="fix-what"></div>{{end}}
+</li>{{end}}
+
+{{/* What a change would miss, or cost, as its backtest says. */}}
+{{define "risk"}}{{if .Incidents}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .Incidents 1}}{{t "still catches the 1 incident it caught"}}{{else}}{{t "still catches the %d incidents it caught" .Incidents}}{{end}}</p>{{with .Later}}
+    <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "up to %s later" .}}</p>{{end}}{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "it caught no incident then, so what this would miss isn't known"}}</p>{{end}}{{end}}
+
+{{/* A rule's line, before and after. */}}
+{{define "rulelines"}}{{$c := .}}{{with .Test}}<pre>  - alert: {{$c.Rule}}{{with .Line .From}}
+<span class="del">-   {{.}}</span>{{end}}
+<span class="add">+   <span class="pick-all">{{.Line .To}}</span></span></pre>{{end}}{{end}}
+
+{{/* One track of an item: its label and number, and the week drawn, as one
+image, linked. Positions are in per cent of the width, with no viewBox, so
+that the track stretches and its stones don't. */}}
+{{define "lane"}}{{$p := .P}}{{with .V}}<div class="lane{{if .After}} after-lane{{end}}{{if .Began}} began-lane{{end}}"><p class="lane-n"><span>{{.Label}}</span> <b>{{dated .N}}</b></p><a class="track-link" href="{{$p.Link .Href}}" aria-label="{{.Name}}"><svg class="track" role="img" aria-label="{{.Name}}" width="100%" height="44">
+<rect class="ground" x="0" y="0" width="100%" height="100%" rx="2"/>{{range .Ground.Nights}}<rect class="night" x="{{.X}}" y="0" width="{{.W}}" height="100%"/>{{end}}{{range .Ground.Unread}}<rect class="unread" x="{{.X}}" y="0" width="{{.W}}" height="100%"/>{{end}}
+{{range .Ground.Bands}}<g class="inc {{.Kind}}">{{if not .Before}}<line class="pad" x1="{{.From}}" x2="{{.From}}" y1="0" y2="100%"/>{{end}}<rect class="wash" x="{{.From}}" y="0" width="{{.W}}" height="100%"/>{{if not .After}}<line class="pad" x1="{{.To}}" x2="{{.To}}" y1="0" y2="100%"/>{{end}}{{if not .Before}}<line class="edge" x1="{{.From}}" x2="{{.From}}" y1="0" y2="100%" transform="translate(-4 0)"/>{{end}}{{if not .After}}<line class="edge" x1="{{.To}}" x2="{{.To}}" y1="0" y2="100%" transform="translate(4 0)"/>{{end}}</g>{{end}}
+{{range .Stones}}<circle class="s {{.Class}}{{with .Size}} {{.}}{{end}}" cx="{{.X}}" cy="{{.Y}}" r="6">{{with .Title}}<title>{{.}}</title>{{end}}</circle>{{end}}
+</svg></a></div>{{end}}{{end}}

@@ -57,33 +57,59 @@ func (l *Ledger) ReadQuarters(ctx context.Context, from, to time.Time) ([]Quarte
 // says keep, all when nil.
 func (l *Ledger) JudgeQuarters(ctx context.Context, rows []QuarterFirings, from, to time.Time, o verdict.Options, keeps func(Incident) bool,
 	in func(rule string) bool) (map[time.Time]QuarterCount, error) {
+	out := map[time.Time]QuarterCount{}
+	err := l.judgeQuarters(ctx, rows, from, to, o, keeps, in, func(_ string, at time.Time, add QuarterCount) {
+		out[at] = out[at].plus(add)
+	})
+	return out, err
+}
+
+// JudgeQuartersByRule is JudgeQuarters, apart for each rule, in one reading
+// of the record.
+func (l *Ledger) JudgeQuartersByRule(ctx context.Context, rows []QuarterFirings, from, to time.Time, o verdict.Options, keeps func(Incident) bool,
+	in func(rule string) bool) (map[string]map[time.Time]QuarterCount, error) {
+	out := map[string]map[time.Time]QuarterCount{}
+	err := l.judgeQuarters(ctx, rows, from, to, o, keeps, in, func(rule string, at time.Time, add QuarterCount) {
+		if out[rule] == nil {
+			out[rule] = map[time.Time]QuarterCount{}
+		}
+		out[rule][at] = out[rule][at].plus(add)
+	})
+	return out, err
+}
+
+func (c QuarterCount) plus(d QuarterCount) QuarterCount {
+	return QuarterCount{White: c.White + d.White, Black: c.Black + d.Black, Unjudged: c.Unjudged + d.Unjudged, Excused: c.Excused + d.Excused}
+}
+
+func (l *Ledger) judgeQuarters(ctx context.Context, rows []QuarterFirings, from, to time.Time, o verdict.Options, keeps func(Incident) bool,
+	in func(rule string) bool, add func(rule string, at time.Time, c QuarterCount)) error {
 	o.From, o.To = from, to
 	table, err := l.RuleTable(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	rec, err := l.record(ctx, from, to, o, keeps)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	out := map[time.Time]QuarterCount{}
 	for _, r := range rows {
 		name := table[r.Rule].Name
 		if r.At.Before(from) || !r.At.Before(to) || in != nil && !in(name) {
 			continue
 		}
-		c := out[r.At]
+		var c QuarterCount
 		switch {
 		case r.Excused:
-			c.Excused += r.N
+			c.Excused = r.N
 		case r.White:
-			c.White += r.N
+			c.White = r.N
 		case l.FiringJudged(rec, o, name, r.At, r.Signals):
-			c.Black += r.N
+			c.Black = r.N
 		default:
-			c.Unjudged += r.N
+			c.Unjudged = r.N
 		}
-		out[r.At] = c
+		add(name, r.At, c)
 	}
-	return out, nil
+	return nil
 }

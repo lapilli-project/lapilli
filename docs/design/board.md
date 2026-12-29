@@ -7,6 +7,9 @@ on 2026-12-22: glints, leaning shapes, the fall and an orange dawn read as a
 toy, and a link that left the page read as nothing happening. Drawn flat, it
 was dull: the light, the shadow and the sizes were kept.
 
+Since [One week on one scale](one-scale.md) the board is under More on the
+overview, closed unless an incident on it was missed after the week shown.
+
 ## The problem
 
 The overview opens on eight cards of one weight. Nothing on the first

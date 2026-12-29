@@ -69,9 +69,9 @@ func TestOverviewOrderAndTable(t *testing.T) {
 	s := demoServer(t)
 	_, body, _ := get(t, s.Handler(), "/")
 	at := -1
-	// The status leads under its sentence, then what to fix first, the
-	// board, and the rest behind disclosures (docs/design/fix-first.md).
-	for _, x := range []string{`<h1 class="say k-`, `<h2 class="part" id="week">Week of `, `class="tier tier-first"`, `id="look-h"`, `class="board-card"`,
+	// The week and its sentence, the status, then what to fix first, and
+	// the board and the rest behind disclosures (docs/design/one-scale.md).
+	for _, x := range []string{`<h1 class="say" id="week">Week of `, `<p class="say k-`, `class="tier tier-first band"`, `id="look-h"`, `class="board-card"`,
 		`class="headline"`, `class="tier tier-rest"`, `class="health quiet"`, `>Where the noise is</h2>`,
 		`id="trend"`, `id="by-week"`, "<h2>Open tasks</h2>", "<h2>Outcomes</h2>"} {
 		i := strings.Index(body, x)

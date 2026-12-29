@@ -911,6 +911,22 @@ type Suggestion struct {
 	Incidents int `json:"incidents"`
 	// Later is the most any of them would have been caught later.
 	Later time.Duration `json:"later_ns"`
+	// AfterQuarters are After's firings by the quarter of an hour they
+	// started in, those a quiet window excused left out, as After leaves
+	// them out. nil when they aren't known. It is kept with the digest's
+	// results alone (lapilli serve), for the overview to draw: not part of
+	// a report as JSON.
+	AfterQuarters []QuarterAfter `json:"-"`
+}
+
+// QuarterAfter is how many firings of a quarter of an hour, by what each
+// caught: something, nothing, or not judged.
+type QuarterAfter struct {
+	// At is when the quarter begins, in Unix seconds.
+	At       int64 `json:"t"`
+	Caught   int   `json:"w,omitempty"`
+	Nothing  int   `json:"b,omitempty"`
+	Unjudged int   `json:"u,omitempty"`
 }
 
 // Judge gives every firing in the period its stone. known lists the rules

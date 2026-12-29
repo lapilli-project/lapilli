@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overview · ✕ 1 incident missed in the last 7 days · Lapilli</title>
-<link rel="icon" href="/static/mark-32.png?v=b9c434da2df8" sizes="32x32" type="image/png">
-<link rel="icon" href="/static/mark-16.png?v=b9c434da2df8" sizes="16x16" type="image/png">
-<link rel="stylesheet" href="/static/lapilli.css?v=b9c434da2df8">
+<link rel="icon" href="/static/mark-32.png?v=137ef57f257b" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/mark-16.png?v=137ef57f257b" sizes="16x16" type="image/png">
+<link rel="stylesheet" href="/static/lapilli.css?v=137ef57f257b">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="side">
-  <a class="brand" href="/"><img src="/static/mark-48.png?v=b9c434da2df8" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
+  <a class="brand" href="/"><img src="/static/mark-48.png?v=137ef57f257b" alt="" width="24" height="24"><span class="brand-word">Lapilli</span></a>
   <details class="menu"><summary>Menu<span class="menu-here"><span aria-hidden="true"> · </span><span class="vh">: </span>Overview</span></summary>
   <div class="menu-panel">
   <nav class="nav-menu" aria-label="Menu">
@@ -67,59 +67,62 @@
 </section>
 
 
-<div class="head"><h1 class="say k-bad"><span class="say-sign" aria-hidden="true">✕</span> 1 incident missed in the last 7 days</h1></div>
-<ul class="missed-now"><li><a href="/incidents/impact-20261103T0600Z"><bdi>impact-20261103T0600Z</bdi> <bdi>user impact</bdi></a> <span class="quiet">11-03 06:00, no alert caught it</span></li></ul>
+<div class="head"><div class="head-week"><h1 class="say" id="week">Week of <span class="date">2026-10-26</span></h1> <p class="say k-bad vh"><span class="say-sign" aria-hidden="true">✕</span> 1 incident missed in the last 7 days</p></div></div>
 
-<h2 class="part" id="week">Week of <span class="date">2026-10-26</span></h2>
-<p class="lede">Compared with the week before.</p>
 <section class="tiles tiles-6" aria-label="Last week">
-<div class="tier tier-first"><div class="tile k-bad">
+<div class="tier tier-first band"><div class="tile k-bad">
+  <span class="tile-sign" aria-hidden="true">✕</span>
   <div class="tile-label">Incidents missed</div>
   <div class="tile-value">0</div>
-  <div class="tile-state"><span aria-hidden="true">✕</span> 1 in the last 7 days</div>
+  <div class="tile-say"><div class="tile-state"><span aria-hidden="true">✕</span> 1 in the last 7 days</div>
   <div class="tile-of">of 0</div>
   
-  
-  
+  </div>
+  <ul class="missed-now"><li><a href="/incidents/impact-20261103T0600Z"><bdi>impact-20261103T0600Z</bdi> <bdi>user impact</bdi></a> <span class="when"><span class="date">11-03</span> 06:00, no alert caught it</span></li></ul>
   <a class="tile-more" href="/incidents?state=missed&amp;week=2026-10-26">The incidents missed<span class="vh">: Incidents missed</span></a>
 </div><div class="tile k-unknown">
+  <span class="tile-sign" aria-hidden="true">?</span>
   <div class="tile-label">Precision</div>
   <div class="tile-value">–</div>
-  <div class="tile-state"><span aria-hidden="true">?</span> Not known</div>
+  <div class="tile-say"><div class="tile-state vh"><span aria-hidden="true">?</span> Not known</div>
   <div class="tile-of">not known: no record</div>
   
-  
+  </div>
   
   <a class="tile-more" href="/rules?week=2026-10-26">The rules that week<span class="vh">: Precision</span></a>
 </div><div class="tile k-unknown">
+  <span class="tile-sign" aria-hidden="true">?</span>
   <div class="tile-label">Noisy rules</div>
   <div class="tile-value">–</div>
-  <div class="tile-state"><span aria-hidden="true">?</span> Not known</div>
+  <div class="tile-say"><div class="tile-state vh"><span aria-hidden="true">?</span> Not known</div>
   <div class="tile-of">not known: no record</div>
   
-  
+  </div>
   
   <a class="tile-more" href="/rules?perf=noisy&amp;week=2026-10-26">The noisy rules<span class="vh">: Noisy rules</span></a>
 </div><div class="tile">
+  
   <div class="tile-label">Time to catch</div>
   <div class="tile-value">–</div>
-  
+  <div class="tile-say">
   <div class="tile-of">median, by a rule that isn&#39;t noisy</div>
   
-  
+  </div>
   
   <a class="tile-more" href="/incidents?state=caught&amp;week=2026-10-26">The incidents caught<span class="vh">: Time to catch</span></a>
 </div><div class="tile k-ok">
+  <span class="tile-sign" aria-hidden="true">✓</span>
   <div class="tile-label">Backtest</div>
   <div class="tile-value">12:00</div>
-  <div class="tile-state"><span aria-hidden="true">✓</span> Fine</div>
+  <div class="tile-say"><div class="tile-state vh"><span aria-hidden="true">✓</span> Fine</div>
   <div class="tile-of">the last run read every rule</div>
   
-  
+  </div>
   
   <a class="tile-more" href="/runs">Run history<span class="vh">: Backtest</span></a>
 </div></div>
 </section>
+<p class="lede">Compared with the week before.</p>
 
 
 
@@ -130,14 +133,18 @@
 
 <div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> No incident written down for the week of 2026-10-26 or the two weeks before: precision isn&#39;t known, and no rule is called noisy. <a href="/incidents">Write incidents down</a> · <a href="/settings?tab=status#incident-sources">Where incidents come from, and whether each is alive</a></p><details class="why"><summary>Why</summary><p>A firing is judged by the incidents written down around it: those of the day or week it fell in, and of the two weeks before. With none, a firing that caught nothing can&#39;t be told from one nobody wrote down.</p></details></div>
 <section class="look" aria-labelledby="look-h">
-  <h2 id="look-h" class="layer">What to fix first</h2>
+  <div class="sheet-head"><h2 id="look-h" class="layer">What to fix first</h2>
+  </div>
+  <div class="sheet">
   <ol class="fixes"><li class="fix">
   <div class="fix-head"><h3><a href="/incidents/impact-20261103T0600Z"><bdi>impact-20261103T0600Z user impact</bdi></a></h3>
     <p class="fix-change">add a rule that catches it, or lower a threshold</p></div>
   <div class="fix-body">
     
     
-    <p class="fix-why">no alert caught it <small class="quiet">11-03 06:00</small></p>
+    
+    <p class="fix-why">no alert caught it <small class="quiet">(11-03 06:00)</small></p>
+    
     
   </div>
   <div class="fix-do"><a class="pill open status-info" href="/tasks/1">task #1</a>
@@ -149,21 +156,25 @@
   <div class="fix-body">
     
     
-    <p class="fix-why">1 wait for a decision <small class="quiet">4 weeks</small></p>
+    
+    <p class="fix-why">1 wait for a decision <small class="quiet">(4 weeks)</small></p>
+    
     
   </div>
   <div class="fix-do"><a class="button quiet" href="/incidents">Open<span class="vh">: <bdi>Impact windows</bdi></span></a></div>
   <div class="fix-what"></div>
-</li></ol>
+</li></ol></div>
   
   
+
   
+<h2 class="vh" id="more">More</h2>
   
 </section>
-<h2 class="layer" id="last-days">The last 7 days</h2>
-
-<h2 class="layer" id="more">More</h2>
 <div class="deeper">
+<details class="board-more" open><summary>The last 7 days</summary><h2 class="vh" id="last-days">The last 7 days</h2>
+</details>
+
 <details><summary>Last week&#39;s other figures</summary>
 <p class="headline" id="so-far">This week so far (2 of 7 days): 7 firings, 1 incident missed.</p>
 
@@ -186,6 +197,7 @@
   
   <a class="tile-more" href="/rules?sort=refired&amp;week=2026-10-26">The rules, the most re-fired first<span class="vh">: Refired</span></a>
 </div></div></section>
+
 <p class="health quiet">Last run 2026-11-03 12:00 <a href="/runs">Run history</a></p>
 
 

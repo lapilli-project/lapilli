@@ -256,31 +256,54 @@ func boardEnd(x ledger.Incident, o verdict.Options) time.Time {
 	return x.Start.Add(time.Second)
 }
 
-// quarterCache keeps the board's firings by the quarter of an hour, as read
-// at a generation of the ledger: every reader's board is judged from them,
-// until the ledger says firings changed.
+// quarterCache keeps firings by the quarter of an hour, as read at a
+// generation of the ledger, of the two spans the overview draws, the board's
+// and the week's: every reader's page is judged from them, until the ledger
+// says firings changed.
 type quarterCache struct {
 	sync.Mutex
-	from time.Time
-	gen  int64
-	rows []ledger.QuarterFirings
+	// kept are the spans read, the latest used last; quarterSpans at most.
+	kept []quarterRows
+}
+
+const quarterSpans = 2
+
+type quarterRows struct {
+	from, to time.Time
+	gen      int64
+	rows     []ledger.QuarterFirings
 }
 
 // quarters are the firings of the board that begins at from, by the quarter
 // of an hour, to the end of today: what is still to come is left out where
 // they are judged.
 func (s *Server) quarters(ctx context.Context, from time.Time) ([]ledger.QuarterFirings, error) {
+	return s.quartersOf(ctx, from, s.l.Midnight(s.l.Day(s.now())+1))
+}
+
+// quartersOf are the firings of [from, to) by the quarter of an hour.
+func (s *Server) quartersOf(ctx context.Context, from, to time.Time) ([]ledger.QuarterFirings, error) {
 	s.boardRows.Lock()
 	defer s.boardRows.Unlock()
-	if c := &s.boardRows; c.from.Equal(from) && c.gen >= s.l.ChangedAny() {
-		return c.rows, nil
+	c := &s.boardRows
+	i := slices.IndexFunc(c.kept, func(k quarterRows) bool { return k.from.Equal(from) && k.to.Equal(to) })
+	if i >= 0 && c.kept[i].gen >= s.l.ChangedAny() {
+		k := c.kept[i]
+		c.kept = append(slices.Delete(c.kept, i, i+1), k)
+		return k.rows, nil
 	}
 	gen := s.l.Gen()
-	rows, err := s.l.ReadQuarters(ctx, from, s.l.Midnight(s.l.Day(s.now())+1))
+	rows, err := s.l.ReadQuarters(ctx, from, to)
 	if err != nil {
 		return nil, err
 	}
-	s.boardRows.from, s.boardRows.gen, s.boardRows.rows = from, gen, rows
+	if i >= 0 {
+		c.kept = slices.Delete(c.kept, i, i+1)
+	}
+	c.kept = append(c.kept, quarterRows{from, to, gen, rows})
+	if len(c.kept) > quarterSpans {
+		c.kept = slices.Delete(c.kept, 0, 1)
+	}
 	return rows, nil
 }
 

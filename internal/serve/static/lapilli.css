@@ -976,7 +976,7 @@ th.wk12 small { display: block; font-weight: 400; color: var(--dim); font-size: 
 /* For whoever may change no rule, a line in place of the bar; under What to
    look at, one line in place of a disabled button on each. */
 p.bulk-off { margin: var(--sp-2) 0 var(--sp-3); }
-p.look-off { margin: var(--sp-1) 0 0; }
+p.look-off { margin: var(--sp-1) 0 var(--sp-3); }
 /* The rule's column keeps 10rem, its words broken at their boundaries
    (wbr), so that a long team's name, or the numbers, can't take it down to
    a few letters; the team's column is capped, its name broken anywhere,
@@ -1498,8 +1498,8 @@ section.setup ul.plain li { padding: 0; border: 0; }
 .tier { column-gap: var(--sp-4); row-gap: 0; }
 .tier + .tier { margin-top: 0; }
 .tile { margin-bottom: var(--sp-4); padding: var(--sp-3) var(--sp-4); }
-.tier-first, .tier-rest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 46rem) { .tier-first, .tier-rest { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tier-rest { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 46rem) { .tier-rest { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tile-label { font-size: var(--fs-s); font-weight: 500; color: var(--dim); }
 .tile-delta { margin-top: 0; font-size: var(--fs-s); }
 .tile-of { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; min-height: 0; margin-top: var(--sp-1); font-size: var(--fs-s); }
@@ -1513,17 +1513,17 @@ section.setup ul.plain li { padding: 0; border: 0; }
    style sheet; the card is the link. */
 a.tile-more { display: block; height: 0; margin: 0; overflow: hidden; font-size: var(--fs-xs); }
 @supports (grid-template-rows: subgrid) {
-  .tier-first .tile, .tier-rest .tile { display: grid; grid-template-rows: subgrid; grid-row: span 10; row-gap: 0; align-content: start; }
-  .tier-first .tile > .tile-label, .tier-rest .tile > .tile-label { grid-row: 1; }
-  .tier-first .tile > .tile-value, .tier-rest .tile > .tile-value { grid-row: 2; }
-  .tier-first .tile > .tile-state, .tier-rest .tile > .tile-state { grid-row: 3; }
-  .tier-first .tile > .tile-of, .tier-rest .tile > .tile-of { grid-row: 4; }
-  .tier-first .tile > .tile-line, .tier-rest .tile > .tile-line { grid-row: 5; }
-  .tier-first .tile > .tile-delta, .tier-rest .tile > .tile-delta { grid-row: 6; }
-  .tier-first .tile > .tile-spark, .tier-rest .tile > .tile-spark { grid-row: 7; }
-  .tier-first .tile > .tile-basis, .tier-rest .tile > .tile-basis { grid-row: 8; }
-  .tier-first .tile > .tile-under, .tier-rest .tile > .tile-under { grid-row: 9; }
-  .tier-first .tile > a.tile-more, .tier-rest .tile > a.tile-more { grid-row: 10; }
+  .tier-rest .tile { display: grid; grid-template-rows: subgrid; grid-row: span 10; row-gap: 0; align-content: start; }
+  .tier-rest .tile > .tile-label { grid-row: 1; }
+  .tier-rest .tile > .tile-value { grid-row: 2; }
+  .tier-rest .tile > .tile-state { grid-row: 3; }
+  .tier-rest .tile > .tile-of { grid-row: 4; }
+  .tier-rest .tile > .tile-line { grid-row: 5; }
+  .tier-rest .tile > .tile-delta { grid-row: 6; }
+  .tier-rest .tile > .tile-spark { grid-row: 7; }
+  .tier-rest .tile > .tile-basis { grid-row: 8; }
+  .tier-rest .tile > .tile-under { grid-row: 9; }
+  .tier-rest .tile > a.tile-more { grid-row: 10; }
 }
 @supports selector(:has(*)) {
   .tile:has(a.tile-more:hover) { border-color: var(--line-strong); box-shadow: var(--shadow-1); }
@@ -1565,7 +1565,6 @@ dl.panel dd.second details.def { display: inline-block; }
   .linkcards > .card:has(a.more:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .linkcards a.more:focus-visible { outline-color: transparent; }
 }
-main:has(> .headline) > .head h1 { font-size: var(--fs-3xl); line-height: var(--lh-3xl); }
 p.health { font-size: var(--fs-xs); }
 
 /* The rules list: the filters and the quick filters in one toolbar, the
@@ -1603,16 +1602,16 @@ p.health { font-size: var(--fs-xs); }
    a row, its label and its value on one line, the change and the sparkline
    under them, the note under those. */
 @container (max-width: 30rem) {
-  .tier-first, .tier-rest { grid-template-columns: minmax(0, 1fr); }
-  :is(.tier-first, .tier-rest) .tile { grid-template-rows: none; grid-row: auto; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: baseline; margin-bottom: var(--sp-2); padding: var(--sp-3); }
-  :is(.tier-first, .tier-rest) .tile > .tile-label { grid-column: 1; grid-row: 1; font-size: var(--fs-s); }
-  :is(.tier-first, .tier-rest) .tile > .tile-value { grid-column: 2; grid-row: 1; font-size: var(--fs-xl); line-height: var(--lh-xl); text-align: right; }
-  :is(.tier-first, .tier-rest) .tile > .tile-state { grid-column: 1 / -1; grid-row: 2; }
-  :is(.tier-first, .tier-rest) .tile > .tile-of { grid-column: 1 / -1; grid-row: 3; font-size: var(--fs-xs); }
-  :is(.tier-first, .tier-rest) .tile > .tile-line { grid-column: 1 / -1; grid-row: 4; font-size: var(--fs-xs); }
-  :is(.tier-first, .tier-rest) .tile > .tile-delta { grid-column: 1; grid-row: 5; font-size: var(--fs-xs); }
-  :is(.tier-first, .tier-rest) .tile > .tile-spark { grid-column: 2; grid-row: 5; width: 84px; height: 32px; margin: 0; align-self: center; }
-  :is(.tier-first, .tier-rest) .tile > :is(.tile-basis, .tile-under) { grid-column: 1 / -1; grid-row: auto; font-size: var(--fs-xs); }
+  .tier-rest { grid-template-columns: minmax(0, 1fr); }
+  .tier-rest .tile { grid-template-rows: none; grid-row: auto; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: baseline; margin-bottom: var(--sp-2); padding: var(--sp-3); }
+  .tier-rest .tile > .tile-label { grid-column: 1; grid-row: 1; font-size: var(--fs-s); }
+  .tier-rest .tile > .tile-value { grid-column: 2; grid-row: 1; font-size: var(--fs-xl); line-height: var(--lh-xl); text-align: right; }
+  .tier-rest .tile > .tile-state { grid-column: 1 / -1; grid-row: 2; }
+  .tier-rest .tile > .tile-of { grid-column: 1 / -1; grid-row: 3; font-size: var(--fs-xs); }
+  .tier-rest .tile > .tile-line { grid-column: 1 / -1; grid-row: 4; font-size: var(--fs-xs); }
+  .tier-rest .tile > .tile-delta { grid-column: 1; grid-row: 5; font-size: var(--fs-xs); }
+  .tier-rest .tile > .tile-spark { grid-column: 2; grid-row: 5; width: 84px; height: 32px; margin: 0; align-self: center; }
+  .tier-rest .tile > :is(.tile-basis, .tile-under) { grid-column: 1 / -1; grid-row: auto; font-size: var(--fs-xs); }
 }
 
 /* Motion, only where the reader hasn't asked for less: pages crossfade and
@@ -1745,10 +1744,13 @@ svg.spark, svg.tile-spark { overflow: visible; } /* what grows isn't cut at the 
   /* What leads somewhere rises, 3 px, under the keyboard's focus as under the pointer. */
   .tile:has(a.tile-more:focus-visible), .linkcards > .card:has(a.more:focus-visible) { translate: 0 -3px; box-shadow: var(--lift); }
   .tile:has(a.tile-more:focus-visible) .tile-spark circle { scale: 1.6; }
+  /* A cell of the status band is part of one strip: it doesn't lift. */
+  .band > .tile:has(a.tile-more:focus-visible) { translate: none; box-shadow: none; }
   .nav-side a:focus-visible .ic, .nav-menu a:focus-visible .ic, .manage-cards > .card:has(a:focus-visible) .ic { rotate: -8deg; scale: 1.08; }
   @media (hover: hover) and (pointer: fine) {
     .tile:has(a.tile-more:hover), .linkcards > .card:has(a.more:hover) { translate: 0 -3px; box-shadow: var(--lift); }
     .tile:has(a.tile-more:hover) .tile-spark circle { scale: 1.6; }
+    .band > .tile:has(a.tile-more:hover) { translate: none; box-shadow: none; }
     /* The icon of a page, of the menu and of a card leans in, with a spring; the mark turns. */
     .nav-side a:hover .ic, .nav-menu a:hover .ic, .manage-cards > .card:hover .ic { rotate: -8deg; scale: 1.08; }
     .brand:hover img { rotate: -18deg; }
@@ -1985,24 +1987,11 @@ dl.panel > div:is(.k-ok, .k-warn, .k-unknown) .delta { color: var(--dim); }
 .head h1.say { font-size: clamp(1.75rem, 1.2rem + 1.9vw, 2.5rem); line-height: 1.18; letter-spacing: -.03em; color: var(--k); text-wrap: balance; }
 h2.layer { margin: var(--sp-10) 0 var(--sp-3); font-size: var(--fs-l); line-height: var(--lh-l); }
 .lede:has(.basis) { max-width: none; }
-ul.missed-now { list-style: none; margin: var(--sp-2) 0 0; padding: 0; font-size: var(--fs-l); line-height: var(--lh-l); }
-ul.missed-now a { font-weight: 600; overflow-wrap: anywhere; }
-ul.missed-now .quiet { font-size: var(--fs-m); }
-h2.part { margin: var(--sp-4) 0 0; font-size: var(--fs-l); line-height: var(--lh-l); }
-.tiles { margin: var(--sp-3) 0 var(--sp-2); }
-@container (min-width: 30rem) and (max-width: 45.99rem) {
-  .tier-first > .tile:nth-child(5) { grid-column: 1 / -1; }
-}
-@container (min-width: 46rem) {
-  .tier-first:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-
-/* The cards: name, numbers and risk, action, each in a column of its own on
-   a wide window, a row each on a narrow one. */
-.fixes { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
-.fix { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 12rem; gap: var(--sp-2) var(--sp-6); align-items: start; padding: var(--sp-4) var(--sp-5); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); }
-.fix :is(h2, h3) { margin: 0; font-size: var(--fs-m); line-height: var(--lh-m); letter-spacing: 0; overflow-wrap: anywhere; }
+/* The card of a rule's page, What to do first: its name, numbers and risk,
+   and action, each in a column of its own on a wide window, a row each on a
+   narrow one. */
 .fix p { margin: 0; }
+.fix :is(h2, h3) { margin: 0; font-size: var(--fs-m); line-height: var(--lh-m); letter-spacing: 0; overflow-wrap: anywhere; }
 .fix-change { margin-top: var(--sp-1); color: var(--dim); overflow-wrap: anywhere; }
 .fix .fix-head .fix-change { margin-top: var(--sp-1); }
 .fix-body { display: grid; gap: var(--sp-1); min-width: 0; align-content: start; }
@@ -2017,29 +2006,189 @@ h2.part { margin: var(--sp-4) 0 0; font-size: var(--fs-l); line-height: var(--lh
 .fix-do :is(button, a.button) { width: 100%; justify-content: center; justify-self: stretch; text-align: center; }
 .fix-do a.pill { justify-self: center; }
 .fix-do .action-off { display: grid; gap: var(--sp-1); }
-.fix > .fix-what { grid-column: 1 / -1; margin: 0; min-width: 0; }
 .fix-what pre { margin: var(--sp-2) 0 0; padding: var(--sp-3); border-radius: var(--r-control); background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); line-height: 1.6; }
 .fix-what .del { color: var(--bad); }
 .fix-what .add { color: var(--ok); }
-.pick-all { user-select: all; }
-.more-fix { margin: var(--sp-2) 0 0; }
 .rule-fix { margin: var(--sp-3) 0 var(--sp-5); }
+section.fix { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 12rem; gap: var(--sp-2) var(--sp-6); align-items: start; padding: var(--sp-4) var(--sp-5); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); }
+section.fix > .fix-what { grid-column: 1 / -1; margin: 0; min-width: 0; }
 section.fix.card { margin: 0; border-color: var(--accent); }
-.acts-more { margin: 0 0 var(--sp-3); }
-.acts-more .rule-actions { margin-top: var(--sp-2); }
-@media (max-width: 1100px) {
-  .fix { grid-template-columns: minmax(0, 1fr) 12rem; }
-  .fix > .fix-head { grid-column: 1; }
-  .fix > .fix-body { grid-column: 1; grid-row: 2; }
-  .fix > .fix-do { grid-column: 2; grid-row: 1 / span 2; }
+@media (max-width: 1099.98px) {
+  section.fix { grid-template-columns: minmax(0, 1fr) 12rem; }
+  section.fix > .fix-head { grid-column: 1; }
+  section.fix > .fix-body { grid-column: 1; grid-row: 2; }
+  section.fix > .fix-do { grid-column: 2; grid-row: 1 / span 2; }
 }
 @media (max-width: 640px) {
-  .fix { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
-  .fix > :is(.fix-head, .fix-body, .fix-do) { grid-column: 1; grid-row: auto; }
+  section.fix { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
+  section.fix > :is(.fix-head, .fix-body, .fix-do) { grid-column: 1; grid-row: auto; }
 }
-@media (min-width: 100rem) {
-  .fixes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .fixes > .fix { grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 4; }
+
+/* The overview (docs/design/one-scale.md). The title is the week, and how
+   all is stands beside it; the five states are one strip. */
+.head-week { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); min-width: 0; }
+.head-week h1 { margin: 0; }
+.head .head-week h1.say { font-size: var(--fs-2xl); line-height: var(--lh-2xl); letter-spacing: -.02em; color: var(--ink); }
+.head-week .say { margin: 0; font-weight: 600; color: var(--k); }
+.band { container-type: normal; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; border-radius: var(--r-card); overflow: hidden; }
+.band > .tile { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "sign label" "value value" "say say" "missed missed"; align-content: start; column-gap: var(--sp-2); row-gap: 0; margin: 0; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0; background: var(--card); min-width: 0; }
+.band > .tile:is(.k-ok, .k-warn, .k-bad, .k-unknown) { background: var(--k-wash); }
+.band > .tile:not(:has(> .tile-sign)) > .tile-label { grid-column: 1 / -1; }
+.band .tile-sign { grid-area: sign; color: var(--k); font-weight: 600; }
+.band .tile-label { grid-area: label; font-weight: 600; color: var(--k, var(--dim)); }
+.band .tile-value { grid-area: value; font-size: var(--fs-2xl); line-height: var(--lh-2xl); }
+.band .tile-say { grid-area: say; font-size: var(--fs-s); line-height: var(--lh-s); }
+.band .tile-say > div:not(.vh) { display: block; margin: 0; min-height: 0; overflow: visible; font-size: inherit; }
+.band .tile-say .tile-state > [aria-hidden] { display: none; }
+.band > .tile:is(.k-ok, .k-warn, .k-bad, .k-unknown) :is(.tile-of, .tile-line, .tile-delta) { color: var(--ink); }
+.band a.tile-more { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 0; font-size: 0; }
+.band a.tile-more::after { content: none; }
+.band a.tile-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.band > .tile:has(> a.tile-more:hover) { filter: brightness(.97); }
+/* A missed incident is the one thing that can't wait: twice the width, on
+   the fill, its number the page's largest. */
+.band > .tile.k-bad:has(> .missed-now) { grid-column: 1 / -1; background: var(--bad-fill); grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "sign label label" "value value missed" "value value say"; align-items: start; column-gap: var(--sp-3); }
+.band > .tile.k-bad:has(> .missed-now), .band > .tile.k-bad:has(> .missed-now) :is(.tile-sign, .tile-label, .tile-value, .tile-of, .tile-line, .tile-delta, .tile-state, a, .when) { color: var(--on-bad-fill); }
+.band > .tile.k-bad:has(> .missed-now) .tile-value { font-size: clamp(2.75rem, 2rem + 2vw, 3.5rem); line-height: 1; margin-right: var(--sp-2); }
+.band > .tile.k-bad:has(> .missed-now) a.tile-more:focus-visible { outline-color: var(--on-bad-fill); }
+.band .missed-now { grid-area: missed; position: relative; z-index: 1; list-style: none; margin: 0; padding: 0; font-size: var(--fs-s); min-width: 0; }
+.band .missed-now a { font-weight: 600; overflow-wrap: anywhere; text-decoration-color: currentColor; }
+.band .missed-now a:focus-visible { outline-color: var(--on-bad-fill); }
+.band .missed-now .when { display: inline-block; }
+.band ~ .lede, .tiles + .lede { margin: var(--sp-2) 0 0; font-size: var(--fs-s); }
+@media (min-width: 960px) {
+  .band { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .band { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .band > .tile.k-bad:has(> .missed-now) { grid-column: span 2; }
+  .band:has(> .k-bad > .missed-now) { grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1.15fr)) minmax(0, 1fr); }
+  .band:has(> .k-bad > .missed-now) > .tile.k-bad:has(> .missed-now) { grid-column: auto; }
+}
+.look:has(> .more-fix) { margin-bottom: 0; }
+.look > details.more-fix { margin: 0; border-top: 1px solid var(--line-strong); }
+.look > details.more-fix > summary { padding: var(--sp-3) var(--sp-1); color: var(--dim); font-size: var(--fs-m); font-weight: 600; cursor: pointer; }
+.look > details.more-fix[open] { padding-bottom: var(--sp-4); }
+.trendlets { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); list-style: none; margin: var(--sp-3) 0; padding: 0; }
+.trendlets li { display: grid; gap: var(--sp-1); }
+
+/* The sheet: one card, the week's days over it, and a row an item: what,
+   the week, the action. */
+.sheet-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-6); margin: var(--sp-7) 0 var(--sp-3); }
+.sheet-head h2.layer { margin: 0; }
+.sheet-key { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); list-style: none; margin: 0; padding: 0; color: var(--dim); font-size: var(--fs-xs); }
+.sheet-key li { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.key-s { flex: none; overflow: visible; }
+.key-box { display: inline-block; flex: none; width: 10px; height: 14px; }
+.sheet-key .k-c .key-box { background: var(--info-wash); border-inline: 1.5px solid var(--edge-ok); }
+.sheet-key .k-n .key-box { background: var(--warn-wash); border-inline: 1.5px solid var(--edge-warn); }
+.sheet-key .k-x .key-box { background: var(--panel); border-inline: 1.5px solid var(--edge-unk); }
+.sheet-key .k-m .key-box { background: var(--bad-wash); border-inline: 1.5px dashed var(--edge-bad); }
+.sheet-key .k-z .key-box { width: 16px; background: var(--night); border: 1px solid var(--line); }
+.sheet-key .k-h .key-box { width: 16px; border: 1.5px dashed var(--line-ui); }
+.sheet { background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); --cols: minmax(0, 14rem) minmax(0, 1fr) 10rem; --lane-n: 5.25rem; }
+.fixes { margin: 0; padding: 0; list-style: none; }
+.sheet-axis { display: grid; grid-template-columns: var(--cols); column-gap: var(--sp-5); padding: var(--sp-2) var(--sp-5); color: var(--dim); font-size: var(--fs-xs); }
+.sheet-axis svg { grid-column: 2; margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }
+svg.days { display: block; overflow: visible; }
+svg.days text { fill: var(--dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+svg.days .dn { fill: var(--ink); font-weight: 600; }
+svg.days-short { display: none; }
+.sheet .fix { display: grid; grid-template-columns: var(--cols); grid-template-rows: auto 1fr; column-gap: var(--sp-5); padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--line); align-content: start; }
+.sheet .fix:first-child { border-top: 0; }
+.sheet-axis + .fixes > .fix:first-child { border-top: 1px solid var(--line); }
+.sheet .fix h3 { font-size: var(--fs-m); }
+.sheet .fix > .fix-head { grid-column: 1; grid-row: 1; min-width: 0; }
+.sheet .fix > .fix-what { grid-column: 1; grid-row: 2; margin: var(--sp-2) 0 0; min-width: 0; align-self: start; }
+.sheet .fix > .fix-body { grid-column: 2; grid-row: 1 / span 2; gap: var(--sp-2); align-self: center; }
+.sheet .fix > .fix-do { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.sheet .fix p { margin: 0; }
+.sheet .safe { font-size: var(--fs-s); margin-top: var(--sp-1); }
+.sheet .fix-others { color: var(--dim); }
+.sheet .fix-why { font-size: var(--fs-s); color: var(--dim); padding-left: var(--lane-n); }
+.sheet .fix-num, .sheet .fix-body > :is(.quiet, .fix-others) { padding-left: var(--lane-n); }
+.sheet .fix-body:not(:has(> .lanes)) :is(.fix-why, .fix-num, .quiet, .fix-others) { padding-left: 0; }
+.lanes { display: grid; gap: var(--sp-1); container-type: inline-size; }
+.lane { display: grid; grid-template-columns: var(--lane-n) minmax(0, 1fr); align-items: center; }
+.lane-n { font-size: var(--fs-s); color: var(--dim); padding-right: var(--sp-2); line-height: 1.2; }
+.lane-n b { display: block; font-size: var(--fs-xl); color: var(--ink); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.after-lane .lane-n b { font-size: var(--fs-2xl); color: var(--accent); }
+.began-lane .lane-n b { font-size: var(--fs-s); }
+.days-short { margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }
+.track-link { display: block; border-radius: var(--r-xs); }
+.track-link:hover .ground { stroke: var(--line-ui); stroke-width: 1; }
+svg.track { display: block; overflow: visible; }
+.track .ground { fill: var(--sand); }
+.track .night { fill: var(--night); }
+.track .unread { fill: none; stroke: var(--line-ui); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.track .inc .wash { fill: var(--k-wash); }
+.track .inc .pad { stroke: var(--k-wash); stroke-width: 8; }
+.track .inc .edge { stroke: var(--k-edge); stroke-width: 1.5; }
+.track .inc.missed .edge { stroke-dasharray: 4 3; }
+.track .inc.caught { --k-wash: var(--info-wash); --k-edge: var(--edge-ok); }
+.track .inc.noisy { --k-wash: var(--warn-wash); --k-edge: var(--edge-warn); }
+.track .inc.unknown { --k-wash: var(--panel); --k-edge: var(--edge-unk); }
+.track .inc.missed { --k-wash: var(--bad-wash); --k-edge: var(--edge-bad); }
+/* A stone that caught something is white in a blue ring, one that caught
+   nothing is solid with no ring (dark on a light page, a mid slate, 3:1 on
+   the day and the night of the track, on a dark one), one not judged a dashed
+   outline. */
+circle.s { r: 6px; }
+circle.s.w { fill: var(--shell); stroke: var(--edge-ok); stroke-width: 3; }
+circle.s.b { fill: var(--stone-nothing); }
+circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-dasharray: 3 2; }
+/* Grouped by four hours: no size wider than a slot of a 600 px track. */
+.track circle.s:is(.s1, .s2, .s3) { stroke-width: 1; }
+.track circle.s.w:is(.s1, .s2, .s3) { stroke-width: 2; }
+.track circle.s.s1 { r: 3px; }
+.track circle.s.s2 { r: 4.5px; }
+.track circle.s.s3 { r: 6px; }
+@container (max-width: 640px) {
+  .track circle.s.s1 { r: 2px; }
+  .track circle.s.s2 { r: 3px; }
+  .track circle.s.s3 { r: 4px; }
+  .track circle.s.w:is(.s1, .s2, .s3) { stroke-width: 1.5; }
+}
+@media (forced-colors: active) {
+  .track .ground { fill: Canvas; stroke: CanvasText; stroke-width: .5; }
+  .track .night { fill: GrayText; fill-opacity: .3; }
+  .track .inc :is(.wash, .pad) { fill: none; stroke: none; }
+  .track .inc .edge { stroke: CanvasText; }
+  circle.s.b { fill: CanvasText; stroke: CanvasText; }
+  circle.s.w { fill: Canvas; stroke: Highlight; }
+  circle.s.u { fill: Canvas; stroke: CanvasText; }
+  .sheet-key .key-box { border-color: CanvasText; forced-color-adjust: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .after-lane circle.s { animation: stone-drop var(--dur-3) var(--ease) both; }
+  @keyframes stone-drop { from { opacity: .2; translate: 0 -6px; } }
+}
+@media (max-width: 1199.98px) {
+  .sheet { --cols: minmax(0, 13rem) minmax(0, 1fr); }
+  .sheet .fix > .fix-body { grid-row: 1; }
+  .sheet .fix { grid-template-rows: auto auto 1fr; }
+  .sheet .fix > .fix-do { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; justify-content: flex-start; padding-left: var(--lane-n); margin-top: var(--sp-2); }
+  .sheet .fix > .fix-what { grid-row: 2 / span 2; }
+  .sheet .fix-do :is(button, a.button) { width: auto; }
+  .sheet .fix-do form { display: block; }
+  .sheet .fix-do .action-off { display: flex; flex-wrap: wrap; align-items: center; }
+  .sheet .fix:has(> .fix-body > .lanes) > .fix-do { padding-left: var(--lane-n); }
+  .sheet .fix:not(:has(> .fix-body > .lanes)) > .fix-do { padding-left: 0; }
+}
+@media (max-width: 959.98px) {
+  .sheet { --cols: minmax(0, 1fr); --lane-n: 4rem; }
+  .sheet-axis { display: none; }
+  .sheet .fix { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--sp-3); padding: var(--sp-4) var(--sp-3); }
+  .sheet .fix > :is(.fix-head, .fix-body, .fix-do, .fix-what) { grid-column: 1; grid-row: auto; margin: 0; }
+  .sheet .fix > .fix-do { display: grid; padding-left: 0; }
+  .sheet .fix-do :is(button, a.button) { width: 100%; }
+  .sheet .fix-do form { display: grid; }
+  .sheet .fix-do .action-off { display: grid; }
+  .sheet .fix:has(> .fix-body > .lanes) > .fix-do { padding-left: 0; }
+  .sheet .fix-why, .sheet .fix-num, .sheet .fix-body > :is(.quiet, .fix-others) { padding-left: 0; }
+  svg.days-short { display: block; }
+  .track circle.s { r: 4.5px; }
+  .track circle.s.w { stroke-width: 2.5; }
 }
 
 /* A heap: a stone for each firing before, those that would be gone as a
@@ -2091,7 +2240,7 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
   --sand: #eef2f8; --night: #dde5ef; --grain: #8796ae;
   --band-ok: #b9d3f2; --band-warn: #f3d58c; --band-bad: #bd2f12; --band-unk: #dbe2ec;
   --slate: #1a2a42; --slate-lit: #4b6086; --shell: #ffffff; --shell-dim: #e2eaf5; --cast: 0 1px 2px #00000055, 0 3px 5px -1px #00000033; --cast-up: 0 2px 3px #00000040, 0 7px 9px -2px #00000047; --shell-line: #0a5fb4;
-  --tip: #0d1d33; --on-tip: #ffffff; --flat: #66758c; --rim: transparent;
+  --stone-nothing: #1a2a42; --tip: #0d1d33; --on-tip: #ffffff; --flat: #66758c; --rim: transparent;
   --edge-ok: #3a6fb5; --edge-warn: #7a4900; --edge-bad: #8f2310; --edge-unk: #66758c;
 }
 @media (prefers-color-scheme: dark) {
@@ -2099,7 +2248,7 @@ details.nav-fold > .nav-group.inner { margin-top: var(--sp-3); border-top: 0; pa
     --sand: #1b2942; --night: #0a1322; --grain: #7487a1;
     --band-ok: #2e5485; --band-warn: #664e1c; --band-bad: #b83a1c; --band-unk: #33415a;
     --slate: #050a13; --slate-lit: #2c3d5c; --shell: #ffffff; --shell-dim: #d3ddec; --cast: 0 2px 4px #00000099; --cast-up: 0 5px 9px #000000b3; --shell-line: #4f8fd6;
-    --tip: #e9eff8; --on-tip: #0c1524; --flat: #a3b3c9; --rim: #9db0c9;
+    --stone-nothing: #7a879e; --tip: #e9eff8; --on-tip: #0c1524; --flat: #a3b3c9; --rim: #9db0c9;
     --edge-ok: #8fbaf0; --edge-warn: #f2c161; --edge-bad: #ffb3a8; --edge-unk: #a3b3c9;
   }
 }

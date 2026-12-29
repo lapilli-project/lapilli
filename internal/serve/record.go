@@ -539,8 +539,8 @@ func (s *Server) suggestionsKindNow(ctx context.Context, kind string, team *ledg
 	if err != nil || !kept {
 		return nil, time.Time{}, err
 	}
-	var ss []verdict.Suggestion
-	if !s.decodeKept(rs[0], &ss) {
+	ss, ok := s.decodeSuggestions(rs[0])
+	if !ok {
 		return nil, time.Time{}, nil
 	}
 	return ss, rs[0].From, nil
@@ -567,8 +567,8 @@ func (s *Server) suggestionsKindIn(ctx context.Context, kind string, t *tallies)
 	if err != nil || !kept {
 		return nil, err
 	}
-	var ss []verdict.Suggestion
-	if !s.decodeKept(rs[0], &ss) {
+	ss, ok := s.decodeSuggestions(rs[0])
+	if !ok {
 		return nil, nil
 	}
 	return ss, nil
@@ -610,6 +610,42 @@ func (s *Server) decodeKept(r ledger.Result, v any) bool {
 		return false
 	}
 	return true
+}
+
+// keptSuggestion is a suggestion as the digest's results keep it: with its
+// firings after the change by the quarter of an hour, which a report as
+// JSON leaves out (verdict.Suggestion.AfterQuarters). One kept before they
+// were has none, and decodes with nil.
+type keptSuggestion struct {
+	verdict.Suggestion
+	Quarters []verdict.QuarterAfter `json:"after_quarters"`
+}
+
+// keptOf are suggestions as they are kept; never nil, which would be kept
+// as null.
+func keptOf(ss []verdict.Suggestion) []keptSuggestion {
+	out := make([]keptSuggestion, len(ss))
+	for i, x := range ss {
+		out[i] = keptSuggestion{x, x.AfterQuarters}
+	}
+	return out
+}
+
+// decodeSuggestions reads kept suggestions, with their quarters.
+func (s *Server) decodeSuggestions(r ledger.Result) ([]verdict.Suggestion, bool) {
+	var ks []keptSuggestion
+	if !s.decodeKept(r, &ks) {
+		return nil, false
+	}
+	var out []verdict.Suggestion
+	if ks != nil {
+		out = make([]verdict.Suggestion, len(ks))
+		for i, k := range ks {
+			k.Suggestion.AfterQuarters = k.Quarters
+			out[i] = k.Suggestion
+		}
+	}
+	return out, true
 }
 
 // runsOf are the runs of weeks, as their first and last Mondays, ws, in
