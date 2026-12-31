@@ -429,9 +429,9 @@ input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; color:
    compact one holds a line or a block of text: a notice, code, the bulk
    bar, the second tier's tile, a quiet row. The corner is the card's, or,
    on a notice, a block of code and a chart's empty line, the control's. */
-.card, .tile, dl.panel > div, figure.strip, .empty, .note, form.pick, section.danger-zone { padding: var(--sp-4); }
+.card, .tile, figure.strip, .empty, .note, form.pick, section.danger-zone { padding: var(--sp-4); }
 .notice, pre.example, pre.diff, p.chart-none, p.moved:target, dl.statbar, div.bulk-bar { padding: var(--sp-2) var(--sp-3); }
-.card, .tile, dl.panel > div, figure.strip, .empty, .note, form.pick, section.danger-zone, dl.statbar, div.bulk-bar, p.moved:target { border-radius: var(--r-card); }
+.card, .tile, dl.panel, figure.strip, .empty, .note, form.pick, section.danger-zone, dl.statbar, div.bulk-bar, p.moved:target { border-radius: var(--r-card); }
 .notice, pre.example, pre.diff, p.chart-none { border-radius: var(--r-control); }
 /* Nothing to show: nothing judged yet, nothing matching, nothing to do. */
 .empty { background: var(--card); border: 1px dashed var(--line-ui); margin: var(--sp-4) 0; }
@@ -1199,10 +1199,6 @@ details.checks li { padding: var(--sp-1) 0; }
 p.period { margin: var(--sp-4) 0 var(--sp-2); color: var(--dim); font-size: var(--fs-s); }
 /* The five numbers in a row from 960 CSS px, three and two from 600, two
    a row below: never four and one alone (docs/design/ui.md). */
-dl.panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-5); }
-@media (min-width: 600px) { dl.panel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 960px) { dl.panel { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-dl.panel > div { background: var(--card); border: 1px solid var(--line); min-width: 0; }
 dl.panel dt { margin: 0; }
 dl.panel dd { margin: 0; font-size: var(--fs-s); color: var(--dim); }
 /* A number's words wrap between them, Korean's too: "정탐 1건" isn't broken
@@ -1423,7 +1419,7 @@ html { accent-color: var(--accent); }
 
 /* Surfaces, one means each: a card is a fill and one 1 px line, no shadow at
    rest; a card that is a link lifts when pointed at. */
-.card, .tile, dl.panel > div, figure.strip, dl.statbar, form.pick { border-color: var(--line-ui); }
+.card, .tile, dl.panel, figure.strip, dl.statbar, form.pick { border-color: var(--line-ui); }
 details.picker > ul, details.menu[open] > .menu-panel { border: 0; }
 
 /* The page head: the title, its badges, and at the right of the same row
@@ -1482,7 +1478,7 @@ details.nav-fold > summary.nav-group:hover { color: var(--on-rail); }
 
 /* The overview's callout for what is not set up: one line, the info kind's
    wash and line, not a card. */
-section.card.setup { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-left: 4px solid var(--info-line); border-radius: var(--r-control); background: var(--info-wash); }
+section.card.setup { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--info-wash); }
 section.setup h2 { margin: 0; font-size: var(--fs-s); color: var(--info); }
 section.setup ul.plain { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
 section.setup ul.plain li { padding: 0; border: 0; }
@@ -1527,7 +1523,6 @@ a.tile-more { display: block; height: 0; margin: 0; overflow: hidden; font-size:
   .tile:has(a.tile-more:hover) { border-color: var(--line-strong); box-shadow: var(--shadow-1); }
 }
 /* A rule's five numbers, the same card. */
-dl.panel > div { padding: var(--sp-3) var(--sp-4); }
 dl.panel dt { font-size: var(--fs-s); font-weight: 500; }
 dl.panel dd { margin-top: var(--sp-1); }
 dl.panel dd.big { margin-top: 0; }
@@ -1535,16 +1530,6 @@ dl.panel dd.second { padding-top: var(--sp-2); border-top: 1px solid var(--line)
 dl.panel dd.second .k { color: var(--dim); }
 dl.panel dd.second b { font-weight: 600; font-variant-numeric: tabular-nums; }
 dl.panel dd.second details.def { display: inline-block; }
-@media (min-width: 960px) {
-  @supports (grid-template-rows: subgrid) {
-    dl.panel { column-gap: var(--sp-3); row-gap: 0; }
-    dl.panel > div { display: grid; grid-template-rows: subgrid; grid-row: span 10; row-gap: 0; align-content: start; margin-bottom: var(--sp-3); }
-    dl.panel > div > dd.second { grid-row: 10; align-self: end; }
-    /* With no state to say, its words take that row too. */
-    dl.panel > div:not(:has(> dd.state)) > dd.big + dd:not(.second) { grid-row: 3 / span 2; }
-  }
-}
-
 /* The overview's three weekly charts, small multiples: in a row from
    1200 px, one under another below. Two link cards (and the goals) end it. */
 .multiples { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
@@ -1976,7 +1961,7 @@ details.add[open] > summary { margin-bottom: var(--sp-3); }
 .k-warn { --k: var(--warn); --k-wash: var(--warn-wash); --k-line: var(--warn-line); }
 .k-bad { --k: var(--bad); --k-wash: var(--bad-wash); --k-line: var(--bad-line); }
 .k-unknown { --k: var(--unknown); --k-wash: var(--unknown-wash); --k-line: var(--unknown-line); }
-.tile:is(.k-ok, .k-warn, .k-bad, .k-unknown), dl.panel > div:is(.k-ok, .k-warn, .k-unknown) { background: var(--k-wash); border-color: var(--k-line); }
+.tile:is(.k-ok, .k-warn, .k-bad, .k-unknown) { background: var(--k-wash); border-color: var(--k-line); }
 .tile:is(.k-ok, .k-warn, .k-bad, .k-unknown) :is(.tile-value, .tile-state), dl.panel > div:is(.k-ok, .k-warn, .k-unknown) :is(dd.big, dd.state) { color: var(--k); }
 .tile-state, dd.state { font-weight: 600; }
 dl.panel > div:is(.k-ok, .k-warn, .k-unknown) .delta { color: var(--dim); }
@@ -2005,22 +1990,96 @@ h2.layer { margin: var(--sp-10) 0 var(--sp-3); font-size: var(--fs-l); line-heig
 .fix-what pre { margin: var(--sp-2) 0 0; padding: var(--sp-3); border-radius: var(--r-control); background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); line-height: 1.6; }
 .fix-what .del { color: var(--bad); }
 .fix-what .add { color: var(--ok); }
-.rule-fix { margin: var(--sp-3) 0 var(--sp-5); }
-section.fix { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 12rem; gap: var(--sp-2) var(--sp-6); align-items: start; padding: var(--sp-4) var(--sp-5); background: var(--card); border: 1px solid var(--line-ui); border-radius: var(--r-card); }
-section.fix > .fix-what { grid-column: 1 / -1; margin: 0; min-width: 0; }
+/* A rule's page and an incident's (docs/design/one-scale.md): each leads with
+   one card, what there is to say as a sentence, the action beside it and the
+   week or the timeline under both. */
+.rulecard { --lane-n: 5.25rem; }
+section.card.rulecard { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(26rem); column-gap: var(--sp-6); align-items: start; margin: var(--sp-3) 0 var(--sp-2); padding: var(--sp-4) var(--sp-5); }
+.rulecard > * { grid-column: 1 / -1; min-width: 0; }
+.rulecard p { margin: 0; }
+.rc-says { display: grid; gap: var(--sp-2); overflow-wrap: anywhere; }
+.rc-says ul { margin: 0; }
+.rc-say, .v-say { font-size: var(--fs-l); font-weight: 600; line-height: var(--lh-l); text-wrap: pretty; overflow-wrap: anywhere; }
+.rc-say .was { color: var(--dim); font-weight: 400; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.rc-say .now { color: var(--accent); font-size: var(--fs-2xl); letter-spacing: -.02em; }
+.rc-then { color: var(--dim); }
+.rc-lines { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; }
+.rc-lines code { padding: 2px var(--sp-2); border-radius: var(--r-xs); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.rc-lines code.del { background: var(--bad-wash); color: var(--bad); text-decoration: line-through; }
+.rc-lines code.add { background: var(--ok-wash); color: var(--ok); }
+.fix-do.rc-do { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; margin-top: var(--sp-3); text-align: left; }
+.fix-do.rc-do:empty { display: none; }
+.fix-do.rc-do :is(button, a.button) { width: auto; }
+.fix-do.rc-do form { display: block; }
+.fix-do.rc-do .action-off { display: flex; flex-direction: column; align-items: flex-start; max-width: 17rem; }
+.fix-do.rc-do a.pill { align-self: center; }
+.rc-week { margin-top: var(--sp-4); }
+.rulecard .days-short { display: none; }
+.rc-note { margin-top: var(--sp-2); padding-left: var(--lane-n); font-size: var(--fs-s); }
+.rc-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-2) var(--sp-6); margin-top: var(--sp-3); }
+.rc-notes { display: grid; gap: var(--sp-1); flex: 1 1 18rem; min-width: 0; font-size: var(--fs-s); color: var(--dim); }
+.rc-notes .safe { font-size: var(--fs-s); }
+.rc-foot .sheet-key { justify-content: flex-end; }
+ul.rule-facts li.noisy-at { color: var(--dim); }
 .pick-all { user-select: all; }
 .acts-more { margin: 0 0 var(--sp-3); }
 .acts-more .rule-actions { margin-top: var(--sp-2); }
-section.fix.card { margin: 0; border-color: var(--accent); }
-@media (max-width: 1099.98px) {
-  section.fix { grid-template-columns: minmax(0, 1fr) 12rem; }
-  section.fix > .fix-head { grid-column: 1; }
-  section.fix > .fix-body { grid-column: 1; grid-row: 2; }
-  section.fix > .fix-do { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Its figures, a line each: name, number, what it is of. Beside the
+   incidents it caught from 1200 px. */
+.rc-figures { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: start; margin-bottom: var(--sp-5); }
+@media (min-width: 1200px) { .rc-figures:has(> dl.panel) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rc-figures > * { min-width: 0; margin: 0; }
+dl.panel { display: block; margin: 0; padding: 0 var(--sp-4); background: var(--card); border: 1px solid var(--line-ui); }
+dl.panel > div { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(4.5rem, auto) minmax(0, 1fr); column-gap: var(--sp-4); align-content: start; padding: var(--sp-3) 0; }
+dl.panel > div + div { border-top: 1px solid var(--line); }
+dl.panel > div > dt { grid-column: 1; grid-row: 1; }
+dl.panel > div > dd.big { grid-column: 2; grid-row: 1 / span 8; }
+dl.panel > div > dd:not(.big) { grid-column: 3; margin-top: 0; overflow-wrap: anywhere; }
+@media (max-width: 599.98px) {
+  dl.panel > div { grid-template-columns: minmax(0, 1fr) auto; }
+  dl.panel > div > dd.big { grid-column: 2; grid-row: 1; justify-self: end; }
+  dl.panel > div > dd:not(.big) { grid-column: 1 / -1; }
 }
-@media (max-width: 640px) {
-  section.fix { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
-  section.fix > :is(.fix-head, .fix-body, .fix-do) { grid-column: 1; grid-row: auto; }
+
+section.card.verdict { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(26rem); gap: var(--sp-3) var(--sp-6); align-items: start; margin: var(--sp-4) 0 var(--sp-5); padding: var(--sp-4) var(--sp-5); }
+.verdict > * { grid-column: 1 / -1; min-width: 0; margin: 0; }
+.verdict .v-say { margin: 0; }
+.verdict .v-change { margin: var(--sp-2) 0 0; font-weight: 600; }
+.verdict .v-body { margin-top: var(--sp-2); }
+.verdict .v-body > :first-child { margin-top: 0; }
+.verdict .v-body p { margin: var(--sp-1) 0; }
+.verdict .v-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+/* Under 1200 px the action is under the week or the timeline, as it comes
+   in the page; from there it is beside the sentence. */
+@media (min-width: 1200px) {
+  .rulecard > .rc-says { grid-column: 1; grid-row: 1; }
+  .rulecard > .fix-do.rc-do { grid-column: 2; grid-row: 1; justify-content: flex-end; margin: 0; }
+  .verdict > .v-head { grid-column: 1; grid-row: 1; }
+  .verdict > .v-head:has(~ .v-do:empty) { grid-column: 1 / -1; }
+  .verdict > .v-do { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+}
+.verdict .v-do:empty { display: none; }
+.verdict .v-do form { margin: 0; }
+.verdict li > .v-do { justify-content: flex-start; margin-top: var(--sp-1); }
+.verdict pre { max-width: 100%; overflow-x: auto; }
+.verdict section.timeline { margin: var(--sp-1) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.verdict section.timeline h3 { margin: 0; font-size: var(--fs-s); color: var(--dim); }
+.verdict section.timeline div.panel { margin: var(--sp-2) 0; box-shadow: none; border-radius: var(--r-control); }
+.verdict section.timeline details { margin-bottom: 0; }
+.v-cost { display: grid; gap: var(--sp-1); }
+.v-cost p { margin: 0; }
+.v-cost .safe { font-size: var(--fs-s); }
+
+@media (max-width: 599.98px) {
+  section.card.rulecard, section.card.verdict { padding: var(--sp-4) var(--sp-3); }
+  .rulecard { --lane-n: 4rem; }
+  .fix-do.rc-do { display: grid; width: 100%; justify-content: stretch; }
+  .fix-do.rc-do :is(button, a.button) { width: 100%; }
+  .fix-do.rc-do form, .fix-do.rc-do .action-off { display: grid; max-width: none; }
+  .rulecard .days-full { display: none; }
+  .rulecard .days-short { display: block; }
+  .rc-note { padding-left: 0; }
 }
 
 /* The overview (docs/design/one-scale.md). The title is the week, and how
@@ -2113,7 +2172,8 @@ svg.days-short { display: none; }
 .lane-n b { display: block; font-size: var(--fs-xl); color: var(--ink); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .after-lane .lane-n b { font-size: var(--fs-2xl); color: var(--accent); }
 .began-lane .lane-n b { font-size: var(--fs-s); }
-.days-short { margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }
+/* The days over a track begin where the track does, past its number. */
+.lanes > svg.days { margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }
 .track-link { display: block; border-radius: var(--r-xs); }
 .track-link:hover .ground { stroke: var(--line-ui); stroke-width: 1; }
 svg.track { display: block; overflow: visible; }
@@ -2197,17 +2257,6 @@ circle.s.u { fill: var(--sand); stroke: var(--flat); stroke-width: 1.5; stroke-d
   .track circle.s { r: 4.5px; }
   .track circle.s.w { stroke-width: 2.5; }
 }
-
-/* A heap: a stone for each firing before, those that would be gone as a
-   dashed outline. */
-.heap { display: flex; flex-wrap: wrap; gap: 4px; margin: var(--sp-1) 0; max-width: 27.5rem; }
-.heap i { position: relative; display: block; width: 12px; height: 12px; }
-.heap i.gone::before { content: ""; position: absolute; inset: 1px; border-radius: 50%; border: 1px dashed var(--line-ui); }
-.heap .st { position: absolute; inset: 0; width: auto; height: auto; }
-.heap .gone .st { opacity: 0; }
-a.heap-link { display: block; width: fit-content; max-width: 100%; border-radius: var(--r-control); }
-a.heap-link:hover { background: var(--panel); box-shadow: 0 0 0 6px var(--panel); }
-@media (forced-colors: active) { .heap .gone .st { display: none; } }
 
 /* After the change: before, predicted and real. */
 .afters { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
@@ -2371,22 +2420,8 @@ svg.when, svg.when-copy, svg.when-axis { width: 100%; }
 svg.when-axis { display: block; overflow: visible; }
 svg.when-axis text { font-size: 12px; fill: var(--dim); }
 
-/* An incident's one card. */
-section.card.verdict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, auto); gap: var(--sp-3) var(--sp-6); margin: var(--sp-4) 0 var(--sp-5); box-shadow: var(--shadow-1), inset 4px 0 0 var(--k-line); padding-left: calc(var(--sp-5) + 4px); border-color: var(--line); border-radius: 14px; }
-.verdict h2 { margin: 0; font-size: var(--fs-s); font-weight: 600; color: var(--dim); letter-spacing: 0; }
-.verdict .v-change { margin: var(--sp-2) 0 0; font-size: var(--fs-l); font-weight: 600; line-height: var(--lh-l); overflow-wrap: anywhere; }
-.verdict .v-body > :first-child { margin-top: 0; }
-.verdict .v-body p { margin: var(--sp-1) 0; }
-.verdict .v-do { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
-.verdict .v-do:empty { display: none; }
-.verdict .v-do form { margin: 0; }
-.verdict .v-more { grid-column: 1 / -1; }
-.verdict li > .v-do { flex-direction: row; flex-wrap: wrap; margin-top: var(--sp-1); }
-.verdict pre { max-width: 100%; overflow-x: auto; }
-.heap i.new .st { outline: 2px solid var(--warn-line); outline-offset: 1px; }
 a.text-link { display: inline-flex; align-items: center; min-height: 24px; font-size: var(--fs-s); }
 section.decide { margin: 0 0 var(--sp-5); }
-section.card.timeline { padding: 0; border: 0; background: none; box-shadow: none; }
 h2.layer { font-size: 1.0625rem; margin: var(--sp-6) 0 var(--sp-2); }
 div.panel.folds > details { padding: 0 var(--sp-4); margin: 0; }
 div.panel.folds > details + details { border-top: 1px solid var(--line); }
@@ -2417,8 +2452,6 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
 }
 @media (max-width: 1099.98px) { .panel table.rules-list th.trend-col { width: 6rem; } }
 @media (max-width: 1199.98px) {
-  section.card.verdict { grid-template-columns: minmax(0, 1fr); }
-  section.card.verdict .v-do { flex-direction: row; flex-wrap: wrap; align-items: center; }
 }
 @media (max-width: 760px) {
   .listbar > .toolbar { flex: 1 1 100%; }
@@ -2456,7 +2489,7 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
 .panel table.list th .sub > span:not(.badges) + span:not(.badges)::before { content: none; }
 .panel table.list th .sub > span:not(.badges):has(+ span:not(.badges))::after { content: ","; }
 .panel table.list tbody tr:is(.group-row, .week-row) { height: auto; }
-.panel table.list tbody tr:is(.group-row, .week-row) > td { padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--line); background: var(--accent-soft); text-align: left; }
+.panel table.list tbody tr:is(.group-row, .week-row) > td { padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--line); background: var(--bg); text-align: left; }
 .panel table.list tbody tr.noisy-head > td { background: var(--warn-wash); }
 .panel table.list tbody tr.vh-row { height: 0; }
 .panel table.list tbody tr.vh-row > td { padding: 0; border: 0; }

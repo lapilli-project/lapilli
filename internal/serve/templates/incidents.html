@@ -10,7 +10,7 @@
 <thead><tr><th scope="col" class="state"><span class="vh">{{t "State"}}</span></th><th scope="col" class="what">{{t "Incident"}}</th><th scope="col" class="when"><span class="vh">{{t "When an alert came"}}</span><svg class="when-axis" aria-hidden="true" focusable="false" width="100%" height="18"><text x="25%" y="13" text-anchor="middle">{{t "Start"}}</text><text x="90%" y="13" text-anchor="middle">{{t "End"}}</text></svg></th><th scope="col" class="first">{{t "First alert"}}</th><td class="go"></td></tr></thead>
 {{range .ByWeek}}
 <tbody aria-labelledby="w-{{.Date}}">
-<tr class="week-row"><td colspan="5"><h2 id="w-{{.Date}}" class="week-head">{{dated (t "Week of %s" .Date)}}<span class="week-n">: {{.N}}{{if .Missed}}, <span class="k-bad">{{t "%d missed" .Missed}}</span>{{end}}</span></h2></td></tr>{{range .Rows}}{{$x := .}}
+<tr class="week-row"><td colspan="5"><h2 id="w-{{.Date}}" class="week-head">{{dated (t "Week of %s" .Date)}}<span class="week-n">: {{if eq .N 1}}{{t "1 incident"}}{{else}}{{t "%d incidents" .N}}{{end}}{{if .Missed}}, <span class="k-bad">{{t "%d of them missed" .Missed}}</span>{{end}}</span></h2></td></tr>{{range .Rows}}{{$x := .}}
 <tr class="{{.Status}}">
   <td class="state"><span class="sq status-{{.Kind}} k-{{.Kind}}"><span aria-hidden="true">{{.Sign}}</span> <span class="vh">{{t .Word}}</span></span></td>
   <th scope="row" class="id"><a href="{{$.Incident .ID}}">{{if .Title}}<bdi>{{.Title}}</bdi>{{else}}{{.ID}}{{end}}</a>{{range .Kinds}} <span class="badge status-unknown"><bdi>{{.}}</bdi></span>{{end}}{{if .Change}}<p class="would"><a href="{{$.Rule .Nearly}}"><bdi>{{.Nearly}}</bdi></a>: {{.Change}}{{if .NearlyMore}} {{t "and %d more" .NearlyMore}}{{end}}</p>{{end}}<div class="sub">{{.ID}}, <span class="t">{{at $loc .Start}}</span>, {{if .Long}}{{t "lasted %s" .Long}}{{else}}{{t "no end written down"}}{{end}}, {{if eq .Origin "file"}}{{t "incidents file"}}{{else if eq .Origin "ui"}}{{t "written here"}}{{else if eq .Origin "copy"}}{{t "copied in"}}{{else if .Signal}}{{tbdi "found by %s" .Signal}}{{else}}{{t "found from user impact"}}{{end}}{{if .With}}<br>{{range $j, $w := .With}}{{if $j}}; {{end}}{{tbdi "with %s, %s to %s" $w.Signal (at $loc $w.Start) (at $loc $w.End)}}{{end}}{{with .WithMore}}; {{t "and %d more" .}}{{end}}{{end}}</div><div class="narrow-only"><svg class="when-copy" width="100%" height="36" aria-hidden="true" focusable="false"><use href="#when-{{.I}}"/></svg><div class="first-copy">{{template "firstalert" (on $ .)}}</div></div></th>
@@ -71,33 +71,6 @@ change that would have caught it. */}}
 {{end}}
 {{else}}<h2>{{t "Was it real?"}}</h2>
 <p>{{template "off" (offOf $ "Confirm or dismiss it" "editor" "incident-why")}}</p>{{end}}
-</section>{{end}}
-{{with .Timeline}}<section class="card timeline" id="timeline">
-<h2>{{t "When the rules fired"}}</h2>
-<p class="quiet">{{dated (t "From %s before it started to %s after it ended, %s to %s." .Lead .Lead (at $loc .From) (at $loc .To))}} {{t "The incident is the shaded span."}}</p>
-<div class="panel"><table class="timeline"><caption class="vh">{{t "When the rules fired"}}</caption>
-<thead><tr><th scope="col" class="tlr">{{t "Rule"}}</th><th scope="col" class="tl"><svg class="tl-axis" width="100%" height="38" role="img" aria-label="{{t "Time, from %s to %s; the incident %s, %s" (at $loc .From) (at $loc .To) .StartLabel .EndLabel}}">
-{{- if .Same}}<text class="mark" x="{{.Pct .SpanX}}" y="14" text-anchor="{{.StartAnchor}}">{{.StartLabel}}</text>{{else}}<text class="mark" x="{{.Pct .SpanX}}" y="14" text-anchor="{{.StartAnchor}}">{{.StartLabel}}</text><text class="mark" x="{{.Pct .EndX}}" y="14" text-anchor="{{.EndAnchor}}">{{.EndLabel}}</text>{{end}}
-{{- range .Ticks}}<text class="t" x="{{$.View.Timeline.Pct .X}}" y="33" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}</svg></th><th scope="col" class="act"><span class="vh">{{t "Mark unrelated"}}</span></th></tr></thead>
-<tbody>{{range .Rows}}{{$noisy := .Noisy}}{{$row := .}}<tr class="tl-{{.Kind}}{{if .Noisy}} tl-noisy{{end}}"><th scope="row"><a href="{{$.Rule .Rule}}"><bdi>{{wbr .Rule}}</bdi></a><div class="sub">{{.Did}}</div>{{if .White}}<div class="narrow-only"><a class="mini" href="{{$.Link "/firings" "day" (day $loc $.View.Timeline.From) "rule" .Rule}}">{{t "Mark unrelated"}}<span class="vh">: <bdi>{{.Rule}}</bdi></span></a></div>{{end}}</th>
-<td class="tl"><svg class="tl" width="100%" height="60" role="img" aria-label="{{t "%d firings: %d caught something, %d caught nothing, %d excused; the same are in the table below" .Firings .White .Black .Excused}}"><rect class="span" x="{{$.View.Timeline.Pct $.View.Timeline.SpanX}}" y="0" width="{{$.View.Timeline.Pct $.View.Timeline.SpanW}}" height="100%"/>
-{{- range $.View.Timeline.Ticks}}<line class="tick" x1="{{$.View.Timeline.Pct .X}}" x2="{{$.View.Timeline.Pct .X}}" y1="0" y2="100%"/>{{end}}
-{{- range .Marks}}<g><title>{{.Title}}</title>{{if eq .Kind "near"}}{{if .HeldFor}}<rect class="ghost" x="{{$.View.Timeline.Pct .HeldX}}" y="24" width="{{$.View.Timeline.Wide .HeldX .HeldTo}}" height="12" rx="6"><title>{{.HeldFor}}</title></rect>{{end}}<svg x="{{$.View.Timeline.Pct .X}}" y="0" overflow="visible" aria-hidden="true"><path class="near" d="{{.Diamond}}"/></svg>{{else}}<rect class="{{.Kind}}" x="{{$.View.Timeline.Pct .X}}" y="{{if eq .Kind "nothing"}}26{{else}}23{{end}}" width="{{$.View.Timeline.Wide .X .To}}" height="{{if eq .Kind "nothing"}}8{{else}}14{{end}}" rx="{{if eq .Kind "nothing"}}4{{else}}7{{end}}"/>{{end}}</g>{{end}}{{range .Marks}}{{if .Label}}<text class="bar-label" x="{{$.View.Timeline.Pct .X}}" y="17" text-anchor="{{$.View.Timeline.Anchor .X}}">{{.Label}}</text>{{end}}{{end}}</svg></td>
-<td class="act">{{if .White}}<a class="mini" href="{{$.Link "/firings" "day" (day $loc $.View.Timeline.From) "rule" .Rule}}">{{t "Mark unrelated"}}<span class="vh">: <bdi>{{.Rule}}</bdi></span></a>{{end}}</td></tr>{{else}}<tr><td colspan="3" class="quiet">{{t "Nothing fired in this window."}}</td></tr>{{end}}</tbody>
-</table></div>
-{{with .More}}<p class="quiet">{{if eq . 1}}{{t "1 more rule fired around it, not drawn."}}{{else}}{{t "%d more rules fired around it, not drawn." .}}{{end}}</p>{{end}}{{if .Capped}}<p class="quiet">{{t "More firings were on around it than are drawn: the earliest %d are." .Read}}</p>{{end}}
-{{if .Rows}}<ul class="legend">
-<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="caught" x="0" y="0" width="20" height="14" rx="7"/></svg>{{t "caught something"}}</li>
-<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="nothing" x="0" y="3" width="20" height="8" rx="4"/></svg>{{t "caught nothing"}}</li>
-{{if .Excused}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="excused" x="1" y="1" width="18" height="12" rx="6"/></svg>{{t "excused"}}</li>{{end}}
-{{if .Near}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="ghost" x="1" y="1" width="18" height="12" rx="6"/></svg>{{t "its condition held"}}</li><li><svg class="sym" aria-hidden="true" viewBox="0 0 12 16" width="12" height="16"><path class="near" d="M6 2L11 8L6 14L1 8Z"/></svg>{{t "when it would have fired"}}</li>{{end}}
-<li><svg class="sym" aria-hidden="true" viewBox="0 0 12 12" width="12" height="12"><rect class="span" x="0" y="0" width="12" height="12"/></svg>{{t "the incident"}}</li>
-</ul>{{end}}
-{{if .Rows}}<details class="days"><summary>{{t "The firings, as a table"}}</summary>
-<div class="scroll" tabindex="0" role="region" aria-label="{{t "The firings, as a table"}}"><table>
-<thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th><th scope="col" class="n">{{t "Excused"}}</th><th scope="col">{{t "Started"}}</th></tr></thead>
-<tbody>{{range .Rows}}<tr><th scope="row"><bdi>{{.Rule}}</bdi></th><td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Black}}</td><td class="n">{{n .Excused}}</td><td>{{or .Starts "–"}}{{with .More}} {{t "and %d more" .}}{{end}}{{range .Marks}}{{if eq .Kind "near"}} {{.Title}}{{end}}{{end}}</td></tr>{{end}}</tbody>
-</table></div></details>{{end}}
 </section>{{end}}
 <h2 class="layer">{{t "More"}}</h2>
 <div class="panel folds">
@@ -161,35 +134,26 @@ change that would have caught it. */}}
 words, with its sign. */}}
 {{define "verdictbadge"}}<span class="badge {{status "incident" .Status}}">{{if eq .Status "caught"}}<span aria-hidden="true">✓</span> {{t "caught"}}{{else if eq .Status "noisy"}}<span aria-hidden="true">◐</span> {{t "only noisy rules caught it"}}{{else if eq .Status "missed"}}<span aria-hidden="true">✕</span> {{t "missed"}}{{else if eq .Status "unreplayed"}}<span aria-hidden="true">?</span> {{t "before what was backtested"}}{{else if eq .Status "covered"}}{{t "covered by one written down"}}{{else}}{{t .Status}}{{end}}</span>{{end}}
 
-{{/* An incident's one card (docs/design/lists.md): why it was missed and
-what to change, or that nothing needs changing. */}}
+{{/* An incident's one card (docs/design/one-scale.md, "An incident"): what
+happened as a sentence, the action beside it, when the rules fired, what a
+change would cost that week and its lines. */}}
 {{define "verdictcard"}}{{$p := .}}{{$loc := .Loc}}{{with .View}}{{$v := .}}
 {{- $missed := eq .Status "missed"}}{{$near := and $missed .Nearly}}
 <section class="card verdict k-{{if $missed}}bad{{else if eq .Status "noisy"}}warn{{else if eq .Status "caught"}}{{if .Barely}}warn{{else}}ok{{end}}{{else}}unknown{{end}}" aria-labelledby="verdict-h">
-<div class="v-head"><h2 id="verdict-h">{{if $near}}{{t "Why it was missed, and what to change"}}{{else if $missed}}{{t "Why it was missed"}}{{else if eq .Status "caught"}}{{if .Barely}}{{t "Caught barely"}}{{else}}{{tin "incident" "Caught"}}{{end}}{{else if eq .Status "noisy"}}{{t "Caught only by noisy rules"}}{{else}}{{t "Not judged"}}{{end}}</h2>
-{{- if $near}}{{with index .Nearly 0}}<p class="v-change"><a href="{{$p.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{if .ByValue}}{{tbdi "change its condition: %s → %s" .From .To}}{{else}}{{t "shorten its \"for\": %s → %s" .From .To}}{{end}}</p>{{end}}
-{{- else if $missed}}<p class="v-change">{{if and .Retro .Looked (not .Afters)}}{{t "None of the rules looked at came near it."}}{{else}}{{t "Nothing fired in time."}}{{end}}</p>
-{{- else if and (eq .Status "caught") .CaughtBarely}}<p class="v-change">{{if .Barely}}{{t "Little room was left"}}{{else}}{{t "Nothing needs changing"}}{{end}}</p>{{end}}</div>
+<h2 id="verdict-h" class="vh">{{if $near}}{{t "Why it was missed, and what to change"}}{{else if $missed}}{{t "Why it was missed"}}{{else if eq .Status "caught"}}{{if .Barely}}{{t "Caught barely"}}{{else}}{{tin "incident" "Caught"}}{{end}}{{else if eq .Status "noisy"}}{{t "Caught only by noisy rules"}}{{else}}{{t "Not judged"}}{{end}}</h2>
+<div class="v-head"><p class="v-say">{{incidentSays $p $v}}</p>
+{{- if and (eq .Status "caught") .CaughtBarely}}<p class="v-change">{{if .Barely}}{{t "Little room was left"}}{{else}}{{t "Nothing needs changing"}}{{end}}</p>{{end}}
 <div class="v-body">
 {{- if $near}}{{with index .Nearly 0}}
-<p class="safe k-bad"><span aria-hidden="true">✕</span> {{.Why}}</p>
-<p class="safe k-ok"><span aria-hidden="true">✓</span> {{.Would}}</p>
-{{if .Week}}<p class="fix-num"><span>{{t "Firings that week"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span></p>
-{{with .Stones}}{{template "heap" .}}{{end}}
-{{if gt .Per 1}}<p class="quiet">{{t "Each stone is %d firings." .Per}}</p>{{end}}
-{{if .Nothing}}<p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "%d of those %d would catch nothing" .Nothing .After}}</p>{{else if not .Unjudged}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{t "none of them would catch nothing"}}</p>{{end}}
-{{if .Unjudged}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "%d of them can't be judged" .Unjudged}}</p>{{end}}
-{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "how many more firings it would bring isn't known"}}</p>{{end}}{{end}}
+<p class="safe k-bad"><span aria-hidden="true">✕</span> {{.Why}}</p>{{end}}
 {{- else if eq .Status "caught"}}
-<p class="fix-num"><span>{{t "First alert"}}</span> <span class="now">{{.Since}}</span> <a href="{{$p.Rule .FirstRule}}"><bdi>{{.FirstRule}}</bdi></a></p>
 {{with .Earlier}}<p class="quiet">{{t "%s caught it first, noisy that week" .}}</p>{{end}}
 {{- if not .CaughtBarely}}<p class="quiet">{{t "How close it came to being missed isn't known"}}</p>{{end}}
 {{if .Barely}}<p class="safe k-warn"><span aria-hidden="true">◐</span> {{t "Caught barely: a small change to a rule's for or number would lose it."}}</p><ul class="plain">{{range .Rooms}}{{if .Little}}<li><a href="{{$p.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}} <strong>{{t "little room"}}</strong>.</li>{{end}}{{end}}</ul>{{end}}
 {{- else if eq .Status "noisy"}}
-<p class="fix-num"><span>{{t "First alert"}}</span> <span class="now">{{.Since}}</span> <a href="{{$p.Rule .FirstRule}}"><bdi>{{.FirstRule}}</bdi></a></p>
 <p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "Every rule that caught it was noisy that week: it would have fired whatever happened."}}</p>
 {{- else if $missed}}
-{{if not (or .Afters .Counts)}}<p class="quiet">{{t "It isn't judged against: %s." (t .Status)}}</p>{{else if not .Afters}}<p class="safe k-bad"><span aria-hidden="true">✕</span> {{t "Nothing fired."}}</p>{{end}}
+{{if not (or .Afters .Counts)}}<p class="quiet">{{t "It isn't judged against: %s." (t .Status)}}</p>{{end}}
 {{- if and .Retro (not .Looked)}}
 <p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "Whether a rule came near it hasn't been worked out."}}</p>{{end}}
 {{- else if eq .Status "unreplayed"}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "It started before what was backtested: no rule could have fired for it, so it isn't counted as missed."}}</p>
@@ -201,16 +165,19 @@ what to change, or that nothing needs changing. */}}
 <h3>{{t "Rules about it that didn't fire"}}</h3>
 <p>{{range $i, $x := .Candidates}}{{if $i}}, {{end}}<a href="{{$p.Rule $x}}"><bdi>{{$x}}</bdi></a>{{end}}{{with .CandidatesMore}} {{t "and %d more" .}}{{end}}. {{t "They carry a label this incident has, or their name or query says what it is about, and nothing they watch crossed its condition in time: look at what each watches, or propose a rule that does."}}</p>{{end}}
 {{- if .LateCut}}<p class="quiet">{{t "More firings came near the ends of incidents than one read looks at: past them, a firing that came after an incident isn't named, so an incident may read as nothing fired."}}</p>{{end}}
-</div>
+</div></div>
+{{template "incidenttimeline" $p}}
 <div class="v-do">
 {{- if $near}}{{with index .Nearly 0}}{{template "nearact" (on $p .)}}{{end}}
-{{- else if .Retro}}{{if .MayPropose}}<a class="button" href="{{$p.Link "/proposals/new" "incident" .ID}}">{{t "Propose a rule that catches %s" .ID}}</a>{{else}}{{template "off" (offOf $p "Propose a new rule" "editor" "new-rule-why")}}{{end}}{{end}}
+{{- else if .Retro}}{{if .MayPropose}}<a class="button" href="{{$p.Link "/proposals/new" "incident" .ID}}">{{t "Propose a rule that catches %s" .ID}}</a>{{else}}{{template "off" (offOf $p "Propose a new rule" "editor" "new-rule-why")}}{{end}}{{end}}{{- "" -}}
 </div>
-{{- if $near}}{{with index .Nearly 0}}<details class="v-more"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{.Rule}}</bdi></span></summary>
-<pre>  - alert: {{.Rule}}
-<span class="del">-   {{if .ByValue}}{{.From}}{{else}}for: {{.From}}{{end}}</span>
-<span class="add">+   <span class="pick-all">{{if .ByValue}}{{.To}}{{else}}for: {{.To}}{{end}}</span></span></pre>
-<p class="quiet">{{t "Worked out with the weekly digest, for the incidents written down by then."}}</p></details>{{end}}{{end}}
+{{- if $near}}{{with index .Nearly 0}}<div class="v-cost">
+{{if .Week}}<p class="fix-num"><span>{{t "Firings that week"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span></p>
+{{if .Nothing}}<p class="safe k-warn"><span aria-hidden="true">⚠&#xFE0E;</span> {{t "%d of those %d would catch nothing" .Nothing .After}}</p>{{else if not .Unjudged}}<p class="safe k-ok"><span aria-hidden="true">✓</span> {{if eq .After 1}}{{t "it would catch something"}}{{else}}{{t "none of them would catch nothing"}}{{end}}</p>{{end}}
+{{if .Unjudged}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "%d of them can't be judged" .Unjudged}}</p>{{end}}
+{{else}}<p class="safe k-unknown"><span aria-hidden="true">?</span> {{t "how many more firings it would bring isn't known"}}</p>{{end}}
+<p class="rc-lines"><span class="vh">{{t "What to change"}}: <bdi>{{.Rule}}</bdi> </span><code class="del"><span class="vh">{{t "as it is:"}} </span>{{if .ByValue}}{{.From}}{{else}}for: {{.From}}{{end}}</code> <code class="add"><span class="vh">{{t "with the change:"}} </span><span class="pick-all">{{if .ByValue}}{{.To}}{{else}}for: {{.To}}{{end}}</span></code></p>
+<p class="quiet">{{t "Worked out with the weekly digest, for the incidents written down by then."}}</p></div>{{end}}{{end}}
 {{- $rest := .Nearly}}{{if $near}}{{$rest = slice .Nearly 1}}{{end}}
 {{- if $rest}}<details class="v-more"><summary>{{t "Nearly caught by"}}</summary>
 <ul class="plain">{{range $rest}}<li><a href="{{$p.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}}.{{with .Cost}} <span class="quiet">{{.}}</span>{{end}}<div class="v-do">{{template "nearact" (on $p .)}}</div></li>{{end}}</ul>
@@ -220,6 +187,35 @@ what to change, or that nothing needs changing. */}}
 {{if .Rooms}}<h3>{{t "Room in the catch"}}</h3>
 <p class="quiet">{{t "How far each rule that caught it could have changed and still caught it, as the rules stood: worked out with the weekly digest."}}</p>
 <ul class="plain">{{range .Rooms}}<li><a href="{{$p.Rule .Rule}}"><bdi>{{.Rule}}</bdi></a>: {{.Text}}{{if .Little}} <strong>{{t "little room"}}</strong>{{end}}.</li>{{end}}</ul>{{end}}</details>{{end}}
+</section>{{end}}{{end}}
+
+{{/* When the rules fired around an incident, in its card. */}}
+{{define "incidenttimeline"}}{{$loc := .Loc}}{{with .View.Timeline}}<section class="timeline" id="timeline">
+<h3>{{t "When the rules fired"}}</h3>
+<p class="quiet">{{dated (t "From %s before it started to %s after it ended, %s to %s." .Lead .Lead (at $loc .From) (at $loc .To))}} {{t "The incident is the shaded span."}}</p>
+<div class="panel"><table class="timeline"><caption class="vh">{{t "When the rules fired"}}</caption>
+<thead><tr><th scope="col" class="tlr">{{t "Rule"}}</th><th scope="col" class="tl"><svg class="tl-axis" width="100%" height="38" role="img" aria-label="{{t "Time, from %s to %s; the incident %s, %s" (at $loc .From) (at $loc .To) .StartLabel .EndLabel}}">
+{{- if .Same}}<text class="mark" x="{{.Pct .SpanX}}" y="14" text-anchor="{{.StartAnchor}}">{{.StartLabel}}</text>{{else}}<text class="mark" x="{{.Pct .SpanX}}" y="14" text-anchor="{{.StartAnchor}}">{{.StartLabel}}</text><text class="mark" x="{{.Pct .EndX}}" y="14" text-anchor="{{.EndAnchor}}">{{.EndLabel}}</text>{{end}}
+{{- range .Ticks}}<text class="t" x="{{$.View.Timeline.Pct .X}}" y="33" text-anchor="{{.Anchor}}">{{.Label}}</text>{{end}}</svg></th><th scope="col" class="act"><span class="vh">{{t "Mark unrelated"}}</span></th></tr></thead>
+<tbody>{{range .Rows}}{{$noisy := .Noisy}}{{$row := .}}<tr class="tl-{{.Kind}}{{if .Noisy}} tl-noisy{{end}}"><th scope="row"><a href="{{$.Rule .Rule}}"><bdi>{{wbr .Rule}}</bdi></a><div class="sub">{{.Did}}</div>{{if .White}}<div class="narrow-only"><a class="mini" href="{{$.Link "/firings" "day" (day $loc $.View.Timeline.From) "rule" .Rule}}">{{t "Mark unrelated"}}<span class="vh">: <bdi>{{.Rule}}</bdi></span></a></div>{{end}}</th>
+<td class="tl"><svg class="tl" width="100%" height="60" role="img" aria-label="{{t "%d firings: %d caught something, %d caught nothing, %d excused; the same are in the table below" .Firings .White .Black .Excused}}"><rect class="span" x="{{$.View.Timeline.Pct $.View.Timeline.SpanX}}" y="0" width="{{$.View.Timeline.Pct $.View.Timeline.SpanW}}" height="100%"/>
+{{- range $.View.Timeline.Ticks}}<line class="tick" x1="{{$.View.Timeline.Pct .X}}" x2="{{$.View.Timeline.Pct .X}}" y1="0" y2="100%"/>{{end}}
+{{- range .Marks}}<g><title>{{.Title}}</title>{{if eq .Kind "near"}}{{if .HeldFor}}<rect class="ghost" x="{{$.View.Timeline.Pct .HeldX}}" y="24" width="{{$.View.Timeline.Wide .HeldX .HeldTo}}" height="12" rx="6"><title>{{.HeldFor}}</title></rect>{{end}}<svg x="{{$.View.Timeline.Pct .X}}" y="0" overflow="visible" aria-hidden="true"><path class="near" d="{{.Diamond}}"/></svg>{{else}}<rect class="{{.Kind}}" x="{{$.View.Timeline.Pct .X}}" y="{{if eq .Kind "nothing"}}26{{else}}23{{end}}" width="{{$.View.Timeline.Wide .X .To}}" height="{{if eq .Kind "nothing"}}8{{else}}14{{end}}" rx="{{if eq .Kind "nothing"}}4{{else}}7{{end}}"/>{{end}}</g>{{end}}{{range .Marks}}{{if .Label}}<text class="bar-label" x="{{$.View.Timeline.Pct .X}}" y="17" text-anchor="{{$.View.Timeline.Anchor .X}}">{{.Label}}</text>{{end}}{{end}}</svg></td>
+<td class="act">{{if .White}}<a class="mini" href="{{$.Link "/firings" "day" (day $loc $.View.Timeline.From) "rule" .Rule}}">{{t "Mark unrelated"}}<span class="vh">: <bdi>{{.Rule}}</bdi></span></a>{{end}}</td></tr>{{else}}<tr><td colspan="3" class="quiet">{{t "Nothing fired in this window."}}</td></tr>{{end}}</tbody>
+</table></div>
+{{with .More}}<p class="quiet">{{if eq . 1}}{{t "1 more rule fired around it, not drawn."}}{{else}}{{t "%d more rules fired around it, not drawn." .}}{{end}}</p>{{end}}{{if .Capped}}<p class="quiet">{{t "More firings were on around it than are drawn: the earliest %d are." .Read}}</p>{{end}}
+{{if .Rows}}<ul class="legend">
+<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="caught" x="0" y="0" width="20" height="14" rx="7"/></svg>{{t "caught something"}}</li>
+<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="nothing" x="0" y="3" width="20" height="8" rx="4"/></svg>{{t "caught nothing"}}</li>
+{{if .Excused}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="excused" x="1" y="1" width="18" height="12" rx="6"/></svg>{{t "excused"}}</li>{{end}}
+{{if .Near}}<li><svg class="sym" aria-hidden="true" viewBox="0 0 20 14" width="20" height="14"><rect class="ghost" x="1" y="1" width="18" height="12" rx="6"/></svg>{{t "its condition held"}}</li><li><svg class="sym" aria-hidden="true" viewBox="0 0 12 16" width="12" height="16"><path class="near" d="M6 2L11 8L6 14L1 8Z"/></svg>{{t "when it would have fired"}}</li>{{end}}
+<li><svg class="sym" aria-hidden="true" viewBox="0 0 12 12" width="12" height="12"><rect class="span" x="0" y="0" width="12" height="12"/></svg>{{t "the incident"}}</li>
+</ul>{{end}}
+{{if .Rows}}<details class="days"><summary>{{t "The firings, as a table"}}</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "The firings, as a table"}}"><table>
+<thead><tr><th scope="col">{{t "Rule"}}</th><th scope="col" class="n">{{t "Fired"}}</th><th scope="col" class="n">{{t "○ Caught"}}</th><th scope="col" class="n">{{t "● Nothing"}}</th><th scope="col" class="n">{{t "Excused"}}</th><th scope="col">{{t "Started"}}</th></tr></thead>
+<tbody>{{range .Rows}}<tr><th scope="row"><bdi>{{.Rule}}</bdi></th><td class="n">{{n .Firings}}</td><td class="n">{{n .White}}</td><td class="n">{{n .Black}}</td><td class="n">{{n .Excused}}</td><td>{{or .Starts "–"}}{{with .More}} {{t "and %d more" .}}{{end}}{{range .Marks}}{{if eq .Kind "near"}} {{.Title}}{{end}}{{end}}</td></tr>{{end}}</tbody>
+</table></div></details>{{end}}
 </section>{{end}}{{end}}
 
 {{/* What may be done about a rule that nearly caught an incident: propose

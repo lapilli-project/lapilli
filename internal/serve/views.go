@@ -1490,9 +1490,10 @@ type ruleView struct {
 	Still   []stillRow    `json:"-"`
 	StillOf int           `json:"-"`
 	LongFor time.Duration `json:"-"`
-	// Fix is its first card, What to do first, when it has a backtest and
-	// no unrecorded firings to see to first.
-	Fix *fixCard `json:"-"`
+	// Fix is its first card, What to do first, on the summary, and Sheet its
+	// days and legend (rulecard.go).
+	Fix   *fixCard   `json:"-"`
+	Sheet *sheetView `json:"-"`
 	// WindowFor is the link that adds a quiet window for the rule, with
 	// its name, team and labels in the form.
 	WindowFor string
@@ -1997,8 +1998,10 @@ func (s *Server) rule(r *http.Request, html bool) (ruleView, error) {
 	if err := s.glance(ctx, &v, t, vs, own); err != nil {
 		return ruleView{}, err
 	}
-	if err := s.ruleFix(ctx, lang(r), &v); err != nil {
-		return ruleView{}, err
+	if v.Tab == "overview" {
+		if err := s.ruleCard(ctx, lang(r), &v, t, o, q.Get("team")); err != nil {
+			return ruleView{}, err
+		}
 	}
 	v.Little = littleRooms(lang(r), v.Rooms)
 	v.LittleText = trCount(lang(r), len(v.Rooms), 1, "Caught with little room: %d of the 1 incident it caught that was looked at",
@@ -4163,13 +4166,14 @@ var funcs = template.FuncMap{
 		}
 		return a
 	},
-	"ctl":         func(p page, a action) lookCtl { return lookCtl{p, a, "text-button"} },
-	"ctlAs":       func(p page, a *action, class string) lookCtl { return lookCtl{p, *a, class} },
-	"drawFix":     drawFix,
-	"drawRuleFix": drawRuleFix,
-	"wbr":         wbr,
-	"dated":       dated,
-	"ruleActions": ruleActions,
+	"ctl":          func(p page, a action) lookCtl { return lookCtl{p, a, "text-button"} },
+	"ctlAs":        func(p page, a *action, class string) lookCtl { return lookCtl{p, *a, class} },
+	"drawFix":      drawFix,
+	"drawRuleFix":  drawRuleFix,
+	"incidentSays": incidentSays,
+	"wbr":          wbr,
+	"dated":        dated,
+	"ruleActions":  ruleActions,
 	"emptyOf": func(kind, title, text string) emptyView {
 		return emptyView{Kind: kind, Title: title, Text: text}
 	},

@@ -394,7 +394,7 @@ func TestRuleActions(t *testing.T) {
 	parallel(t)
 	s, _ := a11yServer(t)
 	_, body, _ := get(t, s.Handler(), "/rules/Errors?team=payments")
-	for _, want := range []string{`<a class="button" href="/rules/Errors?tab=proposals&amp;team=payments#propose">Propose a change</a>`,
+	for _, want := range []string{`<a class="button quiet" href="/rules/Errors?tab=proposals&amp;team=payments#propose">Propose a change</a>`,
 		`<a class="button quiet" href="/tasks?for_team=payments&amp;kind=tune&amp;rule=Errors&amp;team=payments&amp;title=Tune&#43;Errors">Add a task</a>`,
 		`<a class="button quiet" href="/rules/Errors?edit=note&amp;team=payments#note">Edit the note</a>`} {
 		if !strings.Contains(body, want) {
@@ -418,7 +418,7 @@ func TestRuleActions(t *testing.T) {
 	s.cache.gen = "" // as a server started with --read-only
 	s.cache.Unlock()
 	_, body, _ = get(t, s.Handler(), "/rules/Errors")
-	want := `<p class="rule-actions"><span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
+	want := `<p class="rule-actions"><span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a quiet window for this rule</button> ` +
@@ -447,7 +447,7 @@ func TestRuleActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body, _ = ui(t, r.Handler(), http.MethodGet, "/rules/Errors", "pat@example.com", "", nil)
-	for _, want := range []string{`<span class="action-off"><button type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
+	for _, want := range []string{`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Propose a change</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a task</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Edit the note</button></span> ` +
 		`<span class="action-off"><button class="quiet-button" type="button" disabled aria-describedby="rule-why-1">Add a quiet window for this rule</button> ` +

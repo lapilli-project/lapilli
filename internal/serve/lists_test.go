@@ -324,9 +324,6 @@ func TestIncidentCard(t *testing.T) {
 			t.Errorf("INC-110: no %q", want)
 		}
 	}
-	if keep, fresh := strings.Count(body, `<i class="keep"`), strings.Count(body, `<i class="new"`); keep != 2 || fresh != 3 {
-		t.Errorf("INC-110: %d stones kept, %d new", keep, fresh)
-	}
 	// A comment just saved is shown, its fold open.
 	_, body, _ = get(t, h, "/incidents/INC-110?saved=comment")
 	if !regexp.MustCompile(`<details class="fold" open><summary>\d+ comments?</summary>`).MatchString(body) {

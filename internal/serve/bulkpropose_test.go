@@ -777,10 +777,9 @@ func TestBulkProposeWritesBack(t *testing.T) {
 
 // TestFirstProposeWhileOneWaits: "What to do first" offers the digest's
 // suggested for as "Propose it" until the rule has a proposal not
-// finished with; then, as the ledger takes one a rule at a time, the
-// button is drawn disabled: to an editor with why, to a viewer with why
-// they may not propose at all, each with a link to the one that waits,
-// in each language. Once that one is finished with, the form is back.
+// finished with; then, as the ledger takes one a rule at a time, it leads
+// with the way to the one that waits, for an editor and a viewer, in each
+// language. Once that one is finished with, the form is back.
 func TestFirstProposeWhileOneWaits(t *testing.T) {
 	parallel(t)
 	// Its week's record kept: a suggestion is shown for a week with one.
@@ -796,12 +795,11 @@ func TestFirstProposeWhileOneWaits(t *testing.T) {
 		t.Fatalf("proposing BulkA's suggestion: %d", code)
 	}
 	id := strings.TrimPrefix(hd.Get("Location"), "/proposals/")
-	for who, why := range map[string]string{bo: "this rule has a proposal not yet finished with: one at a time", "vi@example.com": "Editors only"} {
+	for _, who := range []string{bo, "vi@example.com"} {
 		for _, n := range names {
 			first := firstStep(pageIn(t, h, "/rules/BulkA", who, n.Code))
-			off := `<span class="action-off"><button type="button" disabled aria-describedby="first-propose-why">` + tr(n.Code, "Propose it") + `</button> <span id="first-propose-why" class="why">` +
-				tr(n.Code, why) + `</span></span> <a href="/proposals/` + id + `">#` + id + `</a>`
-			if !strings.Contains(first, off) || strings.Contains(first, `value="suggestion"`) {
+			see := `<a class="button" href="/proposals/` + id + `">` + tr(n.Code, "See proposal #%d", atoi64(t, id)) + `</a>`
+			if !strings.Contains(first, see) || strings.Contains(first, `value="suggestion"`) || strings.Contains(first, `id="first-propose-why"`) {
 				t.Errorf("%s, %s: with #%s waiting, the first step is\n%s", who, n.Code, id, first)
 			}
 		}
@@ -936,6 +934,15 @@ func sectionOf(t *testing.T, body, id string) *html.Node {
 	}
 	t.Fatalf("no section #%s", id)
 	return nil
+}
+
+func atoi64(t *testing.T, s string) int64 {
+	t.Helper()
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // firstStep is a rule page's "What to do first", or the page when it has none.

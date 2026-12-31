@@ -22,7 +22,7 @@
 {{if .NoRecord}}<div class="notice status-unknown"><p><span class="sign" aria-hidden="true">?</span> {{t "No incident written down for the week of %s or the two weeks before: precision isn't known, and no rule is called noisy." (day $loc .From)}} <a href="{{if $.Status.ReadOnly}}{{$.Link "/incidents"}}{{else}}{{$.Link "/incidents#add" "add" 1}}{{end}}">{{t "Write incidents down"}}</a> · <a href="{{$.Link "/settings#incident-sources" "tab" "status"}}">{{t "Where incidents come from, and whether each is alive"}}</a></p>{{template "norecordwhy"}}</div>{{end}}
 <section class="look" aria-labelledby="look-h">
   <div class="sheet-head"><h2 id="look-h" class="layer">{{t "What to fix first"}}</h2>
-  {{if .Actions}}{{with .Sheet}}{{if .Key}}<ul class="sheet-key">{{range .Key}}<li class="{{.Class}}">{{if or (eq .Class "k-w") (eq .Class "k-b") (eq .Class "k-u")}}<svg class="key-s" aria-hidden="true" width="14" height="14"><circle class="s {{slice .Class 2}}" cx="7" cy="7" r="5"/></svg>{{else}}<i class="key-box" aria-hidden="true"></i>{{end}}{{.Label}}</li>{{end}}</ul>{{end}}{{end}}{{end}}</div>
+  {{if .Actions}}{{with .Sheet}}{{template "sheetkey" .Key}}{{end}}{{end}}</div>
   {{if .Actions}}<div class="sheet">{{with .Sheet}}{{if .Days}}<div class="sheet-axis"><svg class="days" aria-hidden="true" width="100%" height="20">{{range .Days}}<text x="{{.X}}" dx="3" y="14"><tspan class="dn">{{.Short}}</tspan> {{.Date}}</text>{{end}}</svg></div>{{end}}{{end}}
   <ol class="fixes">{{range .Fixes}}{{template "sheetrow" (drawFix $ . (not (not $d.TaskOff)))}}{{end}}</ol></div>
   {{else}}{{template "empty" (allClear (emptyOf "done" "Nothing to look at now." "Nothing stands out: no noisy rules, no incident missed."))}}{{end}}
@@ -290,9 +290,6 @@ saying better or worse. */}}
   {{if $t.Href}}<a class="tile-more" href="{{$p.Link $t.Href}}">{{t $t.More}}<span class="vh">: {{$t.Label}}</span></a>{{end}}
 </div>{{end}}
 
-{{/* A card of What to fix first, on the overview (li) and, as What to do
-first, on a rule's page. */}}
-{{/* A heap of stones, of a card here and of an incident's (heapStone). */}}
 {{/* What an hour of the board opens: what fired, how often, the incidents
 that were on, and where each is. */}}
 {{define "hourpop"}}{{$p := .P}}{{with .V}}<div popover class="hour-pop" id="{{.ID}}" role="dialog" aria-labelledby="{{.ID}}-t">
@@ -303,30 +300,14 @@ that were on, and where each is. */}}
 {{with .FiringsHref}}<p class="hour-all"><a href="{{$p.Link .}}">{{t "See them in the alert history"}}</a></p>{{end}}
 </div>{{end}}{{end}}
 
-{{define "heap"}}<div class="heap" aria-hidden="true">{{range .}}<i class="{{if .Gone}}gone{{else if .New}}new{{else}}keep{{end}}"><b class="st b"></b></i>{{end}}</div>{{end}}
-
-{{define "fixcard"}}<section class="fix card todo" id="first">
-  <div class="fix-head"><h2>{{t "What to do first"}}</h2>
-    <p class="fix-change">{{with .C.Test}}{{template "change" .}}{{end}}</p></div>
-  <div class="fix-body">{{with .C.Test}}
-    <p class="fix-num"><span>{{t "Firings"}}</span> <span class="was"><span class="vh">{{t "as it is:"}} </span>{{n .Before}}</span> <span aria-hidden="true">→</span> <span class="now"><span class="vh">{{t "with the change:"}} </span>{{n .After}}</span> <span>{{.Span}}</span></p>{{end}}
-    {{with .C.Stones}}{{if $.C.StonesHref}}<a class="heap-link" href="{{$.P.Link $.C.StonesHref}}" aria-label="{{t "The firings of %s" $.C.Rule}}">{{template "heap" .}}</a>{{else}}{{template "heap" .}}{{end}}{{end}}
-    {{if gt .C.Per 1}}<p class="quiet">{{t "Each stone is %d firings." .C.Per}}</p>{{end}}{{with .C.Test}}
-    {{template "risk" .}}{{end}}
-    {{with .C.Others}}<ul class="plain fix-others">{{range .}}<li>{{or .Reason .Detail}}{{with .DetailHTML}} <span class="quiet">{{.}}</span>{{end}}{{with .Window}} <small class="quiet">{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
-  </div>
-  <div class="fix-do">{{template "fixdo" .}}</div>
-  {{with .C.Test}}<details class="fix-what"><summary>{{t "What to change"}}<span class="vh">: <bdi>{{$.C.Rule}}</bdi></span></summary>
-    {{template "rulelines" $.C}}</details>{{end}}
-</section>{{end}}
-
+{{/* A card of What to fix first, on the overview (li) and, as What to do
+first, on a rule's page. */}}
 {{/* A card's actions: propose the longer for, else the task, else the way
 to what it is about; the first card's filled. */}}
 {{define "fixdo"}}{{$p := .P}}{{$c := .C}}{{$may := and $c.ProposeFor (not $c.Waiting) (not .ReadOnly)}}
   {{- if $may}}<form method="post" action="/proposals"><input type="hidden" name="rule" value="{{$c.Rule}}"><input type="hidden" name="kind" value="for"><input type="hidden" name="from" value="suggestion"><input type="hidden" name="for" value="{{$c.ProposeFor}}"><button{{if not .Filled}} class="quiet-button"{{end}}>{{t "Propose it"}}{{if not .OnRule}}<span class="vh">: <bdi>{{$c.Rule}}</bdi></span>{{end}}</button></form>
   {{- else if $c.ProposeFor}}{{$id := "first-propose-why"}}{{if not .OnRule}}{{$id = "fix-propose-why"}}{{end}}
-    {{- if .ReadOnly}}{{if .SaysPropose}}{{template "off" (offOf $p "Propose it" "editor" $id)}}{{else}}{{template "off" (again (offOf $p "Propose it" "editor" $id))}}{{end}}
-    {{- else}}{{template "off" (offWhy "Propose it" $id "this rule has a proposal not yet finished with: one at a time")}}{{end}}{{if $c.Waiting}} <a href="{{$p.Link (printf "/proposals/%d" $c.Waiting)}}">#{{$c.Waiting}}</a>{{end}}{{end}}
+    {{- if .SaysPropose}}{{template "off" (offOf $p "Propose it" "editor" $id)}}{{else}}{{template "off" (again (offOf $p "Propose it" "editor" $id))}}{{end}}{{end}}
   {{- if .OnRule}}{{template "firsttask" .}}{{else}}
     {{- if $c.Form}}{{$class := "quiet-button"}}{{if $may}}{{$class = "text-button"}}{{else if .Filled}}{{$class = ""}}{{end}}{{template "lookform" (ctlAs $p $c.Form $class)}}
     {{- else if and $c.Off (not .TaskOffAll)}}{{template "off" $c.Off.Off}}{{end}}
@@ -341,6 +322,9 @@ to it first, then to the rule, and the task. */}}
   {{- if $c.Form}}{{template "lookform" (ctlAs $p $c.Form "quiet-button")}}
   {{- else if and $c.Off (not .TaskOffAll)}}{{template "off" $c.Off.Off}}{{end}}
   {{- range $c.Tasks}}{{template "lookpill" (ctl $p .)}}{{end}}{{end}}
+
+{{/* The legend of a week drawn: of the kinds it has. */}}
+{{define "sheetkey"}}{{if .}}<ul class="sheet-key">{{range .}}<li class="{{.Class}}">{{if or (eq .Class "k-w") (eq .Class "k-b") (eq .Class "k-u")}}<svg class="key-s" aria-hidden="true" width="14" height="14"><circle class="s {{slice .Class 2}}" cx="7" cy="7" r="5"/></svg>{{else}}<i class="key-box" aria-hidden="true"></i>{{end}}{{.Label}}</li>{{end}}</ul>{{end}}{{end}}
 
 {{/* A row of the overview's sheet (docs/design/one-scale.md): what, the
 week of its rule, and the action. */}}

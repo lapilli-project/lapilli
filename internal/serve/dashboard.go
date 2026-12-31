@@ -823,8 +823,8 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Fixes = fixCards(l, v.Items, lines, look.span, waits)
-	if v.Sheet, err = s.sheet(ctx, l, &v, sheetIn{t: t, o: o, team: team, incs: incs, last: last,
-		replayedFrom: replayedFrom, tried: tried}); err != nil {
+	if v.Sheet, err = s.sheet(ctx, l, v.Fixes, sheetIn{from: v.From, to: v.To, cursor: v.Cursor, notReplayed: last.NotReplayed,
+		t: t, o: o, team: team, incs: incs, replayedFrom: replayedFrom, tried: tried}); err != nil {
 		return nil, err
 	}
 	if s.role(r) < editor {

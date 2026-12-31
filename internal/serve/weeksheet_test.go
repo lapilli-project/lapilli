@@ -451,7 +451,10 @@ func TestSheetKeepsRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, x := range []string{".pick-all { user-select: all; }", ".acts-more {", ".acts-more .rule-actions {"} {
+	for _, x := range []string{".pick-all { user-select: all; }", ".acts-more {", ".acts-more .rule-actions {",
+		// The days over a track are placed over it, on the overview and on a
+		// rule's page: not over the track's number too.
+		".lanes > svg.days { margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }"} {
 		if !strings.Contains(string(b), x) {
 			t.Errorf("lacks %s", x)
 		}
