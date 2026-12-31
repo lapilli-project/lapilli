@@ -358,24 +358,60 @@ func countWords(l string, qs []quarterStones) (int, string) {
 	return total, strings.Join(parts, ", ")
 }
 
-// sheetIn is what the sheet is drawn from, beside the dashboard.
+// sheetIn is what the sheet is drawn from, beside its cards: the overview's,
+// or the one of a rule's page.
 type sheetIn struct {
+	// From and to are the week drawn, the last whole one; cursor, how far
+	// the last run read.
+	from, to, cursor time.Time
+	// byNothing says the one rule drawn is judged by nothing, so that its
+	// grey stones say that and not that they are yet to be judged.
+	byNothing bool
+	// notReplayed says the week ended before the first replay.
+	notReplayed bool
+	// held, of a rule's page, is what the ledger holds of its one rule
+	// where that isn't what the runs replay: nil for the runs'.
+	held *ruleHeld
 	t    *tallies
 	o    *owners
 	team *ledger.Team
 	incs []ledger.Incident
-	last *weekView
 	// replayedFrom is the first time read, zero with none; tried says
 	// backtesting was.
 	replayedFrom time.Time
 	tried        bool
 }
 
-// sheet draws the week of the first items: it sets each card's Week, and
+// ruleHeld is the span of a rule's firings the ledger holds, of one copied
+// in or of a cloud's alarm: what its source's copies cover, or, with from
+// zero, nothing.
+type ruleHeld struct {
+	from, to time.Time
+	// why is what the track of a week it holds none of says: not
+	// backtested, or not known.
+	why string
+}
+
+// unread are the parts of the week the ledger holds nothing of the rule in.
+func (h *ruleHeld) unread(sc weekScale) []sheetSpan {
+	if h.from.IsZero() || !h.from.Before(sc.to) || !h.to.After(sc.from) {
+		return []sheetSpan{sc.span(sc.from, sc.to)}
+	}
+	var out []sheetSpan
+	if h.from.After(sc.from) {
+		out = append(out, sc.span(sc.from, h.from))
+	}
+	if h.to.Before(sc.to) {
+		out = append(out, sc.span(h.to, sc.to))
+	}
+	return out
+}
+
+// sheet draws the week of the cards' items: it sets each card's Week, and
 // gives the days and the legend they share.
-func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) (*sheetView, error) {
-	sc := weekScale{v.From, v.To}
-	week := s.l.Day(v.From)
+func (s *Server) sheet(ctx context.Context, l string, fixes []fixCard, in sheetIn) (*sheetView, error) {
+	sc := weekScale{in.from, in.to}
+	week := s.l.Day(in.from)
 	bands, incidents := s.bandsOf(in.t, in.o, in.team, in.incs, sc)
 	ground := &sheetGround{Bands: bands}
 	schedules := in.o.schedules(in.t.o.Hours)
@@ -387,30 +423,30 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 	// What no run has read of the week: before the first backtest, and after
 	// what the last run read.
 	switch {
-	case in.replayedFrom.IsZero() && in.tried:
-		ground.Unread = []sheetSpan{sc.span(v.From, v.To)}
-	case in.last.NotReplayed:
-		ground.Unread = []sheetSpan{sc.span(v.From, v.To)}
+	case in.held != nil:
+		ground.Unread = in.held.unread(sc)
+	case in.replayedFrom.IsZero() && in.tried, in.notReplayed:
+		ground.Unread = []sheetSpan{sc.span(in.from, in.to)}
 	default:
-		if !in.replayedFrom.IsZero() && in.replayedFrom.After(v.From) {
-			ground.Unread = append(ground.Unread, sc.span(v.From, in.replayedFrom))
+		if !in.replayedFrom.IsZero() && in.replayedFrom.After(in.from) {
+			ground.Unread = append(ground.Unread, sc.span(in.from, in.replayedFrom))
 		}
-		if v.Cursor.Before(v.To) {
-			ground.Unread = append(ground.Unread, sc.span(maxTime(v.Cursor, v.From), v.To))
+		if in.cursor.Before(in.to) {
+			ground.Unread = append(ground.Unread, sc.span(maxTime(in.cursor, in.from), in.to))
 		}
 	}
 
-	rows, err := s.quartersOf(ctx, v.From, v.To)
+	rows, err := s.quartersOf(ctx, in.from, in.to)
 	if err != nil {
 		return nil, err
 	}
 	rules := map[string]bool{}
-	for _, c := range v.Fixes {
+	for _, c := range fixes {
 		if c.Rule != "" {
 			rules[c.Rule] = true
 		}
 	}
-	counts, err := s.l.JudgeQuartersByRule(ctx, rows, v.From, v.To, in.t.o, teamKeeps(in.o, in.team), func(rule string) bool { return rules[rule] })
+	counts, err := s.l.JudgeQuartersByRule(ctx, rows, in.from, in.to, in.t.o, teamKeeps(in.o, in.team), func(rule string) bool { return rules[rule] })
 	if err != nil {
 		return nil, err
 	}
@@ -436,10 +472,10 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 		}
 	}
 
-	unread := len(ground.Unread) == 1 && ground.Unread[0] == sc.span(v.From, v.To)
+	unread := len(ground.Unread) == 1 && ground.Unread[0] == sc.span(in.from, in.to)
 	seen := map[string]bool{}
-	for i := range v.Fixes {
-		c := &v.Fixes[i]
+	for i := range fixes {
+		c := &fixes[i]
 		w := &sheetWeek{Numbers: c.Test != nil}
 		c.Week = w
 		switch {
@@ -450,7 +486,7 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 			// one still is what the change was tried on: a quiet window, a
 			// verdict or an incident added since the digest moves it.
 			if t := c.Test; t != nil && t.sugg != nil && t.sugg.AfterQuarters != nil && stillBefore(now, t.sugg.Before) {
-				if sp := spans[t.Keep]; sp[0].Equal(v.From) && sp[1].Equal(v.To) {
+				if sp := spans[t.Keep]; sp[0].Equal(in.from) && sp[1].Equal(in.to) {
 					if after := stonesOfAfter(t.sugg.AfterQuarters, sc); totalOf(after) == t.After {
 						qs, w.Numbers = append(qs, after), false
 					}
@@ -469,7 +505,14 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 					drawn[k] = grouped(l, x)
 				}
 				n, words := countWords(l, x)
-				tk := sheetTrack{N: strconv.Itoa(n), Firings: n, Stones: drawn[k], Ground: ground, Href: s.ruleFirings(c.Rule, v.From, v.To)}
+				if in.byNothing {
+					u := 0
+					for _, q := range x {
+						u += q.n[2]
+					}
+					words = strings.Replace(words, tr(l, "%d not judged", u), tr(l, "%d judged by nothing", u), 1)
+				}
+				tk := sheetTrack{N: strconv.Itoa(n), Firings: n, Stones: drawn[k], Ground: ground, Href: s.ruleFirings(c.Rule, in.from, in.to)}
 				name := tr(l, "The firings of %s", c.Rule)
 				switch {
 				case k == 1:
@@ -484,7 +527,11 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 				}
 				if unread && n == 0 {
 					// Nothing was read: not none.
-					tk.N, name = "–", tr(l, "The firings of %s", c.Rule)+": "+tr(l, "not backtested")
+					why := "not backtested"
+					if in.held != nil {
+						why = in.held.why
+					}
+					tk.N, name = "–", tr(l, "The firings of %s", c.Rule)+": "+tr(l, why)
 				}
 				// What is drawn behind the stones, which the image's name
 				// says too: the incidents on in the week, by kind.
@@ -503,7 +550,7 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 		case c.Lead.Incident != "":
 			// An incident missed, with no rule: the bands alone.
 			j := slices.IndexFunc(in.incs, func(x ledger.Incident) bool { return x.ID == c.Lead.Incident })
-			if j >= 0 && in.incs[j].Start.Before(v.To) && onBoard(in.incs[j], v.From, s.now(), in.t.o) {
+			if j >= 0 && in.incs[j].Start.Before(in.to) && onBoard(in.incs[j], in.from, s.now(), in.t.o) {
 				x := shown(l, in.incs[j])
 				at := x.Start.In(s.cfg.Loc).Format("01-02 15:04")
 				w.Tracks = []sheetTrack{{Label: trIn(l, "sheet", "Began"), N: at, Began: true, Ground: ground, Href: c.Href,
@@ -515,10 +562,13 @@ func (s *Server) sheet(ctx context.Context, l string, v *dashboard, in sheetIn) 
 	view := &sheetView{Days: s.sheetDays(l, sc, week)}
 	for _, k := range []struct{ kind, class, label string }{{"w", "k-w", "caught something"}, {"b", "k-b", "caught nothing"}, {"u", "k-u", "not judged"}} {
 		if seen[k.kind] {
+			if k.kind == "u" && in.byNothing {
+				k.label = "judged by nothing"
+			}
 			view.Key = append(view.Key, boardKey{k.class, tr(l, k.label)})
 		}
 	}
-	drawn := slices.ContainsFunc(v.Fixes, func(c fixCard) bool { return c.Week != nil && len(c.Week.Tracks) > 0 })
+	drawn := slices.ContainsFunc(fixes, func(c fixCard) bool { return c.Week != nil && len(c.Week.Tracks) > 0 })
 	if !drawn {
 		view.Days = nil
 		return view, nil

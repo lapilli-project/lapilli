@@ -195,8 +195,9 @@ func ruleActions(p page, v ruleView) []pageAction {
 	}
 	ids, last := map[string]string{}, map[string]int{}
 	for i := range as {
-		// On the proposals tab the form there is the one filled action.
-		as[i].Quiet = i > 0 || v.Tab == "proposals" || v.Tab == "overview" && v.FixProposes(p.Status.ReadOnly)
+		// On the proposals tab the form there is the one filled action, and on
+		// the summary the card's.
+		as[i].Quiet = i > 0 || v.Tab == "proposals" || v.Tab == "overview"
 		why := as[i].Why + "\x00" + as[i].WhyOf
 		if as[i].Why == "" {
 			as[i].Href = to[i]

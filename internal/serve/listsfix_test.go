@@ -14,7 +14,8 @@ import (
 )
 
 func cardOf(body string) string {
-	return textOnly(between(body, `<section class="card verdict`, "</section>"))
+	// To what follows the card: its timeline is a section inside it.
+	return textOnly(between(body, `<section class="card verdict`, `<h2 class="layer">`))
 }
 
 func textOnly(s string) string {

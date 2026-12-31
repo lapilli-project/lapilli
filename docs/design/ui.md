@@ -1325,7 +1325,13 @@ never an error page.
 
 ## A rule's page
 
-`/rules/NAME`, in five tabs. What every tab has at its top:
+`/rules/NAME`, in seven tabs. The first, the summary, leads with one card
+(one-scale.md, "A rule"): the last whole week drawn as the overview's sheet
+draws it, the change suggested or what there is to do, and the action; its
+other actions are one closed line under it, "Other actions". Then its
+figures, a line each of name, number and what it is of, beside the
+incidents it caught from 1200 px; the 84 days; the condition; what it says;
+and the rest. What every tab has at its top:
 
 ### The header
 
@@ -1358,7 +1364,7 @@ never an error page.
 
 ### The panel
 
-Five numbers over the page's period, each a card: precision (and how many
+Five numbers over the page's period, each a line: precision (and how many
 of how many caught something), firings (and of them those that caught
 nothing, and how many more a quiet window excused), incidents caught (and
 those it nearly caught: the weeks' near misses, an incident once, as the
@@ -1376,10 +1382,10 @@ where they cover under half of the period it is "–", "kept only since
 2026-10-13", never a count of a quarter of the weeks beside twelve weeks'
 other numbers (`notifiedCover`).
 
-The five are a row from 960 CSS px, three and two from 600, two a row
-below: never four and one alone, as `auto-fit` laid them out at 1070 px. A
-number's words wrap between them, Korean's at its spaces (`keep-all`), so
-that 정탐 1건 isn't broken before 건.
+Each line is the name, the number and what it is of; under 600 px the
+number stands at the name's right and the words under both. A number with a
+state has its colour, and no wash. A number's words wrap between them,
+Korean's at its spaces (`keep-all`), so that 정탐 1건 isn't broken before 건.
 
 The period is the rules list's: the weeks from the Monday 1, 4 or 12 weeks
 back, to now, and the page says it: "The last 4 weeks, from 2026-10-12."

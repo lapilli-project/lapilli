@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"html/template"
 	"net/url"
 	"slices"
 	"time"
@@ -10,52 +11,10 @@ import (
 	"lapilli.dev/internal/verdict"
 )
 
-// What to fix first (docs/design/fix-first.md): an item of What to look at
-// as a card, on the overview and on a rule's page. The items, their order
+// What to fix first (docs/design/fix-first.md, one-scale.md): an item of
+// What to look at, as a row of the overview's sheet and as the card of a
+// rule's page. The items, their order
 // and their words are the list's; a card draws them.
-
-// stonesMost is the most stones a card's heap draws: past it, a stone is
-// several firings.
-const stonesMost = 60
-
-// heapStone is a stone of a card's heap: Gone would not have fired, New
-// would fire anew.
-type heapStone struct {
-	Gone, New bool
-}
-
-// stoneHeap is a stone for each of before firings, all but after of them
-// gone, those kept spread among them; Per is how many firings a stone is.
-func stoneHeap(before, after int) (out []heapStone, per int) {
-	if before <= 0 {
-		return nil, 1
-	}
-	per = (before + stonesMost - 1) / stonesMost
-	n := (before + per - 1) / per
-	keep := min(n, (max(after, 0)+per-1)/per)
-	out = make([]heapStone, n)
-	for i := range out {
-		out[i] = heapStone{Gone: (i+1)*keep/n == i*keep/n}
-	}
-	return out, per
-}
-
-// grownHeap is stoneHeap of a change that brings more firings: a stone for
-// each of after, those past before marked new. With no more it is
-// stoneHeap.
-func grownHeap(before, after int) (out []heapStone, per int) {
-	if after <= before {
-		return stoneHeap(before, after)
-	}
-	per = (after + stonesMost - 1) / stonesMost
-	n := (after + per - 1) / per
-	was := (max(before, 0) + per - 1) / per
-	out = make([]heapStone, n)
-	for i := range out {
-		out[i] = heapStone{New: i >= was}
-	}
-	return out, per
-}
 
 // fixBacktest is what a card says of a suggestion's backtest.
 type fixBacktest struct {
@@ -113,11 +72,6 @@ type fixCard struct {
 	Lead   action
 	Others []action
 	Test   *fixBacktest
-	// Stones is its heap, Per how many firings each is.
-	// StonesHref is where those firings are, "" for nowhere to say.
-	Stones     []heapStone
-	Per        int
-	StonesHref string
 	// Form is the line whose task it makes, Off the one whose control is
 	// disabled, Tasks those the item's lines have open.
 	Form, Off *action
@@ -129,8 +83,17 @@ type fixCard struct {
 	// TeamPropose says the reader, an editor of its team alone, may propose
 	// it (bounds.go).
 	TeamPropose bool
-	// Week is its row of the overview's sheet; nil on a rule's page.
+	// Week is what it draws of the week, as a row of the overview's sheet
+	// and as the card of a rule's page.
 	Week *sheetWeek
+	// Of a rule page's card (rulecard.go): Say heads it, Then is what there
+	// is to do with no change suggested, and TestSpan and TestHref are the
+	// backtest's week and where its firings are, where they aren't the week
+	// drawn.
+	Say      template.HTML
+	Then     string
+	TestSpan string
+	TestHref string
 	// FirstPropose says it is the first card that may say why its proposal
 	// is off to a reader who may propose none.
 	FirstPropose bool
@@ -200,29 +163,7 @@ func fixCardOf(item lookItem, keep *verdict.Suggestion, span string) fixCard {
 	case keep != nil && a.Noisy:
 		c.Test = fixTestOf(keep, true, span)
 	}
-	if c.Test != nil {
-		c.Stones, c.Per = stoneHeap(c.Test.Before, c.Test.After)
-	} else {
-		c.Stones, c.Per = stoneHeap(a.Count, a.Count)
-	}
 	return c
-}
-
-// linkStones links the stones of a rule page's card, which has a backtest,
-// to the firings they are: its rule's, over the week of the digest's results
-// of kind.
-func (s *Server) linkStones(ctx context.Context, cards []fixCard, kind string) error {
-	rs, err := s.l.Results(ctx, kind, 1)
-	if err != nil {
-		return err
-	}
-	if len(rs) == 0 {
-		return nil
-	}
-	for i := range cards {
-		cards[i].StonesHref = s.ruleFirings(cards[i].Rule, rs[0].From, rs[0].To)
-	}
-	return nil
 }
 
 // ruleFirings is the page of a rule's firings of [from, to).
@@ -331,42 +272,3 @@ func (s *Server) afterChanges(l string, o *owners, team *ledger.Team, out *outco
 }
 
 func drawRuleFix(p page, c *fixCard) fixDraw { return fixDraw{P: p, C: *c, OnRule: true} }
-
-// ruleFix is a rule page's first card: the overview's, of the rule's
-// suggestions, the longer "for" first. Its proposal is what the page's
-// forms propose.
-func (s *Server) ruleFix(ctx context.Context, l string, v *ruleView) error {
-	if v.Unrecord != nil || v.Longer == nil && v.Held == nil {
-		return nil
-	}
-	a := action{Rule: v.Name, Kind: "tune", Longer: v.Longer, Noisy: v.Longer == nil}
-	kind := "suggestions"
-	if v.Longer == nil {
-		kind = "keep_suggestions"
-	}
-	span, err := s.resultsSpan(ctx, l, kind)
-	if err != nil {
-		return err
-	}
-	cards := []fixCard{fixCardOf(lookItem{Lines: []action{a}}, v.Held, span)}
-	if err := s.linkStones(ctx, cards, kind); err != nil {
-		return err
-	}
-	c := cards[0]
-	c.ProposeFor, c.TeamPropose = v.SuggestedFor, v.TeamPropose
-	if c.ProposeFor != "" {
-		c.Waiting = v.OpenProposal()
-	}
-	// A rule may have both: the keep_firing_for is said under the for.
-	if v.Longer != nil && v.KeepSuggestion != "" {
-		c.Others = []action{{Reason: v.KeepSuggestion}}
-	}
-	v.Fix = &c
-	return nil
-}
-
-// FixProposes says the first card has a proposal the reader may make: the
-// page's own actions then stand behind Other actions.
-func (v ruleView) FixProposes(readOnly bool) bool {
-	return (!readOnly || v.TeamPropose) && v.Fix != nil && v.Fix.ProposeFor != "" && v.Fix.Waiting == 0
-}

@@ -242,6 +242,21 @@ their names in a line, closed when over ten. The sum is the table's last row.
 role and a tab stop, only where it scrolls is not known without script: always).
 Each filter of a list is at least 24 px either way.
 
+## As built: a rule's page and an incident's
+
+- The card's week is the last whole one, as the overview's, whatever
+  period the page shows. A backtest of another week says both its numbers
+  in the sentence and links its dates to that week's firings.
+- Of a rule copied in or a cloud's alarm, the track is unread outside what
+  its source's copies cover; of one not backtested, all of it, "–".
+- "Make it a task" is offered where it was: beside a suggested change, and
+  over firings with no incident written down.
+- With a proposal waiting the card has "See proposal #N" and no disabled
+  "Propose it".
+- From 1200 px the action is beside the sentence; under it, after the week
+  or the timeline, as it comes in the page, so that the order read and the
+  order tabbed are one.
+
 ## Narrow
 
 Under 1200 px the action goes under the track; under 960 px the row is one

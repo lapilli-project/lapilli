@@ -473,31 +473,29 @@ func pct360(x float64) string {
 // pctText is a number of percents, as an SVG attribute takes it.
 func pctText(x float64) string { return fmt.Sprintf("%g%%", x) }
 
-// nearCard is a near miss as an incident's card says it: the change, why
-// nothing fired, when the changed rule would have, and what it would have
-// brought that week.
+// nearCard is a near miss as an incident's card says it: the change, when
+// the changed rule would have fired, why nothing did, and what the change
+// would have brought that week.
 type nearCard struct {
 	// From and To are what the change is from and to: two "for"s, or two
-	// comparisons, which ByValue says.
+	// comparisons, which ByValue says. At is when it would have fired, from
+	// the incident's start.
 	From, To string
 	ByValue  bool
+	At       string
 	Why      string
-	Would    string
 	// Week says the week's firings with the change were worked out: Before
 	// and After of them, Nothing of the After catching nothing and
-	// Unjudged of them not judged; Stones is their heap, Per how many
-	// firings each stone is.
+	// Unjudged of them not judged.
 	Week                             bool
 	Before, After, Nothing, Unjudged int
-	Stones                           []heapStone
-	Per                              int
 	// Waiting is the rule's proposal not finished with, the one at a time.
 	Waiting int64
 }
 
 func nearCardOf(l string, nm verdict.NearMiss) nearCard {
 	c := nearCard{From: verdict.Duration(nm.For), To: verdict.Duration(nm.NewFor),
-		Would: tr(l, "With the change it would have fired at %s.", verdict.Delay(nm.Delay))}
+		At: sinceStart(l, nm.Delay)}
 	switch {
 	case nm.Value != nil:
 		vc := *nm.Value
@@ -521,7 +519,6 @@ func nearCardOf(l string, nm verdict.NearMiss) nearCard {
 	if a := nm.After; a != nil {
 		c.Week, c.Before, c.After = true, nm.Before.Firings, a.Firings
 		c.Nothing, c.Unjudged = max(0, a.Black-a.Unjudged), a.Unjudged
-		c.Stones, c.Per = grownHeap(c.Before, c.After)
 	}
 	return c
 }

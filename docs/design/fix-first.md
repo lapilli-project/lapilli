@@ -93,10 +93,8 @@ The items are those of What to look at, in their order, unchanged for the
 digest, MCP and the API. A card has: the name, a link; what to do; the
 numbers; the risk; one action.
 
-- With a backtest (a longer "for", or a `keep_firing_for`): `41 → 9`, the
-  span it was backtested over, and a heap of stones: one for each firing
-  before, those gone as a dashed outline. Over 60, a stone is several, and
-  the card says how many. The stones are `aria-hidden`; the numbers say it.
+- With a backtest (a longer "for", or a `keep_firing_for`): `41 → 9` and
+  the week drawn as the overview's sheet draws it (one-scale.md).
 - The risk, always there with a backtest:
   - incidents caught and kept: "✓ still catches the 2 incidents it caught",
     and when the most any is caught later isn't 0, "⚠ up to 28m later"
@@ -105,8 +103,7 @@ numbers; the risk; one action.
     would miss isn't known", unknown. The one-line text of a suggestion
     ("still catching 0") says the same everywhere it is used: the rules
     list, the rule's page, the digest, the board, the CLI's report.
-- Without one: the firings and the reason, as now, and stones only where
-  the reason is a count of firings.
+- Without one: the firings and the reason, and the week's track.
 - An item of several lines leads with the backtest's; the others are listed
   in short under it.
 - The action: "Propose it" for a "for" (the rule page's form and its
@@ -119,13 +116,9 @@ numbers; the risk; one action.
 
 ## A rule's page
 
-The same card, "What to do first", straight under the name, before the
-facts and the tabs, on the Overview tab. The page's own actions go in a
-closed disclosure, "Other actions", when that card has a proposal to
-make; "Propose a change" is then outlined. Its figures take the status
-colours where they have a state: Precision (warn under the noisy line with
-enough firings to be called noisy, else ok), Backtest (warn when it
-differs, else ok), each unknown when not known; the others none.
+The card "What to do first", under the header, on the Overview tab; every
+rule has one (one-scale.md, "A rule"). The page's other actions go in a
+closed disclosure under it, "Other actions", all outlined.
 
 ## The menu
 
@@ -150,8 +143,7 @@ breadcrumb of the three has no group. No page, name or URL is gone.
 
 ## Motion
 
-None on load. The stones that would be gone are dashed outlines, before
-beside after; the heap is a link to the firings it counts.
+None on load.
 
 ## Bounds
 
@@ -165,7 +157,7 @@ beside after; the heap is a link to the firings it counts.
 - Each cell of the status table, and each sentence (table test); "All is
   well" not said with a board's missed incident, a failed run, a run behind,
   or no record.
-- A suggestion with 0 incidents, with a later catch, over 60 firings; a
+- A suggestion with 0 incidents, with a later catch; a
   reader who may not propose; a proposal already open.
 - The menu in each role; the ids above.
 - axe and `layers` in 4 languages, light and dark; overflow at 320, 390,

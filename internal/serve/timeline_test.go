@@ -114,7 +114,7 @@ func TestIncidentTimeline(t *testing.T) {
 	// The page draws it, and says it as a table; a caught incident has no
 	// rule that nearly caught it, as its page has none.
 	_, body, _ := get(t, s.Handler(), "/incidents/I-1")
-	for _, want := range []string{`<section class="card timeline" id="timeline">`, `<rect class="span" x="25.3%" y="0" width="49.4%" height="100%"/>`,
+	for _, want := range []string{`<section class="timeline" id="timeline">`, `<rect class="span" x="25.3%" y="0" width="49.4%" height="100%"/>`,
 		`<rect class="caught" x="17%" y="23" width="`, `<rect class="excused" x="3.9%" y="23" width="`,
 		`aria-label="60 firings: 0 caught something, 60 caught nothing, 0 excused; the same are in the table below"`,
 		`<tr><th scope="row"><bdi>Busy</bdi></th><td class="n">60</td><td class="n">0</td><td class="n">60</td><td class="n">0</td><td>09:45 ●`,
@@ -204,7 +204,7 @@ func TestTimelineShort(t *testing.T) {
 		}
 	}
 	_, body, _ := get(t, s.Handler(), "/incidents/Z-1")
-	if strings.Contains(body, "NaN") || !strings.Contains(body, `<section class="card timeline" id="timeline">`) {
+	if strings.Contains(body, "NaN") || !strings.Contains(body, `<section class="timeline" id="timeline">`) {
 		t.Error("a span of no length: NaN, or no timeline")
 	}
 	in, err := s.l.IncidentByID(ctx, "Z-2")
