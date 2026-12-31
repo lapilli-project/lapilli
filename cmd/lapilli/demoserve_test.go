@@ -266,8 +266,8 @@ func TestDemoServe(t *testing.T) {
 		// INC-41 and INC-42 are, INC-40 is missed like INC-43, and none is
 		// said missed that wasn't.
 		"incidents": {"missed 2",
-			"Week of 2026-11-09 : 3 incidents , 1 of them missed",
-			"Week of 2026-11-02 : 3 incidents , 1 of them missed",
+			"Week of 2026-11-09 : 3 incidents, 1 of them missed",
+			"Week of 2026-11-02 : 3 incidents, 1 of them missed",
 			`✕ missed Orders stuck OrdersQueueBacklog : with "for" 8m it would have fired 10m after INC-43, 2026-11-14 03:05 , lasted 25m, incidents file Missed nothing fired`,
 			"✕ missed Orders stuck INC-40, 2026-11-07 03:05 , lasted 25m, incidents file Missed nothing fired",
 			"✓ caught Search timeouts INC-42, 2026-11-12 21:15 , lasted 35m, incidents file 3m after it started SearchErrors",
