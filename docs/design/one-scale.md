@@ -161,6 +161,87 @@ and draws the first track alone, until the next digest.
   incidents of each kind are behind it. In forced colours each kind of band
   has its own line.
 
+## The lists and the pages
+
+The same scale, stones, bands and words on the pages the overview leads to.
+A page's title is of one size everywhere, the overview's; what it finds ("2
+are noisy") keeps its colour in it. What each page knows, its ids, its links
+and what a reader may do stay.
+
+### Rules
+
+One card, one table, in place of a table for each state: its column heads
+once, and each state a row over its rules (sign, name, count, what it means),
+a row group with its heading. The rules that never fired are the last group,
+their names in a line, closed when over ten. The sum is the table's last row.
+
+- **Two weeks of days** takes the place of the twelve bars while the period
+  is this week or four weeks: the two last whole weeks, or this week and the
+  one before with this week or one week picked. A column a day, the weeks told apart by a
+  heavier line and named over it; a firing a stone, up from the floor, what
+  caught something lowest. A day of a rule with more than three draws that
+  rule's row in the grouped form of the sheet: a stone for each kind, in the
+  three sizes, its count its title. A day before the ledger held the rule's
+  firings has a dashed floor. With twelve weeks picked, and in "More
+  columns", the bars stay: they answer whether it was always so.
+- Judged by the day tallies the page's numbers come from, so that a row's
+  stones of a week add up to that week's count; read once for the page's
+  rules, not for each.
+- **The states** as a row of filters: all, noisy, fine, didn't fire. The
+  others are beside them only where they count some or are picked; with none
+  they are in "More filters", where every one is.
+- What isn't judged for some of the firings is a quiet line under the table,
+  with its why; the notice over the table stays where nothing is known (no
+  record at all), as it changes what every row means.
+- A state is said once: in its group's row, not again in the rule's line.
+
+### A rule
+
+1. Its name, its state, and one line: team, severity, group, `for`, and when
+   a rule is called noisy.
+2. **The card**, on the first tab. With a change suggested: the change as a
+   sentence with both numbers, the lines of the file, the sheet's two tracks
+   at the card's width with the days over them, what it still catches and how
+   much later, the legend, and the action, as the sheet's row has it (a
+   proposal waiting first, "See proposal #1"). Without one: the week's track and
+   its number, the pattern, and what there is to do. With firings nobody
+   wrote an incident for: that card's words, and the track in it. It is drawn by
+   the code of the sheet, of the same week, by the same rules for when After
+   may stand beside Now.
+3. The other actions in one closed line under the card, "Other actions", and
+   why they are off said once in it.
+4. The tabs. On the first: the figures as a list of name, number and what it
+   is of, in place of five tiles, beside the incidents it caught, two columns
+   from 1200 px; then the 84 days; the condition; what it says; the rest in
+   the order it had. A figure's explanation stays behind its name.
+
+### Incidents
+
+1. The two filters and "Write an incident down" on one line; why it is off
+   once, in the line.
+2. One card. The incidents under a row for each week, newest first ("Week of
+   2026-11-09: 3, 1 missed"). A row: the state's sign, the title, then its id,
+   when and how long, in words with commas; the timeline as it is; the first
+   alert. A missed one's line says the change that would have caught it, first.
+3. The legend of the timeline under the card, of what is drawn alone.
+
+### An incident
+
+1. Its title, its state, when, how long, its labels.
+2. **One card**: what happened as a sentence ("No alert came. With for at 8m,
+   OrdersQueueBacklog would have fired 10m after it began."), the timeline
+   in the same card, under it what the change costs in that week, the lines of
+   the file, and the action beside the sentence. An incident caught: which
+   rule caught it first and how late, and the timeline. No coloured edge down
+   one side of a card, here or anywhere: the state's sign and words say it.
+3. More, as it is.
+
+### What was left
+
+`.scroll` of Quiet windows and Reports can be reached by keyboard (a name, a
+role and a tab stop, only where it scrolls is not known without script: always).
+Each filter of a list is at least 24 px either way.
+
 ## Narrow
 
 Under 1200 px the action goes under the track; under 960 px the row is one
