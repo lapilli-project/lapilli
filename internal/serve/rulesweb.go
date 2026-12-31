@@ -71,6 +71,8 @@ type ruleRow struct {
 	Judged bool
 	Next   []ruleNext
 	NoPerf bool
+	// Days is its two weeks of days, drawn in place of the bars.
+	Days *rowDays
 	// cut says the list is kept to a marked kind or to what is outside it;
 	// noSweep, that its number and for can't be tried (a New Relic
 	// condition).
@@ -131,8 +133,15 @@ type rulesList struct {
 	OnTab      bool
 	NoisyMeans string
 	Groups     []ruleGroup
-	AllCols    bool
-	ColsHref   string
+	// Days heads the column of two weeks of days, nil where the twelve
+	// weeks' bars are drawn; Key is what its stones are, and Bunched says
+	// some row is drawn by kind. Cols is how many columns the table has.
+	Days     *daysHead
+	Key      []boardKey
+	Bunched  bool
+	Cols     int
+	AllCols  bool
+	ColsHref string
 	// QuietSince is the day the rules replayed from, when it is later than
 	// the weeks shown begin: they are said not to have fired since it, not in
 	// twelve weeks.
@@ -809,6 +818,9 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 					Current: len(p[f.param]) == 1 && strings.EqualFold(p[f.param][0], o.Value)})
 			}
 		}
+		if f.param == "perf" {
+			fc.Links = ruleLinks(fc.Links, p[f.param], fc.Options)
+		}
 		v.Facets = append(v.Facets, fc)
 	}
 
@@ -964,7 +976,8 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	}
 	// What the links over the list pick, which the form doesn't draw.
 	for _, f := range facetsOf {
-		if f.instant {
+		// Performance is in the form too, as boxes: it says its own.
+		if f.instant && f.param != "perf" {
 			for _, x := range p[f.param] {
 				v.Hidden = append(v.Hidden, field{f.param, x})
 			}
@@ -1018,6 +1031,21 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 			}
 		}
 	}
+	// Two weeks of days: of the last two whole weeks over four, else of the
+	// week shown and the one before. Twelve weeks and every column keep the
+	// bars, which say whether it was always so; so does a list kept to a
+	// marked kind, whose counts aren't kept by day.
+	if !v.AllCols && v.Weeks != 12 && a.during == "" && a.outside == "" && len(v.Rows)+len(v.Quiet) > 0 {
+		last := len(d.t.weeks) - 1
+		if v.Weeks == 4 {
+			last--
+		}
+		if v.Days, err = s.twoWeeks(ctx, lang(r), d.t, [2]int64{d.t.weeks[last-1], d.t.weeks[last]}, v.Rows); err != nil {
+			return nil, err
+		}
+		v.Key = dayKey(lang(r), v.Rows)
+		v.Bunched = slices.ContainsFunc(v.Rows, func(r ruleRow) bool { return r.Days.Grouped })
+	}
 	v.Groups = []ruleGroup{{Rows: v.Rows}}
 	if v.Sort == "" {
 		v.Groups = groupRules(v.Rows, states)
@@ -1033,6 +1061,7 @@ func (s *Server) rulesList(r *http.Request) (any, error) {
 	}
 	v.Bulk = s.bulkFor(r, "team")
 	v.Bulk.Back, v.Bulk.Teams = a.url(), d.own.teams
+	v.Cols = daysColumns(&v)
 	switch {
 	case s.role(r) < editor && len(s.editsTeams(r)) == 0:
 		// As POST /proposals: the bar says why, as for its other writes;

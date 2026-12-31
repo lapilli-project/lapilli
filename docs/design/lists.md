@@ -61,10 +61,11 @@ markup, `<div class="scroll"><table>`, with no class to remember:
   and some not judged, it says how many weren't, and isn't ok.
 - **Groups.** In the default order the rows are in a section for each state,
   each with an `h2` (sign, name, how many in the list, a few words on what it
-  means) and a panel: noisy, not judged, nothing caught, ok, spare, didn't
-  fire. The order is state, then noisiest first, and is made before the list
-  is cut into pages. With a column's order chosen it is one panel, and the
-  state is said in the line under the name.
+  means), a row group of one table in one panel ([one-scale.md](one-scale.md),
+  "Rules"): noisy, not judged, nothing caught, ok, spare, didn't fire. The
+  order is state, then noisiest first, and is made before the list
+  is cut into pages. With a column's order chosen the rows are in one group
+  with no heading, and the state is said in the line under the name.
 - **Nothing twice over the list.** A state picked by its link over the list is
   said by the link: no chip says it again, nor, with no other filter than the
   team or an order, a count or "Clear all" ("all" beside it takes it away, and
@@ -79,7 +80,10 @@ markup, `<div class="scroll"><table>`, with no class to remember:
   badges say, in words with their sign: still firing, differs, not
   backtested, recorded, disposition, proposed, to check, expectation broken.
   Severity too. The notes and labels stay in the row's `<details>`.
-- **12 weeks**: 12 bars, 212 by 36. The weeks of the period are in full
+- **Days, or 12 weeks**: with this week, four weeks or one week picked, two
+  weeks of days, a stone a firing ([one-scale.md](one-scale.md), "Rules").
+  With twelve weeks, "More columns" or a list cut to a marked kind or deploys,
+  12 bars, 212 by 36. The weeks of the period are in full
   colour (what caught nothing: the warn mark in the noisy group, the stone
   grey in others), those before are pale; what caught something is blue, at
   the foot. **Each rule has its own scale**, the most of 10 and its busiest
@@ -106,15 +110,16 @@ markup, `<div class="scroll"><table>`, with no class to remember:
   one; a rule that isn't, only for the facts that aren't about noise. Why no
   change is suggested isn't kept, so it says that none is, never that one
   was tried.
-- The sum is a line under the list. Picking and the bulk bar are as today:
-  one form around all groups.
+- The sum is the table's last row. Picking and the bulk bar are as today:
+  one form around the table.
 
 ## The incidents list
 
 - The heading: "1 of 4 incidents was missed", in bad; none missed and all
   judged, ok; caught only by noisy rules, warn; some not judged, said.
-- Missed first, then caught only by noisy rules, then the rest, each the
-  latest first. Only the default order; the period and filters are as now.
+- Under a row for each week, the latest first, each week saying how many and
+  how many of them were missed ([one-scale.md](one-scale.md), "Incidents");
+  the period and filters are as before.
 - Columns: state (a square with the sign, its word for a screen reader), the
   incident (title; under it id, start, how long), **when an alert came** (the
   incident a shaded span, the first alert's bar from when it fired to when it

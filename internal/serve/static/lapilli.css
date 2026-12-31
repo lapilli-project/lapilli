@@ -1980,7 +1980,7 @@ details.add[open] > summary { margin-bottom: var(--sp-3); }
 .tile:is(.k-ok, .k-warn, .k-bad, .k-unknown) :is(.tile-value, .tile-state), dl.panel > div:is(.k-ok, .k-warn, .k-unknown) :is(dd.big, dd.state) { color: var(--k); }
 .tile-state, dd.state { font-weight: 600; }
 dl.panel > div:is(.k-ok, .k-warn, .k-unknown) .delta { color: var(--dim); }
-.head h1.say { font-size: clamp(1.75rem, 1.2rem + 1.9vw, 2.5rem); line-height: 1.18; letter-spacing: -.03em; color: var(--k); text-wrap: balance; }
+.head h1.say { color: var(--k); text-wrap: balance; }
 h2.layer { margin: var(--sp-10) 0 var(--sp-3); font-size: var(--fs-l); line-height: var(--lh-l); }
 .lede:has(.basis) { max-width: none; }
 /* The card of a rule's page, What to do first: its name, numbers and risk,
@@ -2423,7 +2423,11 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
 @media (max-width: 760px) {
   .listbar > .toolbar { flex: 1 1 100%; }
   .group-head .group-means { display: none; }
-  .panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go), .panel table.inc-list :is(th, td):is(.when, .first, .go) { display: none; }
+  /* Left out, but not with display: none: a row over its group spans every
+     column, and a column with no cells left would take a share of the
+     width. */
+  .panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go), .panel table.inc-list :is(th, td):is(.when, .first, .go) { width: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; font-size: 0; }
+  .panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go) > *, .panel table.inc-list :is(th, td):is(.when, .first, .go) > * { display: none; }
   .panel table.rules-list th.rule, .panel table.inc-list th.what { width: auto; }
   .panel table.rules-list th.fired { width: 4rem; }
   .panel table :is(th, td) { padding: .6rem .4rem; }
@@ -2443,6 +2447,114 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
   .panel table.timeline :is(th, td).act { display: none; }
   .panel table.timeline th[scope=row] { padding-inline: .7rem .4rem; }
   svg.tl-axis text.t { display: none; }
+}
+
+/* The lists on the overview's scale (docs/design/one-scale.md, "The lists
+   and the pages"): one card with one table, a row for each state or week
+   over its rows, the rules' two weeks of days, and what stands under each
+   card. */
+.panel table.list th .sub > span:not(.badges) + span:not(.badges)::before { content: none; }
+.panel table.list th .sub > span:not(.badges):has(+ span:not(.badges))::after { content: ","; }
+.panel table.list tbody tr:is(.group-row, .week-row) { height: auto; }
+.panel table.list tbody tr:is(.group-row, .week-row) > td { padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--line); background: var(--accent-soft); text-align: left; }
+.panel table.list tbody tr.noisy-head > td { background: var(--warn-wash); }
+.panel table.list tbody tr.vh-row { height: 0; }
+.panel table.list tbody tr.vh-row > td { padding: 0; border: 0; }
+.panel table.list tbody tr.quiet-names { height: auto; }
+.panel table.list .group-row h2.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem var(--sp-2); margin: 0; font-size: var(--fs-s); letter-spacing: 0; }
+.panel table.list h2.week-head { margin: 0; font-size: var(--fs-s); letter-spacing: 0; }
+.panel table.list .group-row .group-means { display: inline; color: var(--ink); }
+.panel table.list .group-row .count-n { color: var(--ink); font-weight: 700; }
+.week-head .week-n { font-weight: 400; }
+.quiet-list { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); margin: 0; font-size: var(--fs-s); }
+.quiet-list a { display: inline-flex; align-items: center; min-height: 1.75rem; overflow-wrap: anywhere; }
+.quiet-names summary { min-height: 1.75rem; font-size: var(--fs-s); cursor: pointer; }
+.panel table.list tfoot :is(th, td) { border-top: 1px solid var(--line-ui); padding-block: var(--sp-3); vertical-align: middle; font-size: var(--fs-s); color: var(--dim); text-align: left; }
+.panel table.list tfoot td.n { text-align: right; color: var(--ink); font-weight: 700; font-size: var(--fs-m); font-variant-numeric: tabular-nums; }
+.panel table.list tfoot td.prec { color: var(--ink); }
+.list-sum .sum-figs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); margin: 0; font-weight: 400; }
+.list-sum .sum-figs > span { white-space: nowrap; }
+.list-sum .row-more > summary { min-height: 1.5rem; }
+.list-sum th { font-weight: 600; }
+.under-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); margin: var(--sp-3) 0; font-size: var(--fs-s); }
+.under-note > details { margin: 0; }
+.under-note > details[open] { flex: 1 1 100%; }
+.under-note > p, .day-sizes, .rules-main .bulk-off, .rules-main .bulk-hint { margin: var(--sp-2) 0; font-size: var(--fs-s); }
+.day-key { margin: var(--sp-3) 0 0; }
+.rules-card { margin-top: var(--sp-3); }
+
+/* The states are filters: they wrap rather than shrink, and each is at
+   least 24 px either way; the rest of the bar stands at its end. */
+.instant ul.seg a { min-width: 1.5rem; min-height: 1.75rem; }
+/* With "More columns", a count's head stays on a line where there is room. */
+@media (min-width: 1440px) { .panel table.rules-table thead th.n { white-space: nowrap; } }
+/* On a phone the incidents' states are two to a row, none cut at the edge
+   nor left a sliver beside an open picker, either of which is a target under
+   24 px. */
+@media (max-width: 600px) {
+  .inc-bar .instant:has(> ul[aria-labelledby="inst-state"]) { flex: 1 1 100%; }
+  .inc-bar .instant ul[aria-labelledby="inst-state"] { display: grid; grid-template-columns: 1fr 1fr; width: 100%; overflow: visible; gap: var(--sp-1); border: 0; border-radius: 0; background: none; }
+  .inc-bar .instant ul[aria-labelledby="inst-state"] a, .inc-bar .instant ul[aria-labelledby="inst-state"] li + li a { border: 1px solid var(--line-ui); border-radius: var(--r-control); height: 100%; white-space: normal; }
+}
+.rules-main .listbar > .pills { justify-content: flex-end; }
+.inc-bar > .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.inc-under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-5); margin: var(--sp-3) 0; }
+.inc-under > details { margin: 0 0 0 auto; }
+.inc-under > details[open] { flex: 1 1 100%; }
+.inc-key rect.span { fill: var(--accent-wash); stroke: var(--line-ui); }
+.inc-list .would { margin: 2px 0 0; font-size: var(--fs-s); font-weight: 400; color: var(--ink); }
+
+/* Two weeks of days: a column a day, a stone a firing from the floor up. */
+.panel table.rules-list.with-days th.rule { width: 17rem; }
+.panel table.rules-list.with-days th.trend-col { width: auto; }
+.panel table.rules-list.with-days th.fired { width: 5.5rem; }
+.panel table.rules-list.with-days th.prec { width: 9rem; }
+.panel table.rules-list.with-days th.next { width: 10.5rem; }
+.panel table.rules-list.with-days :is(th, td).trend-col { padding-inline: var(--sp-2); container-type: inline-size; }
+svg.days14 { display: block; width: 100%; height: 40px; }
+/* A phone draws a row's days again through <use>, which only a selector of
+   the element itself reaches. */
+line.day-edge { stroke: var(--line); }
+line.week-edge { stroke: var(--line-ui); stroke-width: 2; }
+line.day-unread { stroke: var(--line-ui); stroke-width: 1.5; stroke-dasharray: 3 2; }
+rect.day-hit { fill: transparent; }
+circle.s.d { r: 4.5px; }
+circle.s.w.d { stroke-width: 2.5; }
+circle.s.d.s1 { r: 2.5px; }
+circle.s.d.s2 { r: 3.5px; }
+circle.s.d.s3 { r: 4.5px; }
+circle.s.d:is(.s1, .s2, .s3) { stroke-width: 1; }
+circle.s.w.d:is(.s1, .s2, .s3) { stroke-width: 1.5; }
+@container (max-width: 180px) {
+  circle.s.d { r: 3px; }
+  circle.s.w.d { stroke-width: 1.5; }
+  circle.s.d.s1 { r: 1.75px; }
+  circle.s.d.s2 { r: 2.5px; }
+  circle.s.d.s3 { r: 3.25px; }
+}
+svg.week-axis { display: block; width: 100%; overflow: visible; }
+.week-axis text { font-size: 12px; fill: var(--dim); font-weight: 400; }
+.week-axis .short { display: none; }
+@container (max-width: 240px) {
+  .week-axis .long { display: none; }
+  .week-axis .short { display: inline; }
+}
+.rules-list th.rule > .narrow-only { container-type: inline-size; }
+@media (max-width: 1439.98px) {
+  .panel table.rules-list.with-days th.rule { width: 13rem; }
+  .panel table.rules-list.with-days th.fired { width: 4.5rem; }
+  .panel table.rules-list.with-days th.prec { width: 5.5rem; }
+  .panel table.rules-list.with-days th.next { width: 9rem; }
+}
+@media (max-width: 760px) {
+  .panel table.rules-list.with-days :is(th, td):is(.trend-col, .prec, .next, .go) { width: 0; padding: 0; }
+  .panel table.rules-list.with-days th.rule { width: auto; }
+  .panel table.rules-list.with-days th.fired { width: 4rem; }
+  .narrow-only .days-copy { display: block; }
+}
+@media (forced-colors: active) {
+  line.day-edge { stroke: GrayText; }
+  line.week-edge, line.day-unread { stroke: CanvasText; }
 }
 
 /* Every other table reads as those lists do (docs/design/lists.md, "Every

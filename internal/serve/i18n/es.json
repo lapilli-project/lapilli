@@ -5052,5 +5052,16 @@
  "sheet|%02d:00": "%02d:00",
  "Fired every day, in the hour from %s.": "Se disparó todos los días, en la franja de las %s.",
  "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "Se disparó %[1]d de los 7 días, en la franja de las %[2]s.",
- "Fired %[1]d times, %[2]s to %[3]s.": "Se disparó %[1]d veces, de %[2]s a %[3]s."
+ "Fired %[1]d times, %[2]s to %[3]s.": "Se disparó %[1]d veces, de %[2]s a %[3]s.",
+ "Firings by day": "Alertas por día",
+ "part not known": "en parte desconocido",
+ "Didn't fire in the week of %s": "No se dispararon en la semana del %s",
+ "Didn't fire in the last week": "No se dispararon en la última semana",
+ "Didn't fire in the last %d weeks": "No se dispararon en las últimas %d semanas",
+ "Never fired since %s": "Nunca se dispararon desde el %s",
+ "Never fired in the last twelve weeks": "Nunca se dispararon en las últimas doce semanas",
+ "A rule with more than three firings in a day is drawn by kind, each stone one kind in a day: small is 1, middle 2 to 9, large 10 or more.": "Una regla con más de tres alertas en un día se dibuja por tipo, cada piedra un tipo en un día: pequeña es 1, mediana de 2 a 9, grande 10 o más.",
+ "The two weeks of days draw a stone for each firing that started that day, what caught something lowest; a dashed floor is a day Lapilli holds no firings of.": "Las dos semanas de días dibujan una piedra por cada alerta que empezó ese día, abajo las que detectaron algo; un suelo discontinuo es un día del que Lapilli no tiene alertas.",
+ "the first alert": "la primera alerta",
+ "the first alert, of noisy rules only": "la primera alerta, solo de reglas ruidosas"
 }

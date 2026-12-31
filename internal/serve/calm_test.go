@@ -346,7 +346,7 @@ func TestNarrowRulesTable(t *testing.T) {
 	}
 	css := string(b)
 	for _, want := range []string{".panel table.rules-list th.trend-col { width: 9.5rem; }",
-		".panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go), .panel table.inc-list :is(th, td):is(.when, .first, .go) { display: none; }"} {
+		".panel table.rules-list :is(th, td):is(.trend-col, .prec, .next, .go), .panel table.inc-list :is(th, td):is(.when, .first, .go) { width: 0;"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("the stylesheet lacks %s", want)
 		}

@@ -5052,5 +5052,16 @@
  "sheet|%02d:00": "%02d시",
  "Fired every day, in the hour from %s.": "매일 %s대에 울렸어요.",
  "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "7일 중 %[1]d일, %[2]s대에 울렸어요.",
- "Fired %[1]d times, %[2]s to %[3]s.": "%[2]s부터 %[3]s까지 %[1]d번 울렸어요."
+ "Fired %[1]d times, %[2]s to %[3]s.": "%[2]s부터 %[3]s까지 %[1]d번 울렸어요.",
+ "Firings by day": "날짜별 알림",
+ "part not known": "일부는 알 수 없음",
+ "Didn't fire in the week of %s": "%s 주에 울리지 않았어요",
+ "Didn't fire in the last week": "최근 1주 동안 울리지 않았어요",
+ "Didn't fire in the last %d weeks": "최근 %d주 동안 울리지 않았어요",
+ "Never fired since %s": "%s 이후 한 번도 울리지 않았어요",
+ "Never fired in the last twelve weeks": "최근 12주 동안 한 번도 울리지 않았어요",
+ "A rule with more than three firings in a day is drawn by kind, each stone one kind in a day: small is 1, middle 2 to 9, large 10 or more.": "하루에 알림이 3건을 넘는 규칙은 정탐, 오탐, 판정 안 됨으로 묶어 하루에 하나씩 그려요. 작은 것은 1건, 중간은 2~9건, 큰 것은 10건 이상이에요.",
+ "The two weeks of days draw a stone for each firing that started that day, what caught something lowest; a dashed floor is a day Lapilli holds no firings of.": "두 주의 날짜 칸에는 그날 시작한 알림이 하나씩 표시돼요. 정탐이 맨 아래예요. 바닥이 점선인 날은 Lapilli에 그날 알림이 없는 것이 아니라 알 수 없는 날이에요.",
+ "the first alert": "첫 알림",
+ "the first alert, of noisy rules only": "노이즈 규칙만 탐지한 첫 알림"
 }

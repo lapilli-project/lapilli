@@ -195,6 +195,18 @@ their names in a line, closed when over ten. The sum is the table's last row.
   record at all), as it changes what every row means.
 - A state is said once: in its group's row, not again in the rule's line.
 
+As built:
+
+- "Didn't fire" says over how long, and its number is the group's own.
+- A day of this week that hasn't begun is empty. A day before the first time
+  backtested, or after the last run read, is dashed: of the ledger, not of
+  one rule.
+- A list cut to a marked kind, or to deploys, keeps the bars: the day tallies
+  are of every firing.
+- The legend under the table has what the rows draw, and with a row drawn by
+  kind, what the three sizes are.
+- The checkboxes of "More filters" have the states too.
+
 ### A rule
 
 1. Its name, its state, and one line: team, severity, group, `for`, and when
@@ -224,6 +236,10 @@ their names in a line, closed when over ten. The sum is the table's last row.
    when and how long, in words with commas; the timeline as it is; the first
    alert. A missed one's line says the change that would have caught it, first.
 3. The legend of the timeline under the card, of what is drawn alone.
+
+As built: within a week the latest is first, missed or not. "How it works" is
+under the card, beside the legend. On a phone the states are two to a row, so
+that none is cut at the edge.
 
 ### An incident
 

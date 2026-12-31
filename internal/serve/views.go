@@ -2468,6 +2468,10 @@ type incidentsView struct {
 	// (incidentsList).
 	Finding finding       `json:"-"`
 	Rows    []incidentRow `json:"-"`
+	// ByWeek are Rows under the week each started in, and Key the legend of
+	// their timelines.
+	ByWeek []incidentWeek `json:"-"`
+	Key    []boardKey     `json:"-"`
 }
 
 // leadText says how long before an incident's start its first alert came,

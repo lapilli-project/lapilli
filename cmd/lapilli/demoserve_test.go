@@ -266,12 +266,14 @@ func TestDemoServe(t *testing.T) {
 		// INC-41 and INC-42 are, INC-40 is missed like INC-43, and none is
 		// said missed that wasn't.
 		"incidents": {"missed 2",
-			"✕ missed Orders stuck INC-43 · 2026-11-14 03:05 · lasted 25m · incidents file Missed OrdersQueueBacklog",
-			"✕ missed Orders stuck INC-40 · 2026-11-07 03:05 · lasted 25m · incidents file Missed nothing fired",
-			"✓ caught Search timeouts INC-42 · 2026-11-12 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
-			"✓ caught Checkout errors INC-41 · 2026-11-10 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors",
-			"✓ caught Search timeouts INC-39 · 2026-11-05 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
-			"✓ caught Checkout errors INC-38 · 2026-11-03 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors"},
+			"Week of 2026-11-09 : 3, 1 missed",
+			"Week of 2026-11-02 : 3, 1 missed",
+			`✕ missed Orders stuck OrdersQueueBacklog : with "for" 8m it would have fired 10m after INC-43, 2026-11-14 03:05 , lasted 25m, incidents file Missed nothing fired`,
+			"✕ missed Orders stuck INC-40, 2026-11-07 03:05 , lasted 25m, incidents file Missed nothing fired",
+			"✓ caught Search timeouts INC-42, 2026-11-12 21:15 , lasted 35m, incidents file 3m after it started SearchErrors",
+			"✓ caught Checkout errors INC-41, 2026-11-10 12:01 , lasted 38m, incidents file 3m after it started CheckoutErrors",
+			"✓ caught Search timeouts INC-39, 2026-11-05 21:15 , lasted 35m, incidents file 3m after it started SearchErrors",
+			"✓ caught Checkout errors INC-38, 2026-11-03 12:01 , lasted 38m, incidents file 3m after it started CheckoutErrors"},
 		"rules/CheckoutLatencyP99": {"CheckoutLatencyP99", "1m → 5m", "8% ⚠\uFE0E Under 20% 2 of the 26 judged caught something", "24 caught nothing, 2 not judged"},
 	} {
 		code, body := d.get(page, en)

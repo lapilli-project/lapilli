@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -320,6 +319,8 @@ type incidentRow struct {
 	AlertOn bool
 	// Change is, of a missed one, what would have caught it.
 	Change string
+	// I is its place on the page, for what a phone draws of it again.
+	I int
 }
 
 // cellBar is a bar in a cell, in percents of its width.
@@ -369,8 +370,7 @@ func incidentState(status string) (kind, sign, word string) {
 	return "unknown", "–", status
 }
 
-// incidentRows are the lines as the list draws them: the missed first, then
-// those only noisy rules caught, then the rest, each the latest first, as
+// incidentRows are the lines as the list draws them, the latest first, as
 // the lines come. ends are when the first alerts resolved (FiringEnds).
 func incidentRows(l string, lines []incidentLine, ends map[ledger.RuleStart]time.Time, unknown time.Duration) []incidentRow {
 	out := make([]incidentRow, 0, len(lines))
@@ -421,16 +421,6 @@ func incidentRows(l string, lines []incidentLine, ends map[ledger.RuleStart]time
 		}
 		out = append(out, r)
 	}
-	rank := func(r incidentRow) int {
-		switch r.Status {
-		case "missed":
-			return 0
-		case "noisy":
-			return 1
-		}
-		return 2
-	}
-	slices.SortStableFunc(out, func(a, b incidentRow) int { return rank(a) - rank(b) })
 	return out
 }
 
@@ -462,6 +452,8 @@ func (s *Server) incidentsList(r *http.Request) (any, error) {
 	}
 	v.Finding = incidentsFinding(lang(r), v.Judged, unowned)
 	v.Rows = incidentRows(lang(r), v.Lines, ends, o.UnknownLen)
+	v.ByWeek = s.incidentWeeks(v.Rows)
+	v.Key = incidentKey(lang(r), v.Rows)
 	return v, nil
 }
 
