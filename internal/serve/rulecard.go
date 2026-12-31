@@ -34,12 +34,10 @@ func (s *Server) ruleCard(ctx context.Context, l string, v *ruleView, t *tallies
 	c := fixCardOf(lookItem{Lines: []action{a}}, held, span)
 	if c.Test != nil {
 		c.ProposeFor, c.TeamPropose = v.SuggestedFor, v.TeamPropose
-		if c.ProposeFor != "" {
-			c.Waiting = v.OpenProposal()
-		}
-	} else {
-		c.Waiting = v.OpenProposal()
 	}
+	// One waiting is said whichever way the week was tested: only a longer
+	// "for" is proposed here, but a keep_firing_for's rule may have one too.
+	c.Waiting = v.OpenProposal()
 	// A rule may have both: the keep_firing_for is said under the for.
 	if v.Unrecord == nil && v.Longer != nil && v.KeepSuggestion != "" {
 		c.Others = []action{{Reason: v.KeepSuggestion}}
@@ -109,14 +107,20 @@ func (s *Server) heldOf(ctx context.Context, v *ruleView) (*ruleHeld, error) {
 	}
 	switch {
 	case src != "":
-		from, to, err := s.l.CoverageOf(ctx, src, v.Name)
+		spans, err := s.l.SpansOf(ctx, src, v.Name)
 		if err != nil {
 			return nil, err
 		}
-		if !from.IsZero() && since.After(from) {
-			from = since
+		h := &ruleHeld{why: "not known"}
+		for _, sp := range spans {
+			if since.After(sp[0]) {
+				sp[0] = since
+			}
+			if sp[0].Before(sp[1]) {
+				h.spans = append(h.spans, sp)
+			}
 		}
-		return &ruleHeld{from: from, to: to, why: "not known"}, nil
+		return h, nil
 	case v.Tie != nil:
 		return &ruleHeld{why: "not known"}, nil
 	case v.Unsupported != "":
@@ -151,6 +155,10 @@ func weekSays(l string, t sheetTrack, week string) template.HTML {
 		return trBDI(l, "No firing is known in the week of %s: part of it isn't known", week)
 	case t.Firings == 0:
 		return trBDI(l, "It didn't fire in the week of %s", week)
+	case t.Firings == 1 && unknown:
+		return trBDI(l, "One firing is known in the week of %s: part of it isn't known", week)
+	case unknown:
+		return trBDI(l, "%[1]d firings are known in the week of %[2]s: part of it isn't known", t.Firings, week)
 	case t.Firings == 1:
 		return trBDI(l, "It fired once in the week of %s", week)
 	}

@@ -161,12 +161,17 @@ func (s *Server) twoWeeks(ctx context.Context, l string, t *tallies, weeks [2]in
 	}
 	var dates [daysDrawn]string
 	var unheld [daysDrawn]bool
+	// How many days of each week have begun.
+	var begun [2]int
 	for i := range daysDrawn {
 		a := s.l.Midnight(weeks[0] + int64(i))
 		lt := a.In(s.cfg.Loc)
 		dates[i] = weekdayShort(l, lt.Weekday()) + " " + lt.Format("01-02")
 		// A day yet to come is empty, not one that isn't known.
-		unheld[i] = held.unread(a) && !a.After(s.now())
+		if !a.After(s.now()) {
+			unheld[i] = held.unread(a)
+			begun[i/7]++
+		}
 	}
 	for r := range rows {
 		id := t.id(rows[r].Name)
@@ -180,13 +185,13 @@ func (s *Server) twoWeeks(ctx context.Context, l string, t *tallies, weeks [2]in
 				c[2] += x.firings - x.white
 			}
 		}
-		rows[r].Days = drawDays(l, n, dates, unheld, head.Weeks)
+		rows[r].Days = drawDays(l, n, dates, unheld, begun, head.Weeks)
 	}
 	return head, nil
 }
 
 // drawDays is a row's two weeks, of its firings by day and kind.
-func drawDays(l string, n [daysDrawn][3]int, dates [daysDrawn]string, unheld [daysDrawn]bool, weeks []dayWeek) *rowDays {
+func drawDays(l string, n [daysDrawn][3]int, dates [daysDrawn]string, unheld [daysDrawn]bool, begun [2]int, weeks []dayWeek) *rowDays {
 	d := &rowDays{}
 	for _, c := range n {
 		d.Grouped = d.Grouped || c[0]+c[1]+c[2] > dayStack
@@ -237,7 +242,7 @@ func drawDays(l string, n [daysDrawn][3]int, dates [daysDrawn]string, unheld [da
 		total, words := countWords(l, []quarterStones{{n: c}})
 		d.N[w] = total
 		switch {
-		case total == 0 && unread[w] == 7:
+		case total == 0 && unread[w] > 0 && unread[w] == begun[w]:
 			words = tr(l, "not known")
 		case unread[w] > 0:
 			words += ", " + tr(l, "part not known")

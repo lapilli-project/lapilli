@@ -382,11 +382,13 @@ type sheetIn struct {
 	tried        bool
 }
 
-// ruleHeld is the span of a rule's firings the ledger holds, of one copied
-// in or of a cloud's alarm: what its source's copies cover, or, with from
-// zero, nothing.
+// ruleHeld is what the ledger holds of a rule's firings, of one copied in
+// or a cloud's alarm, or of nothing: no span for one not backtested or with
+// no history.
 type ruleHeld struct {
-	from, to time.Time
+	// spans are what is held, earliest first: a gap between two copies is
+	// held of neither.
+	spans [][2]time.Time
 	// why is what the track of a week it holds none of says: not
 	// backtested, or not known.
 	why string
@@ -394,15 +396,19 @@ type ruleHeld struct {
 
 // unread are the parts of the week the ledger holds nothing of the rule in.
 func (h *ruleHeld) unread(sc weekScale) []sheetSpan {
-	if h.from.IsZero() || !h.from.Before(sc.to) || !h.to.After(sc.from) {
-		return []sheetSpan{sc.span(sc.from, sc.to)}
-	}
 	var out []sheetSpan
-	if h.from.After(sc.from) {
-		out = append(out, sc.span(sc.from, h.from))
+	at := sc.from
+	for _, sp := range h.spans {
+		if !sp[1].After(at) || !sp[0].Before(sc.to) {
+			continue
+		}
+		if sp[0].After(at) {
+			out = append(out, sc.span(at, sp[0]))
+		}
+		at = sp[1]
 	}
-	if h.to.Before(sc.to) {
-		out = append(out, sc.span(h.to, sc.to))
+	if at.Before(sc.to) {
+		out = append(out, sc.span(at, sc.to))
 	}
 	return out
 }

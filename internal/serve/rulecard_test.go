@@ -90,14 +90,17 @@ func TestRuleWeekHeld(t *testing.T) {
 		{"from inside", now.AddDate(0, 0, -3), now, 1},
 		{"both ends", now.AddDate(0, 0, -5), now.AddDate(0, 0, -2), 2},
 	} {
-		h := &ruleHeld{from: c.from, to: c.to}
+		h := &ruleHeld{}
+		if !c.from.IsZero() {
+			h.spans = [][2]time.Time{{c.from, c.to}}
+		}
 		if got := h.unread(week); len(got) != c.n {
 			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 	s := demoServer(t)
 	h, err := s.heldOf(context.Background(), &ruleView{ruleLine: ruleLine{Unsupported: "no rule history"}})
-	if err != nil || h == nil || h.why != "not backtested" || !h.from.IsZero() {
+	if err != nil || h == nil || h.why != "not backtested" || len(h.spans) != 0 {
 		t.Errorf("not backtested: %+v, %v", h, err)
 	}
 	if h, err = s.heldOf(context.Background(), &ruleView{}); err != nil || h != nil {

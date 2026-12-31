@@ -353,6 +353,19 @@ func sinceStart(l string, after time.Duration) string {
 	return tr(l, "as it started")
 }
 
+// cameAt is sinceStart as a sentence says when something happened, where
+// sinceStart names it in a cell or after a label: a language whose two
+// differ has its own words.
+func cameAt(l string, after time.Duration) string {
+	switch {
+	case after > 0:
+		return fmt.Sprintf(trIn(l, "came", "%s after it started"), strings.TrimPrefix(verdict.Delay(after), "+"))
+	case after < 0:
+		return fmt.Sprintf(trIn(l, "came", "%s before it started"), strings.TrimPrefix(verdict.Delay(-after), "+"))
+	}
+	return trIn(l, "came", "as it started")
+}
+
 // incidentState is an incident's state as a sign, a word and a kind.
 func incidentState(status string) (kind, sign, word string) {
 	switch status {
@@ -487,7 +500,7 @@ type nearCard struct {
 
 func nearCardOf(l string, nm verdict.NearMiss) nearCard {
 	c := nearCard{From: verdict.Duration(nm.For), To: verdict.Duration(nm.NewFor),
-		At: sinceStart(l, nm.Delay)}
+		At: cameAt(l, nm.Delay)}
 	switch {
 	case nm.Value != nil:
 		vc := *nm.Value

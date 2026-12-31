@@ -19,6 +19,10 @@
   rule with more than three in a day, a stone a kind. The incidents list has its
   incidents under a row for each week, the latest first, a missed one no longer before
   the rest.
+- A rule's page begins with one card: the change suggested, or what there is to do without
+  one, over the rule's week drawn as on the overview.
+- An incident's page is one card too: what happened, as a sentence, the timeline, and,
+  for a missed one, the change that would have caught it.
 
 ### Fixed
 

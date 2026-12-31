@@ -138,13 +138,13 @@ func TestRuleDaysByKind(t *testing.T) {
 	weeks := []dayWeek{{Date: "10-19"}, {Date: "10-26"}}
 	var n [daysDrawn][3]int
 	n[0], n[13] = [3]int{1, 1, 1}, [3]int{0, 3, 0}
-	if d := drawDays("en", n, dates, unheld, weeks); d.Grouped || len(d.Days[0].Stones) != 3 || len(d.Days[13].Stones) != 3 || d.Days[0].Stones[0].Class != "w" {
+	if d := drawDays("en", n, dates, unheld, [2]int{7, 7}, weeks); d.Grouped || len(d.Days[0].Stones) != 3 || len(d.Days[13].Stones) != 3 || d.Days[0].Stones[0].Class != "w" {
 		t.Errorf("three a day: %+v", d)
 	}
 	for i := range n {
 		n[i] = [3]int{1, 39, 0}
 	}
-	d := drawDays("en", n, dates, unheld, weeks)
+	d := drawDays("en", n, dates, unheld, [2]int{7, 7}, weeks)
 	if !d.Grouped || d.N != [2]int{280, 280} || stonesIn(d, 0) != 280 || stonesIn(d, 1) != 280 {
 		t.Fatalf("40 a day: %v %d %d", d.N, stonesIn(d, 0), stonesIn(d, 1))
 	}

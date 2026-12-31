@@ -200,7 +200,8 @@ As built:
 - "Didn't fire" says over how long, and its number is the group's own.
 - A day of this week that hasn't begun is empty. A day before the first time
   backtested, or after the last run read, is dashed: of the ledger, not of
-  one rule.
+  one rule. A week none of whose days so far was read is "not known", not
+  "0, part not known".
 - A list cut to a marked kind, or to deploys, keeps the bars: the day tallies
   are of every firing.
 - The legend under the table has what the rows draw, and with a row drawn by
@@ -238,7 +239,8 @@ As built:
 3. The legend of the timeline under the card, of what is drawn alone.
 
 As built: within a week the latest is first, missed or not. "How it works" is
-under the card, beside the legend. On a phone the states are two to a row, so
+under the card, beside the legend. A week of one incident, missed, says "1
+incident, missed". On a phone the states are two to a row, so
 that none is cut at the edge.
 
 ### An incident
@@ -264,11 +266,19 @@ Each filter of a list is at least 24 px either way.
   period the page shows. A backtest of another week says both its numbers
   in the sentence and links its dates to that week's firings.
 - Of a rule copied in or a cloud's alarm, the track is unread outside what
-  its source's copies cover; of one not backtested, all of it, "–".
+  its source's copies cover, every span of them, so that a gap between two
+  is unread and nothing else; of one not backtested, all of it, "–".
+- A week partly unread says the firings known of it, and that part of it
+  isn't known.
+- With a pattern found, its link is under the track, and the button to the
+  rule's firings stays where the card asks to mark or look at them: nothing
+  judged, or noisy.
 - "Make it a task" is offered where it was: beside a suggested change, and
   over firings with no incident written down.
 - With a proposal waiting the card has "See proposal #N" and no disabled
-  "Propose it".
+  "Propose it", whichever change is suggested, a `keep_firing_for` too.
+- When an alert came is said in a sentence in words of its own where the
+  language needs them (Korean), and in a cell or after a label as before.
 - From 1200 px the action is beside the sentence; under it, after the week
   or the timeline, as it comes in the page, so that the order read and the
   order tabbed are one.

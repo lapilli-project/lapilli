@@ -37,7 +37,7 @@ func incidentSays(p page, v incidentView) template.HTML {
 		case v.Barely:
 			says = "%[1]s caught it first, %[2]s, with little room to spare."
 		}
-		return trBDI(l, says, rule(v.FirstRule), sinceStart(l, -v.lead))
+		return trBDI(l, says, rule(v.FirstRule), cameAt(l, -v.lead))
 	}
 	return trBDI(l, "Not judged")
 }

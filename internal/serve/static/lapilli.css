@@ -2451,8 +2451,6 @@ div.panel.folds section { margin: 0; padding: 0; border: 0; background: none; bo
   .panel table.rules-list th.fired { width: 4.5rem; }
 }
 @media (max-width: 1099.98px) { .panel table.rules-list th.trend-col { width: 6rem; } }
-@media (max-width: 1199.98px) {
-}
 @media (max-width: 760px) {
   .listbar > .toolbar { flex: 1 1 100%; }
   .group-head .group-means { display: none; }
