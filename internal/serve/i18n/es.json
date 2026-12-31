@@ -1475,6 +1475,10 @@
  "your team": "tu equipo",
  "Search": "Buscar",
  "Rules, incidents, teams": "Reglas, incidentes, equipos",
+ "1 noisy": "1 ruidosa",
+ "1 missed": "1 sin detectar",
+ "%d noisy": "%d ruidosas",
+ "%d missed": "%d sin detectar",
  "%d open": "%d abiertas",
  "%d to approve": "%d por aprobar",
  "Admins only": "Solo administradores",
@@ -5040,5 +5044,13 @@
  "an undo made in advance names the incident missed": "un deshacer preparado de antemano indica el incidente que se pasó por alto",
  "taking back a change that missed an incident": "deshaciendo un cambio que no detectó un incidente",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: deshace #%d en %s, que no detectó %s, que la regla, tal como era, habría detectado: #%d restaura la regla",
- "proposal #%d won't be taken back": "la propuesta #%d no se deshará"
+ "proposal #%d won't be taken back": "la propuesta #%d no se deshará",
+ "sheet|After": "Con el cambio",
+ "sheet|Began": "Inicio",
+ "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more.": "Cada piedra son los disparos de un tipo en cuatro horas: pequeña es 1, mediana de 2 a 9, grande 10 o más.",
+ "See proposal #%d": "Ver la propuesta #%d",
+ "sheet|%02d:00": "%02d:00",
+ "Fired every day, in the hour from %s.": "Se disparó todos los días, en la franja de las %s.",
+ "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "Se disparó %[1]d de los 7 días, en la franja de las %[2]s.",
+ "Fired %[1]d times, %[2]s to %[3]s.": "Se disparó %[1]d veces, de %[2]s a %[3]s."
 }

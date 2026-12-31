@@ -22,7 +22,18 @@
   <details class="statuses-fold"><summary class="{{if .Status.Problems}}status-bad{{else}}status-warn{{end}}"><span class="sign" aria-hidden="true">{{if .Status.Problems}}✕{{else}}⚠&#xFE0E;{{end}}</span> {{if not .Status.Problems}}{{t "Changes are paused"}}{{else if eq .Status.Problems 1}}{{t "1 problem"}}{{else}}{{t "%d problems" .Status.Problems}}{{end}}</summary>
   <div class="fold-panel" role="group" aria-label="{{t "Status"}}">{{template "notices" .}}</div></details>{{end}}
   {{with .Bar}}<a class="find-link" href="{{$.Link "/search"}}"><svg class="find-icon" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">{{t "Search"}}</span></a>{{end}}
+  {{- if ne .Page "search"}}{{with .Bar}}
+  {{template "findform" $}}{{end}}{{end}}
   {{template "navlist" (navOf . "side")}}
+  <div class="side-foot">
+  {{- if not .Status.SignedIn}}{{if .Status.ReadOnly}}<span class="quiet read-only">{{t "read-only"}}</span>{{end}}{{end}}
+  <details class="picker end acct">{{if .Status.SignedIn}}<summary><span class="av" aria-hidden="true">{{initial (who .Status.User)}}</span><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
+  <ul>{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}
+  <li class="group">{{template "langsub" .}}</li>
+  {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
+  {{- else}}<summary><span class="av" aria-hidden="true"><svg class="find-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg></span><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
+  <ul><li class="group">{{template "langsub" .}}</li></ul>{{end}}</details>
+  </div>
 </header>
 <div class="page">
 <main id="main">
@@ -30,17 +41,8 @@
 <nav class="crumbs{{if .Crumb.Item}} deep{{end}}" aria-label="{{t "Breadcrumb"}}"><ol>{{with .Crumb}}{{if .Group}}<li>{{t $.Crumb.Group}}</li>{{end}}{{if .Name}}<li>{{if .Item}}<a href="{{$.Link .Href}}">{{t .Name}}</a>{{else}}<span aria-current="page">{{t .Name}}</span>{{end}}</li>{{end}}{{if .Item}}<li><span aria-current="page"><bdi>{{or $.Short $.Title}}</bdi></span></li>{{end}}{{end}}</ol></nav>
 <div class="top-right">
 {{- with .Status.Doing}}<p class="doing status-info"><span class="sign" aria-hidden="true">↻</span> {{.}}{{if $.Status.Judged}}: {{$.Status.Judged}}%{{else}}…{{end}}</p>{{end}}
-{{with .Bar}}<form method="get" action="/search" role="search" class="find{{if eq $.Page "search"}} here{{end}}" aria-label="{{t "Search"}}">{{range .Search}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
-  <label><span class="vh">{{t "Search"}}</span> <input type="search" name="q" value="{{.Q}}" maxlength="500" placeholder="{{t "Rules, incidents, teams"}}"></label>
-  <button class="quiet-button">{{t "Search"}}</button>
-</form>{{end}}
-{{- if not .Status.SignedIn}}{{if .Status.ReadOnly}}<span class="quiet read-only">{{t "read-only"}}</span>{{end}}{{end}}
-  <details class="picker end acct">{{if .Status.SignedIn}}<summary><span class="av" aria-hidden="true">{{initial (who .Status.User)}}</span><span class="vh">{{t "Signed in as"}} </span><span class="picked"><bdi>{{who .Status.User}}</bdi></span></summary>
-  <ul>{{if .Status.Role}}<li class="role">{{.Status.Role}}</li>{{end}}
-  <li class="group">{{template "langsub" .}}</li>
-  {{if .Status.SignOut}}<li><form class="signout" method="post" action="/auth/logout"><button type="submit">{{t "Sign out"}}</button></form></li>{{end}}</ul>
-  {{- else}}<summary><span class="av" aria-hidden="true"><svg class="find-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="14" height="14"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.2" ry="7.5"/><path d="M2.5 10h15"/></svg></span><span class="vh">{{t "Language"}}: </span><span class="picked">{{range .Langs}}{{if .Used}}{{.Name}}{{end}}{{end}}</span></summary>
-  <ul><li class="group">{{template "langsub" .}}</li></ul>{{end}}</details>
+{{- if eq .Page "search"}}{{with .Bar}}
+{{template "findform" $}}{{end}}{{end}}
 </div>
 </div>
 {{if or .Status.HasNotices .Status.Doing}}<section class="statuses" aria-label="{{t "Status"}}">
@@ -49,6 +51,14 @@
 {{- with .Status.Doing}}<p class="doing status-info doing-narrow"><span class="sign" aria-hidden="true">↻</span> {{.}}{{if $.Status.Judged}}: {{$.Status.Judged}}%{{else}}…{{end}}</p>{{end}}
 </section>{{end}}
 {{end}}
+
+{{/* The search: in the sidebar, and, on the search page, in the page
+itself, so that there is one search landmark on a page. The sidebar's
+submit is its icon. */}}
+{{define "findform"}}<form method="get" action="/search" role="search" class="find{{if eq .Page "search"}} here{{end}}" aria-label="{{t "Search"}}">{{range .Bar.Search}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+  <label><span class="vh">{{t "Search"}}</span> <input type="search" name="q" value="{{.Bar.Q}}" maxlength="500" placeholder="{{t "Rules, incidents, teams"}}"></label>
+  <button class="quiet-button">{{if eq .Page "search"}}{{t "Search"}}{{else}}<svg class="find-icon" aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="16" height="16"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17"/></svg><span class="vh">{{t "Search"}}</span>{{end}}</button>
+</form>{{end}}
 
 {{/* A page's scope, the team and the period it is looked at for: at the
 right of the title row, after the title in the markup as on the screen. A
@@ -110,7 +120,7 @@ in view. */}}
   <p class="nav-group{{if eq $n.Kind "side"}} inner{{end}}" id="{{$n.Kind}}-{{.ID}}">{{t .Name}}</p>
   <ul aria-labelledby="{{$n.Kind}}-{{.ID}}">{{range .Items}}{{template "navitem" (navEntry $n .)}}{{end}}</ul>{{end}}{{end}}
 
-{{define "navitem"}}{{$p := .P}}{{with .I}}<li><a href="{{.Href}}"{{if eq .Page $p.Here}} aria-current="{{if $p.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}</a></li>{{end}}{{end}}
+{{define "navitem"}}{{$p := .P}}{{with .I}}<li><a href="{{.Href}}"{{if eq .Page $p.Here}} aria-current="{{if $p.Crumb.Item}}true{{else}}page{{end}}"{{end}}>{{icon .Page}}{{t .Name}}{{if .Count}} <span class="count" aria-hidden="true">{{.Count}}</span><span class="vh">, {{t .CountText .Count}}</span>{{end}}{{if .Bad}} <span class="count bad" aria-hidden="true">✕</span><span class="vh">, {{t "%d failing" .Bad}}</span>{{end}}{{if .Noisy}}<span class="vh">, </span><span class="count noisy">{{if eq .Noisy 1}}{{t "1 noisy"}}{{else}}{{t "%d noisy" .Noisy}}{{end}}</span>{{end}}{{if .Missed}}<span class="vh">, </span><span class="count missed">{{if eq .Missed 1}}{{t "1 missed"}}{{else}}{{t "%d missed" .Missed}}{{end}}</span>{{end}}</a></li>{{end}}{{end}}
 
 {{/* A page's main action, or the button disabled, with why. */}}
 {{define "action"}}{{if .Href}}<a class="button{{if .Quiet}} quiet{{end}}" href="{{.Href}}">{{t .Label}}</a>{{else}}<span class="action-off"><button type="button" aria-disabled="true" aria-describedby="action-why">{{t .Label}}</button> <span id="action-why" class="why">{{tbdi .Why}}</span></span>{{end}}{{end}}

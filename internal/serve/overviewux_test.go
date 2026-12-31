@@ -372,7 +372,7 @@ func TestNeverFiredOverTheTimeReplayed(t *testing.T) {
 			t.Errorf("one rule, since:\n%s", got)
 		}
 		_, rules, _ := get(t, s.Handler(), "/rules?weeks=12")
-		if !strings.Contains(rules, "1 rule never fired since 2026-09-22") {
+		if !strings.Contains(rules, `1 rule never fired since <span class="date">2026-09-22</span>`) {
 			t.Error("the rules' list doesn't follow the span")
 		}
 	})
@@ -466,7 +466,7 @@ func TestOverviewHierarchy(t *testing.T) {
 		}
 	})
 	t.Run("tiers", func(t *testing.T) {
-		first, rest := cutOf(body, `<div class="tier tier-first">`, "</section>"), cutOf(body, `<div class="tier tier-rest">`, "</section>")
+		first, rest := cutOf(body, `<div class="tier tier-first band">`, "</section>"), cutOf(body, `<div class="tier tier-rest">`, "</section>")
 		// The four main tiles as status cards, and the backtest's.
 		card := regexp.MustCompile(`<div class="tile(?: k-\w+)?">`)
 		if n := len(card.FindAllString(first, -1)); n != 5 {

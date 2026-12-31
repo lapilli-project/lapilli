@@ -1475,6 +1475,10 @@
  "your team": "自分のチーム",
  "Search": "検索",
  "Rules, incidents, teams": "ルール、インシデント、チーム",
+ "1 noisy": "ノイズ 1",
+ "1 missed": "見逃し 1",
+ "%d noisy": "ノイズ %d",
+ "%d missed": "見逃し %d",
  "%d open": "未完了 %d 件",
  "%d to approve": "承認待ち %d 件",
  "Admins only": "管理者のみ",
@@ -5040,5 +5044,13 @@
  "an undo made in advance names the incident missed": "事前に承認された取り消しには、見逃したインシデントが必要です",
  "taking back a change that missed an incident": "インシデントを見逃した変更の取り消し",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: %[2]s の #%[1]d は、変更前のルールなら検知できた %[3]s を見逃したため取り消します: #%[4]d でルールを元に戻します",
- "proposal #%d won't be taken back": "提案 #%d は取り消されません"
+ "proposal #%d won't be taken back": "提案 #%d は取り消されません",
+ "sheet|After": "変更後",
+ "sheet|Began": "開始",
+ "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more.": "石 1 つは 4 時間ぶんの同じ種類の発火です。小は 1 件、中は 2〜9 件、大は 10 件以上です。",
+ "See proposal #%d": "変更提案 #%d を見る",
+ "sheet|%02d:00": "%02d時",
+ "Fired every day, in the hour from %s.": "毎日 %s台に発火しました。",
+ "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "7日のうち%[1]d日、%[2]s台に発火しました。",
+ "Fired %[1]d times, %[2]s to %[3]s.": "%[2]sから%[3]sまでに%[1]d回発火しました。"
 }

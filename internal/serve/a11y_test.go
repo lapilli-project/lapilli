@@ -950,7 +950,10 @@ func squashed(s string) string { return strings.Join(strings.Fields(s), " ") }
 // notice's words, quiet words and links in it) on its wash, 4.5:1; its
 // line, a badge's edge and a notice's left, and a link's underline on its
 // wash, 3:1 on the card, the background and its wash; and the incidents
-// chart's fills of the kinds, 3:1 on the card.
+// chart's fills of the kinds, 3:1 on the card. On the navy sidebar, its
+// text and the counts beside its pages are 4.5:1 or more, on it and on the
+// page marked; a field's edge and the focus ring 3:1; and the text of the
+// overview's missed block 4.5:1 on its fill.
 func TestContrast(t *testing.T) {
 	parallel(t)
 	b, err := files.ReadFile("static/lapilli.css")
@@ -959,17 +962,27 @@ func TestContrast(t *testing.T) {
 	}
 	light, dark := cssTokens(string(b))
 	texts := map[string][]string{
-		"ink":       {"bg", "card", "panel", "accent-soft", "accent-wash", "bg-nav"},
-		"dim":       {"bg", "card", "panel", "accent-soft", "bg-nav"},
+		"ink":       {"bg", "card", "panel", "accent-soft", "accent-wash"},
+		"dim":       {"bg", "card", "panel", "accent-soft"},
 		"accent":    {"bg", "card", "panel", "accent-soft"},
 		"viz-muted": {"card"},
 		"on-accent": {"accent"},
 		"on-blue":   {"tint-blue"},
+		"on-rail":   {"rail", "rail-on"},
+		"rail-dim":  {"rail", "rail-on"},
+		// The counts: "1 noisy" in amber, "1 missed" and a failing source
+		// in coral.
+		"rail-warn":   {"rail", "rail-on"},
+		"rail-bad":    {"rail", "rail-on"},
+		"on-bad-fill": {"bad-fill"},
 	}
 	ui := map[string][]string{
 		"accent":   {"bg", "card", "panel"}, // the focus ring
 		"line-ui":  {"bg", "card", "panel"}, // a field's edge, a link's underline
 		"viz-good": {"card"}, "viz-warn": {"card"}, "viz-bad": {"card"},
+		"rail-line": {"rail"}, // the search field's edge, on the navy
+		"on-rail":   {"rail"}, // the focus ring there
+		"bad-fill":  {"bg"},   // the missed block's edge
 	}
 	for _, k := range statusKindNames {
 		texts[k] = []string{k + "-wash", "bg", "card", "panel"}

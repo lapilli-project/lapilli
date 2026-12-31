@@ -719,6 +719,8 @@ type Server struct {
 	outs     outcomesCache
 	// wait keeps the counts the sidebar shows.
 	wait waitingCache
+	// menus keeps the counts beside Rules and Incidents.
+	menus menuCache
 	// healthy keeps the data sources that are down, for the frame.
 	healthy healthCache
 	// saidRules are the rules as last read, for what they say.

@@ -473,11 +473,11 @@ func TestRuleBar(t *testing.T) {
 		t.Error("a rule's page isn't twelve weeks unless asked")
 	}
 	_, body, _ = get(t, s.Handler(), "/rules/Errors?weeks=4")
-	if !strings.Contains(body, `aria-current="true">4 weeks</a>`) || !strings.Contains(body, "3 whole weeks and this week so far, from 2026-10-12.") {
+	if !strings.Contains(body, `aria-current="true">4 weeks</a>`) || !strings.Contains(body, `3 whole weeks and this week so far, from <span class="date">2026-10-12</span>.`) {
 		t.Error("weeks=4: not four weeks")
 	}
 	_, body, _ = get(t, s.Handler(), "/rules/Errors?weeks=1")
-	if !strings.Contains(body, "This week so far, from 2026-11-02.") {
+	if !strings.Contains(body, `This week so far, from <span class="date">2026-11-02</span>.`) {
 		t.Error("weeks=1: not the last week")
 	}
 }
@@ -1105,7 +1105,7 @@ func TestRulePanelText(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("/rules/R20: %d", code)
 	}
-	for _, want := range []string{"11 whole weeks and this week so far, from 2026-08-17.", `<dd class="big">–</dd>`, "no firing", "no notification kept", "not set beside what really fired"} {
+	for _, want := range []string{`11 whole weeks and this week so far, from <span class="date">2026-08-17</span>.`, `<dd class="big">–</dd>`, "no firing", "no notification kept", "not set beside what really fired"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/rules/R20: no %s", want)
 		}

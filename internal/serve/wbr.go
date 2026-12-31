@@ -36,19 +36,33 @@ func wbr(name string) template.HTML {
 	return template.HTML(b.String())
 }
 
-// isoDate is a day as the pages write it, 2026-11-03.
-var isoDate = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
+// aDate is a day as the pages write it, with its year or without:
+// 2026-11-03, 11-03.
+var aDate = regexp.MustCompile(`\b(?:[0-9]{4}-)?(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])\b`)
 
-// dated is a text with each day in it marked as one word, so that a heading
-// that wraps doesn't break it at a hyphen ("2026-11-" and "03").
-func dated(text string) template.HTML {
+// aTag is a tag of the markup the pages' own helpers make (tbdi), whose text
+// holds no "<".
+var aTag = regexp.MustCompile(`<[^>]*>`)
+
+// dated is a text with each day in it marked as one word, so that a line that
+// wraps doesn't break it at a hyphen ("2026-11-" and "03"): a day and its
+// time break at the space. It takes a sentence as it is said, which it
+// escapes, or one already marked up (tbdi), whose tags it leaves alone. The
+// text is as it was, so what is copied is too.
+func dated(text any) template.HTML {
 	var b strings.Builder
-	last := 0
-	for _, m := range isoDate.FindAllStringIndex(text, -1) {
-		b.WriteString(template.HTMLEscapeString(text[last:m[0]]))
-		b.WriteString(`<span class="date">` + text[m[0]:m[1]] + `</span>`)
-		last = m[1]
+	mark := func(s string) { b.WriteString(aDate.ReplaceAllString(s, `<span class="date">$0</span>`)) }
+	switch text := text.(type) {
+	case template.HTML:
+		s, last := string(text), 0
+		for _, m := range aTag.FindAllStringIndex(s, -1) {
+			mark(s[last:m[0]])
+			b.WriteString(s[m[0]:m[1]])
+			last = m[1]
+		}
+		mark(s[last:])
+	case string:
+		mark(template.HTMLEscapeString(text))
 	}
-	b.WriteString(template.HTMLEscapeString(text[last:]))
 	return template.HTML(b.String())
 }

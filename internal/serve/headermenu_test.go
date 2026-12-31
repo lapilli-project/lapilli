@@ -1,8 +1,8 @@
 package serve
 
-// The top bar's right end: who is signed in, with the language in the
-// account's list, or, with no one, the language as a picker at the same end, on
-// every page (docs/design/ui.md).
+// The sidebar's foot: who is signed in, with the language in the account's
+// list, or, with no one, the language as a picker in the same place, on every
+// page (docs/design/ui.md).
 
 import (
 	"net/http"
@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	barEnd    = regexp.MustCompile(`(?s)<div class="top-right">.*?\n</div>`)
+	barEnd    = regexp.MustCompile(`(?s)<div class="side-foot">.*?\n  </div>`)
 	whoMenu   = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="av" aria-hidden="true">[^<]*</span><span class="vh">Signed in as </span>.*?</details></li>.*?</details>`)
 	langFoot  = regexp.MustCompile(`(?s)<nav class="side-lang"`)
 	langPick  = regexp.MustCompile(`(?s)<details class="picker end acct"><summary><span class="av" aria-hidden="true"><svg.*?</details></li>.*?</details>`)
@@ -44,12 +44,12 @@ func TestUserMenuSignedIn(t *testing.T) {
 		t.Error("the footer lost the time zone")
 	}
 	// The menu is before the page's title, not after it, and the language is
-	// in it, not at the sidebar's foot.
-	if i := strings.Index(body, `<div class="top-right">`); i < 0 || i > strings.Index(body, "<h1") || i > strings.Index(body, "<footer>") {
-		t.Error("the menu is not at the top")
+	// in it, not a list of its own.
+	if i := strings.Index(body, `<div class="side-foot">`); i < 0 || i > strings.Index(body, "<h1") || i > strings.Index(body, "<footer>") {
+		t.Error("the menu is not in the sidebar, before the page")
 	}
 	if langFoot.MatchString(body) {
-		t.Error("the language is also at the sidebar's foot")
+		t.Error("the language also has a list of its own")
 	}
 }
 
@@ -80,11 +80,11 @@ func TestUserMenuReadOnlyAndNobody(t *testing.T) {
 	// A viewer is read-only, and no one named has the quiet label at most.
 	_, body = getAs(t, h, "/rules", "")
 	end := barEnd.FindString(body)
-	if strings.Contains(end, "Sign out") || strings.Contains(strings.ReplaceAll(end, `<form method="get" action="/search"`, ""), "<form") {
+	if end == "" || strings.Contains(end, "Sign out") || strings.Contains(end, "<form") {
 		t.Errorf("nobody signed in, and a sign-out: %s", end)
 	}
 	if !langPick.MatchString(body) || langFoot.MatchString(body) {
-		t.Error("nobody signed in, and the languages aren't a picker at the top bar's end")
+		t.Error("nobody signed in, and the languages aren't a picker at the sidebar's foot")
 	}
 	s2, _ := server(t, func(c *Config) { c.ReadOnly = true })
 	_, body = getAs(t, s2.Handler(), "/rules", "")

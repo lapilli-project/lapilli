@@ -1475,6 +1475,10 @@
  "your team": "내 팀",
  "Search": "검색",
  "Rules, incidents, teams": "규칙, 인시던트, 팀",
+ "1 noisy": "노이즈 1",
+ "1 missed": "미탐 1",
+ "%d noisy": "노이즈 %d",
+ "%d missed": "미탐 %d",
  "%d open": "열린 작업 %d개",
  "%d to approve": "승인 대기 %d건",
  "Admins only": "관리자만 가능",
@@ -5040,5 +5044,13 @@
  "an undo made in advance names the incident missed": "미리 승인된 되돌리기에는 미탐인 인시던트가 있어야 해요",
  "taking back a change that missed an incident": "인시던트가 미탐인 변경 되돌리기",
  "lapilli: takes back #%d on %s, which missed %s where the rule as it was would have caught it: #%d puts the rule back": "lapilli: %[2]s 규칙의 #%[1]d 변경을 되돌려요. 바꾸기 전 규칙이 탐지했을 %[3]s 인시던트가 미탐이었어요: #%[4]d이(가) 규칙을 복원해요",
- "proposal #%d won't be taken back": "제안 #%d은(는) 되돌리지 않아요"
+ "proposal #%d won't be taken back": "제안 #%d은(는) 되돌리지 않아요",
+ "sheet|After": "바꾼 뒤",
+ "sheet|Began": "시작",
+ "Each stone is the firings of one kind in four hours: small is 1, middle 2 to 9, large 10 or more.": "표시 하나는 4시간 동안 같은 종류의 알림이에요. 작은 것은 1건, 중간은 2~9건, 큰 것은 10건 이상이에요.",
+ "See proposal #%d": "변경 제안 #%d 보기",
+ "sheet|%02d:00": "%02d시",
+ "Fired every day, in the hour from %s.": "매일 %s대에 울렸어요.",
+ "Fired on %[1]d of the 7 days, in the hour from %[2]s.": "7일 중 %[1]d일, %[2]s대에 울렸어요.",
+ "Fired %[1]d times, %[2]s to %[3]s.": "%[2]s부터 %[3]s까지 %[1]d번 울렸어요."
 }

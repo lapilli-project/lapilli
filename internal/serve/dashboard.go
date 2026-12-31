@@ -457,6 +457,7 @@ type dashboard struct {
 	// whole week began, with a team picked.
 	unownedLately bool
 	Fixes         []fixCard     `json:"-"`
+	Sheet         *sheetView    `json:"-"`
 	After         []afterChange `json:"-"`
 	// ByNothing says some rule entry judges its rules by nothing: the
 	// stones' legend says those not judged may be so for that.
@@ -604,55 +605,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	byWeek := map[int64]*weekView{}
-	var ws []*weekView
-	for _, w := range t.weeks {
-		wv := &weekView{Start: s.l.Midnight(w), Current: w == t.weeks[len(t.weeks)-1], Days: 7}
-		if wv.Current {
-			wv.Days = max(1, min(7, int(s.now().Sub(wv.Start)/(24*time.Hour))+1))
-		}
-		// A week that ended before the first replay, or with none, is
-		// not known, not empty.
-		// A week with firings in it was replayed, or its firings copied in.
-		wv.NotReplayed = replayedFrom.IsZero() && tried || !replayedFrom.IsZero() && !wv.Start.AddDate(0, 0, 7).After(replayedFrom)
-		for id, x := range t.by[w] {
-			wv.Firings += x.Firings
-			wv.White += x.White
-			wv.WhiteDepends += x.WhiteDepends
-			wv.Excused += x.Excused
-			wv.Refired += x.Refired
-			wv.Deploys += x.Deploy
-			wv.DeploysCaught += x.DeployWhite
-			wv.Pages += x.RespAcknowledged + x.RespUnanswered
-			wv.Unanswered += x.RespUnanswered
-			if t.noisy(w, id) {
-				wv.Noisy++
-				wv.NoisyFirings += x.Firings
-			}
-			// Of a week judged in part, by day or by the signals tied to
-			// its firings, those not judged.
-			u := t.unjudged(w, id)
-			wv.Unjudged += u.Firings - u.White
-			if t.o.Signals.KeepsNoRecordOnly(t.rules[id].Name) {
-				wv.unjudgedSignal += u.Firings - u.White
-			}
-			wv.deploysUnjudged += u.Deploy - u.DeployWhite
-		}
-		wv.Black = wv.Firings - wv.White
-		wv.NotReplayed = wv.NotReplayed && wv.Firings == 0
-		wv.Kept = t.kept[w]
-		wv.NoRecord = wv.Firings > 0 && (!wv.Kept || wv.Unjudged == wv.Firings)
-		wv.NoDay = wv.Firings > 0 && !wv.Kept
-		if t.o.Signals.Named() {
-			// Judged by the signals tied to each firing: no record only
-			// when none of them was judged.
-			wv.Kept = t.keptAny(w)
-			wv.NoRecord = wv.Firings > 0 && wv.Unjudged == wv.Firings
-			wv.NoDay = wv.NoRecord
-		}
-		byWeek[w] = wv
-		ws = append(ws, wv)
-	}
+	byWeek, ws := s.weekViews(t, replayedFrom, tried)
 	for _, ver := range vs {
 		if !ver.Since.IsZero() {
 			if wv := byWeek[ledger.Week(s.l.Day(ver.Since))]; wv != nil {
@@ -691,33 +644,7 @@ func (s *Server) overview(r *http.Request) (any, error) {
 			v.UnownedWeeks = len(byWeek)
 			v.unownedLately = v.unownedLately || w >= t.weeks[len(t.weeks)-2]
 		}
-		if !in.Counts || (team != nil && !o.ownsIncident(*team, in)) {
-			continue
-		}
-		wv := byWeek[w]
-		if wv == nil {
-			continue
-		}
-		wv.Incidents++
-		// Judged against everyone's rules, as the incidents page judges
-		// them: one of the team's caught only by another team's noisy rule
-		// was caught only by a noisy rule.
-		switch t.stateAll(in, w) {
-		case "caught":
-			wv.Caught++
-			for _, c := range in.CaughtBy {
-				if !t.noisyAll(w, t.id(c.Rule)) {
-					wv.Delays = append(wv.Delays, c.Delay)
-					break
-				}
-			}
-		case "noisy":
-			wv.NoisyOnly++
-		case "unreplayed":
-			wv.Unreplayed++
-		default:
-			wv.Missed++
-		}
+		s.countIncident(t, o, team, byWeek, in)
 	}
 
 	// The last whole week, beside the week before.
@@ -896,7 +823,8 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Fixes = fixCards(l, v.Items, lines, look.span, waits)
-	if err := s.linkStones(ctx, v.Fixes, "suggestions"); err != nil {
+	if v.Sheet, err = s.sheet(ctx, l, &v, sheetIn{t: t, o: o, team: team, incs: incs, last: last,
+		replayedFrom: replayedFrom, tried: tried}); err != nil {
 		return nil, err
 	}
 	if s.role(r) < editor {
@@ -911,6 +839,12 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+// MissedSince says an incident on the board was missed after the week the
+// overview shows: the board is then open.
+func (d dashboard) MissedSince() bool {
+	return d.Board != nil && slices.ContainsFunc(d.Board.MissedAt, func(at time.Time) bool { return !at.Before(d.To) })
 }
 
 // movedCount is how many of people's verdicts are to be looked at again,
