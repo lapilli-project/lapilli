@@ -454,7 +454,9 @@ func TestSheetKeepsRules(t *testing.T) {
 	for _, x := range []string{".pick-all { user-select: all; }", ".acts-more {", ".acts-more .rule-actions {",
 		// The days over a track are placed over it, on the overview and on a
 		// rule's page: not over the track's number too.
-		".lanes > svg.days { margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }"} {
+		".lanes > svg.days { margin-left: var(--lane-n); width: calc(100% - var(--lane-n)); }",
+		// A day's date goes where a seventh of the track doesn't hold it.
+		".sheet-axis { container-type: inline-size; }", ".sheet-axis .dd { display: none; }", ".lanes .dd { display: none; }"} {
 		if !strings.Contains(string(b), x) {
 			t.Errorf("lacks %s", x)
 		}

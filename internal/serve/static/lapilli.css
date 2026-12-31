@@ -2152,6 +2152,13 @@ svg.days { display: block; overflow: visible; }
 svg.days text { fill: var(--dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 svg.days .dn { fill: var(--ink); font-weight: 600; }
 svg.days-short { display: none; }
+/* A day's date is left out where a seventh of the track doesn't hold it: the
+   week's own date is over it. The widths are of the sheet's row, with the
+   action beside the week and, under 1200 px, without, and of a card's. */
+.sheet-axis { container-type: inline-size; }
+@media (min-width: 1200px) { @container (max-width: 989.98px) { .sheet-axis .dd { display: none; } } }
+@media (max-width: 1199.98px) { @container (max-width: 789.98px) { .sheet-axis .dd { display: none; } } }
+@container (max-width: 559.98px) { .lanes .dd { display: none; } }
 .sheet .fix { display: grid; grid-template-columns: var(--cols); grid-template-rows: auto 1fr; column-gap: var(--sp-5); padding: var(--sp-4) var(--sp-5); border-top: 1px solid var(--line); align-content: start; }
 .sheet .fix:first-child { border-top: 0; }
 .sheet-axis + .fixes > .fix:first-child { border-top: 1px solid var(--line); }

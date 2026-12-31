@@ -23,7 +23,7 @@
 <section class="look" aria-labelledby="look-h">
   <div class="sheet-head"><h2 id="look-h" class="layer">{{t "What to fix first"}}</h2>
   {{if .Actions}}{{with .Sheet}}{{template "sheetkey" .Key}}{{end}}{{end}}</div>
-  {{if .Actions}}<div class="sheet">{{with .Sheet}}{{if .Days}}<div class="sheet-axis"><svg class="days" aria-hidden="true" width="100%" height="20">{{range .Days}}<text x="{{.X}}" dx="3" y="14"><tspan class="dn">{{.Short}}</tspan> {{.Date}}</text>{{end}}</svg></div>{{end}}{{end}}
+  {{if .Actions}}<div class="sheet">{{with .Sheet}}{{if .Days}}<div class="sheet-axis"><svg class="days" aria-hidden="true" width="100%" height="20">{{range .Days}}<text x="{{.X}}" dx="3" y="14"><tspan class="dn">{{.Short}}</tspan><tspan class="dd"> {{.Date}}</tspan></text>{{end}}</svg></div>{{end}}{{end}}
   <ol class="fixes">{{range .Fixes}}{{template "sheetrow" (drawFix $ . (not (not $d.TaskOff)))}}{{end}}</ol></div>
   {{else}}{{template "empty" (allClear (emptyOf "done" "Nothing to look at now." "Nothing stands out: no noisy rules, no incident missed."))}}{{end}}
   {{with .TaskOff}}<p class="quiet look-off">{{t "Make it a task"}} — {{if .WhyOf}}{{tbdi .Why .WhyOf}}{{else}}{{tbdi .Why}}{{end}}</p>{{end}}

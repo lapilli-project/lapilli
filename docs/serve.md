@@ -24,7 +24,7 @@ machine alone ([Getting started](getting-started.md#see-it-first-on-sample-data)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-dashboard-dark.png">
-  <img alt="The lapilli serve overview, with its pages in a sidebar: a heading saying one incident was missed, with its name under it; four cards for last week beside the week before and one for the last backtest, each coloured by its state: incidents missed in red, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="../assets/serve-dashboard.png" width="820">
+  <img alt="The lapilli serve overview, with its pages in a sidebar: the week as its title; one band of five states: an incident missed, largest and in red, with its name, precision, noisy rules and people woken for nothing in amber, the backtest in green; and what to fix first, a row a rule with the week's firings drawn from Monday to Sunday over the incidents and the hours asleep: a rule whose longer for takes its firings from 41 to 9 in the backtest and still catches the 2 incidents it caught, with a button to propose it" src="../assets/serve-dashboard.png" width="820">
 </picture>
 
 ## The web UI
@@ -431,7 +431,7 @@ is labelled `severity="none"`, is left out
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rules-dark.png">
-  <img alt="The rules list filtered to the noisy rules over four weeks: a heading saying 11 of 32 rules are noisy, what that means under it, the filters with their counts, noisy picked, and a table with a row for each rule: a checkbox, its name with its team, how many weeks it has been noisy, its severity and its badges, its 12 weeks as bars, its firings, its precision, and what to do next, such as a longer for with the firings before and after; the totals are under the table" src="../assets/serve-rules.png" width="820">
+  <img alt="The rules list filtered to the noisy rules over four weeks: a heading saying 11 of 32 rules are noisy, what that means under it, the filters with their counts, noisy picked, and a table with a row for each rule: a checkbox, its name with its team, how many weeks it has been noisy, its severity and its badges, its last two weeks by day, a stone a firing, its firings, its precision, and what to do next, such as a longer for with the firings before and after; the totals are under the table" src="../assets/serve-rules.png" width="820">
 </picture>
 
 With no change to suggest, what to do next is where to look, by the rule's
@@ -494,7 +494,7 @@ every pair.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/serve-rule-dark.png">
-  <img alt="A noisy rule's page over four weeks: its name and badges (noisy six weeks, to tune, expectation broken); what to do first, a longer for that takes its firings from 41 to 9 and still catches the 2 incidents it caught, with a button to propose it; its team, severity, for, group and runbook; its tabs; five numbers, precision in amber and the backtest in green; and the start of its last 84 days as a strip of cells" src="../assets/serve-rule.png" width="820">
+  <img alt="A noisy rule's page over four weeks: its name and badges (noisy six weeks, to tune, expectation broken); its team, severity, for, group and runbook; one card with what to do first, a longer for that cuts a week's firings from 41 to 9 and still catches the 2 incidents it caught, a button to propose it, and the week's firings drawn from Monday to Sunday; its tabs; its numbers, precision in amber; and beside them the incidents it caught" src="../assets/serve-rule.png" width="820">
 </picture>
 
 A rule's page says the range its precision could be in (95%, the

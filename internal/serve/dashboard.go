@@ -992,8 +992,12 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 	}
 	add("Firings", func(w *weekView) (float64, bool) { return float64(w.Firings), true }, count,
 		func(a, b float64) (bool, string) { return countChange(a, b) }, 0, excused)
+	inAll := tr(l, "%d incidents in all", last.Incidents)
+	if last.Incidents == 1 {
+		inAll = tr(l, "1 incident in all")
+	}
 	add("Incidents missed", func(w *weekView) (float64, bool) { return float64(w.Missed), true }, count,
-		countChange, -1, tr(l, "of %d", last.Incidents))
+		countChange, -1, inAll)
 	// A median below nothing is of firings that came before the incident
 	// began: its minus is kept ("-5m"), and the tile says which way it lies.
 	caughtBy := tr(l, "median, by a rule that isn't noisy")
