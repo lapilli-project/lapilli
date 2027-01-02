@@ -66,8 +66,8 @@ page linked from here that language's if it is translated, else the English.
 <meta name="go-import" content="lapilli.dev git https://github.com/lapilli-project/lapilli">
 <meta name="go-source" content="lapilli.dev https://github.com/lapilli-project/lapilli https://github.com/lapilli-project/lapilli/tree/main{/dir} https://github.com/lapilli-project/lapilli/blob/main{/dir}/{file}#L{line}">
 <style>
-  /* The look of lapilli serve: cream, a muted olive, Heebo (as in Argo CD's
-     UI; SIL Open Font License 1.1, /OFL-Heebo.txt). */
+  /* The look of lapilli serve: the mark's navy and blue on a cool ground
+     (docs/design/one-scale.md), Heebo (as in Argo CD's UI; SIL Open Font License 1.1, /OFL-Heebo.txt). */
   @font-face {
     font-family: "Heebo"; font-style: normal; font-weight: 100 900; font-display: swap;
     src: url("{{ '/heebo-latin-ext.woff2' | relative_url }}") format("woff2");
@@ -79,21 +79,22 @@ page linked from here that language's if it is translated, else the English.
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
   :root {
-    /* The tokens, as they were copied from internal/serve/static/lapilli.css
-       (docs/design/ui-renewal.md, "Tokens"). lapilli serve has since taken
-       the palette of docs/design/one-scale.md; the site keeps this one until
-       it is redrawn. Only those this page uses. */
-    --ink: #292929; --dim: #6a6a65;
-    --bg: #f7f7f2; --card: #fcfcf8; --panel: #eeeee7; --bg-nav: #f0f0e9;
-    --line: #56512e1f; --line-strong: #47432a33; --line-ui: #86857d;
-    --accent: #5b6f00; --on-accent: #fcfcf8; --accent-wash: #e5eacd; --accent-soft: #f2f6e1;
-    --white: #fcfcf8; --black: #292929;
-    --ok: #1b6a4c; --ok-wash: #e3f1e9; --ok-line: #3f9068;
-    --warn: #8a5a00; --warn-wash: #f8eed5; --warn-line: #ad7f22;
+    /* The tokens, copied from internal/serve/static/lapilli.css (docs/
+       design/one-scale.md, "Colour"): only those this page uses. --caught is
+       its --viz-caught, the ring of a stone that caught something; --ground
+       is the page's own, kept where a navy band takes --bg (below). */
+    --ink: #0d1d33; --dim: #4d5f78;
+    --bg: #f2f5f9; --card: #ffffff; --panel: #e6ecf3; --bg-nav: #e6ecf3; --ground: var(--bg);
+    --line: #0d1d331f; --line-strong: #0d1d3333; --line-ui: #75869d;
+    --accent: #0a5fb4; --on-accent: #ffffff; --accent-wash: #d9e8f8; --accent-soft: #e9f2fb;
+    --white: #ffffff; --black: #0d1d33; --stone-rim: #0d1d33; --caught: #2a6db3;
+    --ok: #0a6349; --ok-wash: #d8f0e5; --ok-line: #2f8a68;
+    --warn: #7a4900; --warn-wash: #fcedc9; --warn-line: #a4741a;
+    --rail: #0a2144;
     --fs-xs: .75rem; --fs-s: .875rem; --fs-m: 1rem; --fs-l: 1.25rem; --fs-xl: 1.5rem; --fs-2xl: 1.875rem; --fs-3xl: 2.25rem;
     --sp-1: .25rem; --sp-2: .5rem; --sp-3: .75rem; --sp-4: 1rem; --sp-5: 1.25rem; --sp-6: 1.5rem; --sp-7: 1.75rem; --sp-8: 2rem; --sp-10: 2.5rem; --sp-12: 3rem;
     --r-control: 8px; --r-card: 12px; --r-pill: 9999px;
-    --shadow-1: 0 1px 2px #2929290a, 0 6px 20px #2929290a; --shadow-2: 0 6px 20px #0000002e;
+    --shadow-1: 0 1px 2px #0d1d330f, 0 6px 20px #0d1d330f; --shadow-2: 0 8px 24px #0d1d332e;
     --shadow: var(--shadow-1);
     --dur-1: 120ms; --dur-2: 180ms; --dur-3: 260ms; --ease: cubic-bezier(.2, .7, .2, 1);
   }
@@ -101,24 +102,26 @@ page linked from here that language's if it is translated, else the English.
      button's choice. The same values twice, since one selector can't say both. */
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --ink: #efeee9; --dim: #acada8;
-      --bg: #212121; --card: #292929; --panel: #323231; --bg-nav: #1a1a1a;
-      --line: #ffffff14; --line-strong: #ffffff26; --line-ui: #80807a;
-      --accent: #b2c248; --on-accent: #212121; --accent-wash: #3a4120; --accent-soft: #2e3220;
-      --white: #efeee9; --black: #5b5b57;
-      --ok: #86d4ac; --ok-wash: #1d332a; --ok-line: #468a6a;
-      --warn: #e6b450; --warn-wash: #3a311d; --warn-line: #a07a2c;
+      --ink: #e9eff8; --dim: #a3b3c9;
+      --bg: #0c1524; --card: #131f33; --panel: #1b2942; --bg-nav: #0a1220;
+      --line: #a3b3c921; --line-strong: #a3b3c93d; --line-ui: #7487a1;
+      --accent: #79bbf6; --on-accent: #071526; --accent-wash: #17304f; --accent-soft: #14273f;
+      --white: #f4f8fd; --black: #050a13; --stone-rim: #9db0c9; --caught: #4f8fd6;
+      --ok: #7fd8b2; --ok-wash: #13352b; --ok-line: #468a6e;
+      --warn: #f2c161; --warn-wash: #392c13; --warn-line: #a07a2c;
+      --rail: #061229;
       --shadow-1: 0 1px 2px #00000033;
     }
   }
   :root[data-theme="dark"] {
-    --ink: #efeee9; --dim: #acada8;
-    --bg: #212121; --card: #292929; --panel: #323231; --bg-nav: #1a1a1a;
-    --line: #ffffff14; --line-strong: #ffffff26; --line-ui: #80807a;
-    --accent: #b2c248; --on-accent: #212121; --accent-wash: #3a4120; --accent-soft: #2e3220;
-    --white: #efeee9; --black: #5b5b57;
-    --ok: #86d4ac; --ok-wash: #1d332a; --ok-line: #468a6a;
-    --warn: #e6b450; --warn-wash: #3a311d; --warn-line: #a07a2c;
+    --ink: #e9eff8; --dim: #a3b3c9;
+    --bg: #0c1524; --card: #131f33; --panel: #1b2942; --bg-nav: #0a1220;
+    --line: #a3b3c921; --line-strong: #a3b3c93d; --line-ui: #7487a1;
+    --accent: #79bbf6; --on-accent: #071526; --accent-wash: #17304f; --accent-soft: #14273f;
+    --white: #f4f8fd; --black: #050a13; --stone-rim: #9db0c9; --caught: #4f8fd6;
+    --ok: #7fd8b2; --ok-wash: #13352b; --ok-line: #468a6e;
+    --warn: #f2c161; --warn-wash: #392c13; --warn-line: #a07a2c;
+    --rail: #061229;
     --shadow-1: 0 1px 2px #00000033;
   }
   :root { color-scheme: light; }
@@ -175,8 +178,8 @@ page linked from here that language's if it is translated, else the English.
   .brand { display: inline-flex; align-items: center; gap: .45rem; min-height: 24px; color: var(--ink); font-weight: 600; font-size: 1.05rem; text-decoration: none; }
   .brand img { width: 24px; height: 24px; border-radius: 50%; }
   /* The mark's ring is navy: on a dark page, a light round plate under it, as lapilli serve has it. */
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand img { background: #efeee9; } }
-  :root[data-theme="dark"] .brand img { background: #efeee9; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand img { background: #ffffff; } }
+  :root[data-theme="dark"] .brand img { background: #ffffff; }
   .ver { display: inline-flex; align-items: center; min-height: 24px; padding: 0 .55rem; border: 1px solid var(--line-strong); border-radius: 9999px; color: var(--dim); font: .78rem/1 ui-monospace, Menlo, Monaco, Consolas, monospace; text-decoration: none; }
   .ver:hover { color: var(--ink); background: var(--panel); }
   .links { display: flex; flex-wrap: wrap; gap: .1rem; margin: 0 auto; }
@@ -200,7 +203,7 @@ page linked from here that language's if it is translated, else the English.
   details.pick > summary { list-style: none; }
   details.pick > summary::-webkit-details-marker { display: none; }
   details.pick[open] > summary { background: var(--panel); }
-  .pop { position: absolute; right: 0; top: calc(100% + .4rem); z-index: 11; min-width: 12rem; padding: .35rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 8px 28px #2929292e; }
+  .pop { position: absolute; right: 0; top: calc(100% + .4rem); z-index: 11; min-width: 12rem; padding: .35rem; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 8px 28px #0d1d332e; }
   .pop ul { list-style: none; margin: 0; padding: 0; }
   .pop li { margin: 0; }
   .pop a { display: flex; justify-content: space-between; gap: 1.2rem; border-radius: 9px; color: var(--ink); }
@@ -235,7 +238,8 @@ page linked from here that language's if it is translated, else the English.
   .go { font-size: var(--fs-s); }
   .grid p.go, .trio p.go, .step p.go { margin-top: var(--sp-2); }
   .stone { display: inline-block; flex: none; width: .9rem; height: .9rem; border-radius: 50%; border: 1.5px solid var(--line-ui); background: var(--white); vertical-align: middle; }
-  .stone.b { background: var(--black); border-color: var(--black); }
+  .stone.w { border-color: var(--caught); }
+  .stone.b { background: var(--black); border-color: var(--stone-rim); }
   .stone.h { background: linear-gradient(90deg, var(--black) 50%, var(--white) 50%); }
   .stone.r { background: none; border: 3px solid var(--dim); }
   .sec { padding: clamp(3.5rem, 7vw, 6rem) max(1rem, calc((100% - 72rem) / 2 + 1rem)); font-size: 1.0625rem; line-height: 1.65; overflow-x: clip; }
@@ -248,12 +252,12 @@ page linked from here that language's if it is translated, else the English.
   .sec code { font-size: .9em; }
   .go.more { margin: var(--sp-8) 0 0; }
   .kicker { display: flex; align-items: center; gap: var(--sp-2); margin: 0; color: var(--dim); font-size: var(--fs-xs); font-weight: 600; line-height: 1.35; letter-spacing: .08em; text-transform: uppercase; }
-  .kicker::before { content: ""; width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--black); }
+  .kicker::before { content: ""; width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--accent); }
   .kicker:has(> .ic)::before { content: none; }
   .kicker .ic { width: 1.125rem; height: 1.125rem; color: var(--accent); }
   :lang(ko) .kicker, :lang(ja) .kicker { letter-spacing: .04em; }
-  /* The first screen: a faint olive wash behind it, the one gradient. */
-  .hero { padding-top: clamp(1.5rem, 3vw, 3rem); padding-bottom: clamp(3rem, 7vw, 6rem); background: none; background: radial-gradient(60rem 28rem at 50% 0, color-mix(in oklch, var(--accent) 8%, transparent), transparent); }
+  /* The first screen, on navy (below). */
+  .hero { padding-top: clamp(1.5rem, 3vw, 3rem); padding-bottom: clamp(3rem, 7vw, 6rem); }
   .sec.proof { padding-top: 0; }
   .tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; font-size: var(--fs-s); }
   .tag { display: inline-block; padding: .125rem var(--sp-3); border-radius: var(--r-pill); background: var(--accent-wash); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
@@ -317,7 +321,7 @@ page linked from here that language's if it is translated, else the English.
   .report pre { margin: 0; padding: var(--sp-4) var(--sp-5); background: none; border: 0; border-radius: 0; box-shadow: none; font-size: var(--fs-s); line-height: 1.55; }
   .report pre code { font-size: 1em; }
   .report .ln { display: block; }
-  .report .st.w { color: var(--ok); font-weight: 600; }
+  .report .st.w { color: var(--caught); font-weight: 600; }
   .report .st.b { color: var(--ink); }
   .report .hot { display: block; margin: 0 calc(-1 * var(--sp-5)); padding: 0 var(--sp-5); background: var(--warn-wash); box-shadow: inset 3px 0 var(--warn-line); }
   .report details { border-top: 1px solid var(--line); }
@@ -334,7 +338,7 @@ page linked from here that language's if it is translated, else the English.
   .step h3 { font-size: var(--fs-l); }
   .step p { margin: 0 0 var(--sp-2); color: var(--dim); font-size: var(--fs-m); line-height: 1.55; }
   .tour figure { margin: var(--sp-4) 0 0; }
-  .tour img { display: block; width: 100%; height: auto; border-radius: var(--r-card); border: 1px solid var(--line-strong); background: var(--card); box-shadow: 0 1px 2px #2929290d, 0 8px 20px -6px #29292914; }
+  .tour img { display: block; width: 100%; height: auto; border-radius: var(--r-card); border: 1px solid var(--line-strong); background: var(--card); box-shadow: 0 1px 2px #0d1d330d, 0 8px 20px -6px #0d1d3314; }
   .stage { display: none; }
   @media (min-width: 1100px) {
     .steps { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); }
@@ -368,8 +372,8 @@ page linked from here that language's if it is translated, else the English.
   .j-band { fill: var(--accent-soft); fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 1; }
   .j-bar { fill: var(--dim); }
   .j-stone { stroke-width: 2; }
-  .j-w { fill: var(--white); stroke: var(--ink); }
-  .j-b { fill: var(--black); stroke: var(--ink); }
+  .j-w { fill: var(--white); stroke: var(--caught); }
+  .j-b { fill: var(--black); stroke: var(--stone-rim); }
   .j-ring { fill: var(--card); stroke: var(--dim); stroke-width: 3; }
   .legend { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); max-width: none; margin: var(--sp-5) 0 0; padding: 0; }
   .legend li { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-s); }
@@ -436,6 +440,22 @@ page linked from here that language's if it is translated, else the English.
   .base ul a:hover { color: var(--ink); background: var(--panel); }
   .base ul a[aria-current] { color: var(--ink); font-weight: 600; }
   @media (max-width: 760px) { .cols { grid-template-columns: 1fr 1fr; } .about { grid-column: 1 / -1; } }
+  /* The navy of lapilli serve's sidebar, for the header, the first screen
+     and the footer, in light and in dark: each is given the dark tokens, so
+     that what is in it needs no rule of its own. The first screen's navy
+     ends behind its picture, which stands half on the page. */
+  :is(header.site, .hero, footer.site) {
+    --ink: #ffffff; --dim: #b4c4dc;
+    --bg: var(--rail); --bg-nav: var(--rail); --card: #122c55; --panel: #1d3d6d;
+    --line: #6d86ab59; --line-strong: #6d86ab99; --line-ui: #6d86ab;
+    --accent: #79bbf6; --on-accent: #071526; --accent-wash: #1d3d6d; --accent-soft: #1d3d6d;
+    --white: #ffffff; --black: #050a13; --stone-rim: #9db0c9; --caught: #79bbf6;
+    --ok: #7fd8b2; --ok-wash: #13352b; --ok-line: #468a6e;
+    color: var(--ink);
+  }
+  .hero { position: relative; isolation: isolate; background: var(--rail); }
+  .hero::after { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: min(20rem, 30vw); background: var(--ground); }
+  .site .brand img { background: #ffffff; }
   /* docs/ pages (site/_layouts/docs.html): a search and the pages on the
      left, the page, and its sections on the right. Under 1200px the
      sections are above the page; under 900px so are the search and the

@@ -39,8 +39,12 @@ cream after it. A stone that caught something is white in a blue ring, one
 that caught nothing is navy; in the dark it is a mid slate with no rim
 (`--stone-nothing`), so that it doesn't read as a ring.
 
-The site keeps its own palette until it is redrawn; its copy of the tokens
-says so.
+lapilli.dev has the same tokens, copied into `site/_layouts/default.html`.
+Its header, first screen and footer are the sidebar's navy, in light and in
+dark: each is given the dark tokens, so that what is in it needs no rule of
+its own, and the navy ends behind the first screen's picture, which stands
+half on the page. Its stones are larger than serve's: there, in the dark and
+on the navy, one that caught nothing stays black, in a grey rim.
 
 ## The sidebar
 

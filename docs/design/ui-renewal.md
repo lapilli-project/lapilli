@@ -331,7 +331,8 @@ disclosure, "The whole report".
 - Surfaces: one surface for the page. The serve half (sections 5 to 8) on
   a faint panel band so the product half reads as one. One gradient only:
   a faint olive wash behind the first screen
-  (`color-mix(in oklch, var(--accent) 8%, transparent)`).
+  (`color-mix(in oklch, var(--accent) 8%, transparent)`). Since
+  [one-scale.md](one-scale.md) the first screen is navy, with no gradient.
 - Motion: the same `@view-transition` as serve, here between the front
   page and the docs. Sections rise 12 px and fade in as they enter
   (`animation-timeline: view()`, under `@supports` and only without
