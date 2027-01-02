@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.77.2] - 2027-01-04
+
+The pages of `lapilli serve` have a new look, and draw the last whole week on
+one scale: for each rule to fix, its firings beside the incidents and the
+hours asleep, and what a suggested change would leave of them. Over MCP, an
+agent that writes a whole number as `4.0` is answered again.
+
+Nothing to do before upgrading. No schema change (the ledger stays at 038),
+and no flag, chart value or field of the API changes. The firings that a
+suggested change would leave are drawn from the first weekly digest after
+the upgrade; until then the row says both numbers.
+
 ### Changed
 
 - The pages of `lapilli serve` have a new look, in the colours of the mark, light and
