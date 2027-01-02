@@ -234,7 +234,7 @@ func TestResponsesRulesList(t *testing.T) {
 		t.Error("in the order of a column, the column isn't shown")
 	}
 	body := getPage(t, s, "/rules?weeks=12&sort=actionable")
-	for _, want := range []string{`<a class="sort" href="/rules?sort=-actionable&amp;weeks=12">Actionable</a>`, `<td class="n">25%</td>`, `<span>Actionable <b>25%</b></span>`} {
+	for _, want := range []string{`<a class="sort" href="/rules?sort=-actionable&amp;weeks=12">Actionable</a>`, `<td class="n">25%</td>`, `<td class="n">25%</td><td class="n">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the list lacks %q", want)
 		}

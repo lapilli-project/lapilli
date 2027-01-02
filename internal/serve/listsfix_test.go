@@ -14,7 +14,8 @@ import (
 )
 
 func cardOf(body string) string {
-	return textOnly(between(body, `<section class="card verdict`, "</section>"))
+	// To what follows the card: its timeline is a section inside it.
+	return textOnly(between(body, `<section class="card verdict`, `<h2 class="layer">`))
 }
 
 func textOnly(s string) string {
@@ -156,7 +157,7 @@ func TestMissedRowAfterAndNear(t *testing.T) {
 			row = textOnly(r)
 		}
 	}
-	if !regexp.MustCompile(`after its end: Errors \S+ Errors : with .* it would have fired .* and 1 more`).MatchString(row) {
+	if !regexp.MustCompile(`Errors : with .* it would have fired .* and 1 more .* after its end: Errors \S+`).MatchString(row) {
 		t.Errorf("row: %s", row)
 	}
 }

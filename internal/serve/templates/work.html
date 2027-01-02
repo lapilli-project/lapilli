@@ -103,7 +103,7 @@ forms to change or delete it. */}}
 <details class="howto"><summary>{{t "How it works"}}</summary><p class="quiet">{{t "A firing that starts in a quiet window and matches it, and catches nothing, is excused, counted as neither caught something nor caught nothing, so it doesn't weigh on the rule's precision. One that caught an incident still counts."}}</p></details></div>
 <p class="notice status-info"><span class="sign" aria-hidden="true">ℹ</span> {{t "A quiet window doesn't silence alerts: it excuses their firings in Lapilli's numbers. To silence, use your alert manager's silences."}}</p>
 {{template "saved" $}}{{template "formtop" $}}
-<div class="scroll"><table class="windows"><caption class="vh">{{t "Quiet windows"}}</caption>
+<div class="scroll" tabindex="0" role="region" aria-label="{{t "Quiet windows"}}"><table class="windows"><caption class="vh">{{t "Quiet windows"}}</caption>
 <thead><tr><th scope="col">{{t "Window"}}</th><th scope="col">{{t "When it is quiet"}}</th><th scope="col">{{t "Team"}}</th><th scope="col">{{t "Rules matching"}}</th><th scope="col">{{t "Labels"}}</th><th scope="col">{{t "By"}}</th></tr></thead>
 <tbody>{{range .Lines}}<tr{{if eq .When.Kind "active"}} class="current-window"{{end}}>
   <th scope="row" class="id"><a href="{{$.Link (printf "/windows/%d" .ID)}}">{{.Title}}</a>{{if .Declared}} {{template "declared"}}{{end}}</th>

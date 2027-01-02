@@ -136,7 +136,8 @@ func TestNearMisses(t *testing.T) {
 	}
 	h := s.Handler()
 	_, body, _ := get(t, h, "/incidents/INC-2")
-	if !strings.Contains(body, "Why it was missed, and what to change") || !strings.Contains(body, `shorten its &#34;for&#34;: 30m → 10m`) || !strings.Contains(body, `it would have fired at &#43;10m`) ||
+	if !strings.Contains(body, "Why it was missed, and what to change") || !strings.Contains(body, `With &#34;for&#34; at <bdi>10m</bdi>, <bdi><a href="/rules/Late">Late</a></bdi> would have fired <bdi>10m after it started</bdi>.`) ||
+		!strings.Contains(body, `<span class="pick-all">for: 10m</span>`) ||
 		!strings.Contains(body, "12 of those 14 would catch nothing") || !strings.Contains(body, `as it is: </span>0</span>`) || !strings.Contains(body, `with the change: </span>14</span>`) {
 		t.Errorf("incident: %s", body)
 	}

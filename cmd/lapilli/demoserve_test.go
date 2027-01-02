@@ -259,19 +259,21 @@ func TestDemoServe(t *testing.T) {
 	en := http.Header{"Accept-Language": {"en"}}
 	for page, says := range map[string][]string{
 		"": {"Week of 2026-11-09", "Compared with the week before.", "Precision 13% ⚠\uFE0E Under 20% of firings caught something",
-			"Firings 23", "Incidents missed 1 ✕ Missed of 3", "Woken for nothing 8", "✕ 1 incident missed",
+			"Firings 23", "Incidents missed 1 ✕ Missed 3 incidents in all", "Woken for nothing 8", "✕ 1 incident missed",
 			"CheckoutLatencyP99 Raise for: 1m → 5m", "Now 14 After 2", "still catches the 1 incident it caught", "up to 4m later",
 			"INC-43 Orders stuck add a rule that catches it, or lower a threshold", "Began 11-14 03:05 no alert caught it"},
 		// The week before's are replayed too: INC-38 and INC-39 are caught as
 		// INC-41 and INC-42 are, INC-40 is missed like INC-43, and none is
 		// said missed that wasn't.
 		"incidents": {"missed 2",
-			"✕ missed Orders stuck INC-43 · 2026-11-14 03:05 · lasted 25m · incidents file Missed OrdersQueueBacklog",
-			"✕ missed Orders stuck INC-40 · 2026-11-07 03:05 · lasted 25m · incidents file Missed nothing fired",
-			"✓ caught Search timeouts INC-42 · 2026-11-12 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
-			"✓ caught Checkout errors INC-41 · 2026-11-10 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors",
-			"✓ caught Search timeouts INC-39 · 2026-11-05 21:15 · lasted 35m · incidents file 3m after it started SearchErrors",
-			"✓ caught Checkout errors INC-38 · 2026-11-03 12:01 · lasted 38m · incidents file 3m after it started CheckoutErrors"},
+			"Week of 2026-11-09 : 3 incidents, 1 of them missed",
+			"Week of 2026-11-02 : 3 incidents, 1 of them missed",
+			`✕ missed Orders stuck OrdersQueueBacklog : with "for" 8m it would have fired 10m after INC-43, 2026-11-14 03:05 , lasted 25m, incidents file Missed nothing fired`,
+			"✕ missed Orders stuck INC-40, 2026-11-07 03:05 , lasted 25m, incidents file Missed nothing fired",
+			"✓ caught Search timeouts INC-42, 2026-11-12 21:15 , lasted 35m, incidents file 3m after it started SearchErrors",
+			"✓ caught Checkout errors INC-41, 2026-11-10 12:01 , lasted 38m, incidents file 3m after it started CheckoutErrors",
+			"✓ caught Search timeouts INC-39, 2026-11-05 21:15 , lasted 35m, incidents file 3m after it started SearchErrors",
+			"✓ caught Checkout errors INC-38, 2026-11-03 12:01 , lasted 38m, incidents file 3m after it started CheckoutErrors"},
 		"rules/CheckoutLatencyP99": {"CheckoutLatencyP99", "1m → 5m", "8% ⚠\uFE0E Under 20% 2 of the 26 judged caught something", "24 caught nothing, 2 not judged"},
 	} {
 		code, body := d.get(page, en)
@@ -352,8 +354,8 @@ func (d *demoRun) teamsAndProposal(en http.Header) {
 		"search Search and its timeouts. ^Search service=search the server's 1")
 	// A team's overview is of its rules alone: checkout's one incident,
 	// and not the other two.
-	says("?team=checkout", "Team checkout", "Incidents missed 0 ✓ Fine of 1", "CheckoutLatencyP99 Raise for: 1m → 5m")
-	says("?team=platform", "Incidents missed 1 ✕ Missed of 1")
+	says("?team=checkout", "Team checkout", "Incidents missed 0 ✓ Fine 1 incident in all", "CheckoutLatencyP99 Raise for: 1m → 5m")
+	says("?team=platform", "Incidents missed 1 ✕ Missed 1 incident in all")
 	for !strings.Contains(page("proposals"), "1 proposal") { // unfiltered: "1 proposal"
 		d.wait()
 	}

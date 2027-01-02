@@ -14,10 +14,21 @@
   that would be left. Those are kept from the next weekly digest on; until then the
   row says both numbers. "The last 7 days" is under it, closed unless an incident was
   missed since that week.
+- The rules list is one table, each state a group of rows, with two weeks of days in
+  place of the twelve bars for this week and four weeks: a stone a firing, and, for a
+  rule with more than three in a day, a stone a kind. The incidents list has its
+  incidents under a row for each week, the latest first, a missed one no longer before
+  the rest.
+- A rule's page begins with one card: the change suggested, or what there is to do without
+  one, over the rule's week drawn as on the overview.
+- An incident's page is one card too: what happened, as a sentence, the timeline, and,
+  for a missed one, the change that would have caught it.
 
 ### Fixed
 
 - A date no longer breaks at its hyphen ("11-" and "03") on a narrow screen.
+- The tables of quiet windows and reports can be scrolled with a keyboard, and no
+  filter of a list is cut to under 24 px on a phone.
 
 ## [0.77.1] - 2026-12-28
 

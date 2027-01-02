@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -320,6 +319,8 @@ type incidentRow struct {
 	AlertOn bool
 	// Change is, of a missed one, what would have caught it.
 	Change string
+	// I is its place on the page, for what a phone draws of it again.
+	I int
 }
 
 // cellBar is a bar in a cell, in percents of its width.
@@ -352,6 +353,19 @@ func sinceStart(l string, after time.Duration) string {
 	return tr(l, "as it started")
 }
 
+// cameAt is sinceStart as a sentence says when something happened, where
+// sinceStart names it in a cell or after a label: a language whose two
+// differ has its own words.
+func cameAt(l string, after time.Duration) string {
+	switch {
+	case after > 0:
+		return fmt.Sprintf(trIn(l, "came", "%s after it started"), strings.TrimPrefix(verdict.Delay(after), "+"))
+	case after < 0:
+		return fmt.Sprintf(trIn(l, "came", "%s before it started"), strings.TrimPrefix(verdict.Delay(-after), "+"))
+	}
+	return trIn(l, "came", "as it started")
+}
+
 // incidentState is an incident's state as a sign, a word and a kind.
 func incidentState(status string) (kind, sign, word string) {
 	switch status {
@@ -369,8 +383,7 @@ func incidentState(status string) (kind, sign, word string) {
 	return "unknown", "–", status
 }
 
-// incidentRows are the lines as the list draws them: the missed first, then
-// those only noisy rules caught, then the rest, each the latest first, as
+// incidentRows are the lines as the list draws them, the latest first, as
 // the lines come. ends are when the first alerts resolved (FiringEnds).
 func incidentRows(l string, lines []incidentLine, ends map[ledger.RuleStart]time.Time, unknown time.Duration) []incidentRow {
 	out := make([]incidentRow, 0, len(lines))
@@ -421,16 +434,6 @@ func incidentRows(l string, lines []incidentLine, ends map[ledger.RuleStart]time
 		}
 		out = append(out, r)
 	}
-	rank := func(r incidentRow) int {
-		switch r.Status {
-		case "missed":
-			return 0
-		case "noisy":
-			return 1
-		}
-		return 2
-	}
-	slices.SortStableFunc(out, func(a, b incidentRow) int { return rank(a) - rank(b) })
 	return out
 }
 
@@ -462,6 +465,8 @@ func (s *Server) incidentsList(r *http.Request) (any, error) {
 	}
 	v.Finding = incidentsFinding(lang(r), v.Judged, unowned)
 	v.Rows = incidentRows(lang(r), v.Lines, ends, o.UnknownLen)
+	v.ByWeek = s.incidentWeeks(v.Rows)
+	v.Key = incidentKey(lang(r), v.Rows)
 	return v, nil
 }
 
@@ -473,31 +478,29 @@ func pct360(x float64) string {
 // pctText is a number of percents, as an SVG attribute takes it.
 func pctText(x float64) string { return fmt.Sprintf("%g%%", x) }
 
-// nearCard is a near miss as an incident's card says it: the change, why
-// nothing fired, when the changed rule would have, and what it would have
-// brought that week.
+// nearCard is a near miss as an incident's card says it: the change, when
+// the changed rule would have fired, why nothing did, and what the change
+// would have brought that week.
 type nearCard struct {
 	// From and To are what the change is from and to: two "for"s, or two
-	// comparisons, which ByValue says.
+	// comparisons, which ByValue says. At is when it would have fired, from
+	// the incident's start.
 	From, To string
 	ByValue  bool
+	At       string
 	Why      string
-	Would    string
 	// Week says the week's firings with the change were worked out: Before
 	// and After of them, Nothing of the After catching nothing and
-	// Unjudged of them not judged; Stones is their heap, Per how many
-	// firings each stone is.
+	// Unjudged of them not judged.
 	Week                             bool
 	Before, After, Nothing, Unjudged int
-	Stones                           []heapStone
-	Per                              int
 	// Waiting is the rule's proposal not finished with, the one at a time.
 	Waiting int64
 }
 
 func nearCardOf(l string, nm verdict.NearMiss) nearCard {
 	c := nearCard{From: verdict.Duration(nm.For), To: verdict.Duration(nm.NewFor),
-		Would: tr(l, "With the change it would have fired at %s.", verdict.Delay(nm.Delay))}
+		At: cameAt(l, nm.Delay)}
 	switch {
 	case nm.Value != nil:
 		vc := *nm.Value
@@ -521,7 +524,6 @@ func nearCardOf(l string, nm verdict.NearMiss) nearCard {
 	if a := nm.After; a != nil {
 		c.Week, c.Before, c.After = true, nm.Before.Firings, a.Firings
 		c.Nothing, c.Unjudged = max(0, a.Black-a.Unjudged), a.Unjudged
-		c.Stones, c.Per = grownHeap(c.Before, c.After)
 	}
 	return c
 }

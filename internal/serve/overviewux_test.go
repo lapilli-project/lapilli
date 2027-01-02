@@ -372,7 +372,7 @@ func TestNeverFiredOverTheTimeReplayed(t *testing.T) {
 			t.Errorf("one rule, since:\n%s", got)
 		}
 		_, rules, _ := get(t, s.Handler(), "/rules?weeks=12")
-		if !strings.Contains(rules, `1 rule never fired since <span class="date">2026-09-22</span>`) {
+		if !strings.Contains(rules, `Never fired since <span class="date">2026-09-22</span>`) {
 			t.Error("the rules' list doesn't follow the span")
 		}
 	})
@@ -388,8 +388,8 @@ func TestNeverFiredOverTheTimeReplayed(t *testing.T) {
 			t.Errorf("one rule, twelve weeks:\n%s", got)
 		}
 		_, rules, _ := get(t, s.Handler(), "/rules?weeks=12")
-		if !strings.Contains(rules, "1 rule never fired in the last twelve weeks") {
-			t.Error("the rules' list says 1 rules")
+		if !strings.Contains(rules, "Never fired in the last twelve weeks") {
+			t.Error("the rules' list doesn't say over how long")
 		}
 	})
 	t.Run("too short", func(t *testing.T) {

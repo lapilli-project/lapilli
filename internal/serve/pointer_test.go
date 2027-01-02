@@ -335,7 +335,7 @@ func TestPointerHitAreas(t *testing.T) {
 		{"/rules/CheckoutLatencyP99", "strip", 84},
 		{"/firings?day=2026-11-01", "strip", 24},
 		{"/outcomes", "chart", 12},
-		{"/rules", "spark", 12},
+		{"/rules?weeks=12", "spark", 12},
 	} {
 		_, body, _ := get(t, h, c.path)
 		doc, err := html.Parse(strings.NewReader(body))

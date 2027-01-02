@@ -167,14 +167,21 @@ func TestFixCardLeads(t *testing.T) {
 	}
 }
 
-// card is the card drawn on its rule's page.
+// card is the card drawn on its rule's page, the backtest's numbers said
+// as ruleCard says them, with its week's dates.
 func card(t *testing.T, d fixDraw) string {
 	t.Helper()
 	d.OnRule = true
 	if d.P.View == nil {
-		d.P.View = &ruleView{}
+		d.P.View = &ruleView{Sheet: &sheetView{}}
 	}
-	return drawn(t, "fixcard", d)
+	if d.C.Week == nil {
+		d.C.Week = &sheetWeek{Numbers: d.C.Test != nil}
+	}
+	if d.C.Test != nil {
+		d.C.Say, d.C.TestSpan, d.C.TestHref = changeSays("en", *d.C.Test), d.C.Test.Span, "/firings"
+	}
+	return drawn(t, "rulecard", d)
 }
 
 // sheetRow is the card as its row of the overview's sheet, the backtest's
@@ -208,15 +215,21 @@ func TestFixCardOfASuggestion(t *testing.T) {
 	}
 	// Caught and kept, later.
 	h := card(t, fixDraw{C: of(sugg(2, 28*time.Minute, 41, 9))})
+	if !strings.Contains(h, `<a href="/firings">backtest <span class="date">10-26</span> → <span class="date">11-02</span></a>`) {
+		t.Errorf("the backtest's week:\n%s", h)
+	}
 	for _, h := range []string{h, sheetRow(t, fixDraw{C: of(sugg(2, 28*time.Minute, 41, 9))})} {
-		for _, x := range []string{"Raise for: 1m → 10m", "still catches the 2 incidents it caught", "up to 28m later", "backtest 10-26 → 11-02", `class="pick-all">for: 10m<`} {
+		for _, x := range []string{"Raise for: 1m → 10m", "still catches the 2 incidents it caught", "up to 28m later", `class="pick-all">for: 10m<`} {
 			if !strings.Contains(h, x) {
 				t.Errorf("lacks %q:\n%s", x, h)
 			}
 		}
 	}
-	if n, gone := strings.Count(h, "<i class="), strings.Count(h, `<i class="gone"`); n != 41 || gone != 32 {
-		t.Errorf("%d stones, %d gone", n, gone)
+	// The card says both numbers in its sentence.
+	for _, x := range []string{`<span class="was">41</span>`, `<span class="now">9</span>`, `A longer &#34;for&#34; cuts a week&#39;s firings from`} {
+		if !strings.Contains(h, x) {
+			t.Errorf("the sentence lacks %q:\n%s", x, h)
+		}
 	}
 	// No incident caught: what it would miss isn't known, and it isn't
 	// "still catching 0".
@@ -225,10 +238,11 @@ func TestFixCardOfASuggestion(t *testing.T) {
 			t.Errorf("no incident:\n%s", h)
 		}
 	}
-	// Past sixty firings, a stone is several.
+	// Where a stone is several firings, the card says how many each size is.
 	c := of(sugg(1, 0, 150, 40))
-	if h = card(t, fixDraw{C: c}); c.Per != 3 || len(c.Stones) != 50 || !strings.Contains(h, "Each stone is 3 firings.") || strings.Contains(h, "later</p>") {
-		t.Errorf("per %d, %d stones:\n%s", c.Per, len(c.Stones), h)
+	week := &sheetWeek{Grouped: true}
+	if h = card(t, fixDraw{C: fixCard{Rule: c.Rule, Test: c.Test, Week: week}}); !strings.Contains(h, "small is 1, middle 2 to 9, large 10 or more") || strings.Contains(h, "later</p>") {
+		t.Errorf("grouped:\n%s", h)
 	}
 	// A reader who may propose none is told why on the first card; a
 	// proposal already open turns the button off, with its link.
@@ -242,10 +256,10 @@ func TestFixCardOfASuggestion(t *testing.T) {
 	if h = card(t, fixDraw{P: ro, C: c}); !strings.Contains(h, `id="first-propose-why"`) || strings.Contains(h, `action="/proposals"`) || !strings.Contains(h, "disabled") {
 		t.Errorf("read-only, on the rule's page:\n%s", h)
 	}
-	// With one waiting, the rule's page says why it may not propose another;
-	// the sheet leads with the way to it.
+	// With one waiting, the rule's page and the sheet lead with the way to
+	// it, and offer no other.
 	c.Waiting = 7
-	if h = card(t, fixDraw{C: c}); !strings.Contains(h, "one at a time") || !strings.Contains(h, `/proposals/7`) || strings.Contains(h, `action="/proposals"`) {
+	if h = card(t, fixDraw{C: c}); !strings.Contains(h, "See proposal #7") || !strings.Contains(h, `/proposals/7`) || strings.Contains(h, `action="/proposals"`) || strings.Contains(h, "Propose it") {
 		t.Errorf("waiting:\n%s", h)
 	}
 	if h = sheetRow(t, fixDraw{C: c}); !strings.Contains(h, "See proposal #7") || !strings.Contains(h, `/proposals/7`) || strings.Contains(h, `action="/proposals"`) || strings.Contains(h, "Propose it") {

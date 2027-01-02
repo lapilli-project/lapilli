@@ -35,7 +35,7 @@ lapilli demo
 <div class="chrome" aria-hidden="true"><i></i><i></i><i></i></div>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-dashboard-dark.png' | relative_url }}">
-  <img alt="lapilli serve の概要画面。サイドバーにページが並び、上に見逃したインシデントが 1 件という見出しと、そのインシデントの名前があります。その下に前の週と比べた先週のカード 4 枚と最後のバックテストのカード 1 枚が、状態ごとの色で並びます。見逃したインシデントは赤、適合率とノイズルールと就寝中の無駄な通知は黄、バックテストは緑です。続いて「まず直すもの」にルールがあり、for を延ばすとバックテストで発火が 41 件から 9 件に減り、検知していた 2 件のインシデントは引き続き検知します。そのまま提案するボタンがあります" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
+  <img alt="lapilli serve の概要画面。サイドバーにページが並び、上にどの週かを示す見出しがあります。その下の一つの帯に五つの状態が並びます。見逃したインシデント 1 件は名前とともに赤で最も大きく、適合率とノイズルールと就寝中の無駄な通知は黄、バックテストは緑です。続いて「まず直すもの」にルールが 1 行ずつあり、月曜から日曜までの発火がインシデントと就寝時間の上に描かれます。for を延ばすとバックテストで発火が 41 件から 9 件に減り、検知していた 2 件のインシデントは引き続き検知します。そのまま提案するボタンがあります" src="{{ '/serve-dashboard.png' | relative_url }}" width="1240" height="980">
 </picture>
 </div>
 
@@ -154,15 +154,15 @@ impact-1  CheckoutLatency  reached 0.86  &gt; 0.9 → 0.85   +6m         0 → 2
 <div class="tour">
 <ol class="steps">
 <li class="step"><h3>コストの高いルールを見つける</h3><p>ノイズルールと、静かにする <code>for</code> の提案。</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">ルール一覧（英語）</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、12 週間の棒、発火数、適合率、次にすることが表示されています" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、直近 2 週間の日ごとの発火、発火数、適合率、次にすることが表示されています" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure></li>
 <li class="step"><h3>一つのルールを週ごとに読む</h3><p>前の週と並んだ数値と、84 日分のマス。</p><p class="go"><a href="{{ '/docs/serve/#rules-and-proposals' | relative_url }}">ルールのページ（英語）</a></p>
-<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve のノイズルールのページ。バッジ、バックテストの結果と提案ボタンのある「まずやること」、五つの数値、直近 84 日を表す帯の始まりがあります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
+<figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve のノイズルールのページ。バッジ、月曜から日曜までの発火と提案ボタンのある「まずやること」、主な数値、検知したインシデントがあります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure></li>
 <li class="step"><h3>バックテストとともに変更を承認</h3><p>人がバックテストを見て承認します。</p><p class="go"><a href="{{ '/docs/changing-rules/' | relative_url }}">ルール変更（英語）</a></p>
 <figure class="here"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve の変更提案。for を 5m から 15m にする変更と、現在と提案後を並べたバックテストがあり、発火は 343 件から 226 件に減ります" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="795" loading="lazy"></picture></figure></li>
 </ol>
 <div class="stage">
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、12 週間の棒、発火数、適合率、次にすることが表示されています" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
-<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve のノイズルールのページ。バッジ、バックテストの結果と提案ボタンのある「まずやること」、五つの数値、直近 84 日を表す帯の始まりがあります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rules-dark.png' | relative_url }}"><img alt="lapilli serve のルール一覧。直近 4 週間のノイズルールで絞り込んであり、ルールごとにバッジ、直近 2 週間の日ごとの発火、発火数、適合率、次にすることが表示されています" src="{{ '/serve-rules.png' | relative_url }}" width="1240" height="1600" loading="lazy"></picture></figure>
+<figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-rule-dark.png' | relative_url }}"><img alt="lapilli serve のノイズルールのページ。バッジ、月曜から日曜までの発火と提案ボタンのある「まずやること」、主な数値、検知したインシデントがあります" src="{{ '/serve-rule.png' | relative_url }}" width="1240" height="980" loading="lazy"></picture></figure>
 <figure class="frame"><picture><source media="(prefers-color-scheme: dark)" srcset="{{ '/serve-proposal-dark.png' | relative_url }}"><img alt="lapilli serve の変更提案。for を 5m から 15m にする変更と、現在と提案後を並べたバックテストがあり、発火は 343 件から 226 件に減ります" src="{{ '/serve-proposal.png' | relative_url }}" width="624" height="795" loading="lazy"></picture></figure>
 </div>
 </div>

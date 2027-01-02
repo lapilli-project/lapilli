@@ -823,8 +823,8 @@ func (s *Server) overview(r *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Fixes = fixCards(l, v.Items, lines, look.span, waits)
-	if v.Sheet, err = s.sheet(ctx, l, &v, sheetIn{t: t, o: o, team: team, incs: incs, last: last,
-		replayedFrom: replayedFrom, tried: tried}); err != nil {
+	if v.Sheet, err = s.sheet(ctx, l, v.Fixes, sheetIn{from: v.From, to: v.To, cursor: v.Cursor, notReplayed: last.NotReplayed,
+		t: t, o: o, team: team, incs: incs, replayedFrom: replayedFrom, tried: tried}); err != nil {
 		return nil, err
 	}
 	if s.role(r) < editor {
@@ -992,8 +992,12 @@ func (s *Server) tiles(l string, ws []*weekView, last, before *weekView, asleep,
 	}
 	add("Firings", func(w *weekView) (float64, bool) { return float64(w.Firings), true }, count,
 		func(a, b float64) (bool, string) { return countChange(a, b) }, 0, excused)
+	inAll := tr(l, "%d incidents in all", last.Incidents)
+	if last.Incidents == 1 {
+		inAll = tr(l, "1 incident in all")
+	}
 	add("Incidents missed", func(w *weekView) (float64, bool) { return float64(w.Missed), true }, count,
-		countChange, -1, tr(l, "of %d", last.Incidents))
+		countChange, -1, inAll)
 	// A median below nothing is of firings that came before the incident
 	// began: its minus is kept ("-5m"), and the tile says which way it lies.
 	caughtBy := tr(l, "median, by a rule that isn't noisy")

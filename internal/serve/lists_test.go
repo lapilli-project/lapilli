@@ -98,7 +98,8 @@ func TestRuleGroups(t *testing.T) {
 		t.Errorf("by name: %d groups", len(v.Groups))
 	}
 	_, body, _ := get(t, s.Handler(), "/rules?sort=name")
-	if strings.Contains(body, `class="group-head`) || !strings.Contains(body, `class="badge perf-`) {
+	// The rules that didn't fire are still the last group, under their own.
+	if strings.Count(body, `class="group-head`) != strings.Count(body, `id="g-quiet"`) || !strings.Contains(body, `class="badge perf-`) {
 		t.Error("in a column's order: a group's heading, or no state under a name")
 	}
 }
@@ -189,27 +190,58 @@ func TestRulesColumns(t *testing.T) {
 	}
 }
 
-// The incidents list has the missed first, then those only noisy rules
-// caught, then the rest, each the latest first.
-func TestIncidentsMissedFirst(t *testing.T) {
+// The incidents list has them under the week each started in, the latest
+// first, each week saying how many it has and how many of them were missed.
+func TestIncidentsByWeek(t *testing.T) {
 	parallel(t)
 	s := demoServer(t)
 	v := viewOf(t, s, "incidents", "/incidents?weeks=12", s.incidentsList).(incidentsView)
-	rank := map[string]int{"missed": 0, "noisy": 1}
-	of := func(st string) int {
-		if n, ok := rank[st]; ok {
-			return n
-		}
-		return 2
+	if len(v.Rows) != len(v.Lines) || v.Finding.Kind != "bad" {
+		t.Fatalf("%d rows of %d, %s", len(v.Rows), len(v.Lines), v.Finding.Kind)
 	}
-	for i := 1; i < len(v.Rows); i++ {
-		a, b := v.Rows[i-1], v.Rows[i]
-		if of(a.Status) > of(b.Status) || of(a.Status) == of(b.Status) && a.Start.Before(b.Start) {
-			t.Errorf("%s (%s) before %s (%s)", a.ID, a.Status, b.ID, b.Status)
+	if !slices.IsSortedFunc(v.Rows, func(a, b incidentRow) int { return b.Start.Compare(a.Start) }) {
+		t.Error("the rows aren't the latest first")
+	}
+	n := 0
+	for _, w := range v.ByWeek {
+		missed := 0
+		for _, r := range w.Rows {
+			// A row's place is its own, for the copy a phone draws.
+			if r.I != n {
+				t.Errorf("%s: place %d, want %d", r.ID, r.I, n)
+			}
+			n++
+			if monday := s.l.Midnight(ledger.Week(s.l.Day(r.Start))).In(s.cfg.Loc).Format("2006-01-02"); monday != w.Date {
+				t.Errorf("%s under the week of %s, it started in that of %s", r.ID, w.Date, monday)
+			}
+			if r.Status == "missed" {
+				missed++
+			}
+		}
+		if w.N != len(w.Rows) || w.Missed != missed {
+			t.Errorf("the week of %s says %d, %d missed; it has %d, %d", w.Date, w.N, w.Missed, len(w.Rows), missed)
 		}
 	}
-	if len(v.Rows) != len(v.Lines) || v.Rows[0].Status != "missed" || v.Finding.Kind != "bad" {
-		t.Fatalf("%d rows of %d, first %s, %s", len(v.Rows), len(v.Lines), v.Rows[0].Status, v.Finding.Kind)
+	if n != len(v.Rows) || len(v.ByWeek) < 2 {
+		t.Errorf("%d rows in %d weeks, of %d", n, len(v.ByWeek), len(v.Rows))
+	}
+	_, body, _ := get(t, s.Handler(), "/incidents?weeks=12")
+	if strings.Count(body, `class="week-row"`) != len(v.ByWeek) || !strings.Contains(body, " missed</span>") {
+		t.Error("the page lacks its weeks' rows")
+	}
+	// A missed one's line says the change that would have caught it first,
+	// before its id.
+	i := slices.IndexFunc(v.Rows, func(r incidentRow) bool { return r.Change != "" })
+	if i < 0 || !regexp.MustCompile(`<p class="would"><a [^>]*><bdi>[^<]+</bdi></a>: [^<]+</p><div class="sub">`+v.Rows[i].ID+", ").MatchString(body) {
+		t.Error("a missed one's change isn't first on its line")
+	}
+	// The legend has what the timelines draw, and no more.
+	drawn := []incidentRow{{incidentLine: incidentLine{Status: "caught"}, Alert: &cellBar{}}}
+	if got := incidentKey("en", drawn); !slices.Equal(got, []boardKey{{"span", "the incident"}, {"run caught", "the first alert"}}) {
+		t.Errorf("legend of one catch: %+v", got)
+	}
+	if got := incidentKey("en", nil); got != nil {
+		t.Errorf("legend of no rows: %+v", got)
 	}
 	// The list the API and MCP read is as it was: the latest first.
 	api := viewOf(t, s, "incidents", "/incidents?weeks=12", s.incidentsPage).(incidentsView)
@@ -291,9 +323,6 @@ func TestIncidentCard(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("INC-110: no %q", want)
 		}
-	}
-	if keep, fresh := strings.Count(body, `<i class="keep"`), strings.Count(body, `<i class="new"`); keep != 2 || fresh != 3 {
-		t.Errorf("INC-110: %d stones kept, %d new", keep, fresh)
 	}
 	// A comment just saved is shown, its fold open.
 	_, body, _ = get(t, h, "/incidents/INC-110?saved=comment")

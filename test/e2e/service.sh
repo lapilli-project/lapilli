@@ -381,9 +381,9 @@ incidents_page=$(page /incidents)
 # shown is one judged against).
 check "/incidents: both judged against, both caught" "$incidents_page" 'all 2 ✓ caught 2 ◐ only noisy rules caught it 0 ✕ missed 0 2 incidents '
 check "/incidents: the user impact, caught, and its lead" "$incidents_page" \
-  "✓ caught user impact impact-[0-9T]+Z · [-0-9: ]+ · lasted [0-9a-z]+ · found from user impact $(lead_text "$impact_lead") it started ShopErrors "
+  "✓ caught user impact impact-[0-9T]+Z, [-0-9: ]+ , lasted [0-9a-z]+, found from user impact $(lead_text "$impact_lead") it started ShopErrors "
 check "/incidents: the incident written down, caught, and its lead" "$incidents_page" \
-  "✓ caught Checkout fails for some customers after the v2 deploy $written_id · [-0-9: ]+ · lasted [0-9a-z]+ · written here $(lead_text "$written_lead") it started ShopErrors "
+  "✓ caught Checkout fails for some customers after the v2 deploy $written_id, [-0-9: ]+ , lasted [0-9a-z]+, written here $(lead_text "$written_lead") it started ShopErrors "
 
 # The rule: two firings, both caught; the second re-fired, during the
 # deploy; four notifications, none of them of a firing Lapilli hasn't.
