@@ -31,6 +31,8 @@
 - A date no longer breaks at its hyphen ("11-" and "03") on a narrow screen.
 - The tables of quiet windows and reports can be scrolled with a keyboard, and no
   filter of a list is cut to under 24 px on a phone.
+- An agent that writes a whole number as `4.0` or `4e0`, for `weeks` or `limit`, is
+  answered over MCP, as it was before 0.76.0.
 
 ## [0.77.1] - 2026-12-28
 
