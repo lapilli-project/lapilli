@@ -23,6 +23,8 @@
   one, over the rule's week drawn as on the overview.
 - An incident's page is one card too: what happened, as a sentence, the timeline, and,
   for a missed one, the change that would have caught it.
+- [lapilli.dev](https://lapilli.dev) has the same colours, with a navy header, first
+  screen and footer.
 
 ### Fixed
 
